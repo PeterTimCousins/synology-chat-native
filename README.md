@@ -1,49 +1,91 @@
 # Synology Chat Native
 
-A native macOS wrapper for the Synology Chat web app.
+A fast, native macOS client for Synology Chat, written in Swift with SwiftUI and AppKit.
+It talks to your own Synology NAS directly and does not wrap the web client.
 
-This is intentionally not Electron. It uses AppKit and `WKWebView`, so the app runs natively on Apple Silicon and uses the system WebKit engine.
+![The main window with made-up people](docs/main-window.png)
 
-## First Run
+> **Work in progress.** There is no download yet, so you build the app yourself. Most of the
+> official app's features are here, but not all have been checked on every Synology Chat version.
+> This is an independent project. It is not made, endorsed or supported by Synology.
 
-On first launch, enter your Synology server address or QuickConnect ID. You can use a full Chat URL, a simpler address, or a bare QuickConnect ID:
+## Features
 
-```text
-example.synology.me:5001
-MyQuickConnectID
-```
+- **Messages:** channels, direct messages, threads, reactions, mentions, polls, stickers, code snippets, reminders, scheduled and forwarded messages.
+- **Files:** attachments with progress and cancel, images, GIFs, PDF, audio and video in the app, and files from Synology Drive or the NAS.
+- **Finding things:** message search with filters, pinned and saved messages, files and links per conversation, and a quick switcher (**⌘K**).
+- **Channels:** create, join, edit, archive and close channels, and manage members, webhooks and bots.
+- **On your Mac:** notifications, Dock badge, optional menu-bar icon, light and dark appearance, adjustable text size, full keyboard control.
+- **Connection:** a direct HTTPS address or a QuickConnect ID, two-step sign-in, and automatic reconnect after sleep.
+- **Encryption:** unlock existing keys, set up encryption, and use encrypted conversations.
 
-The app normalizes that into a DSM Chat launch URL. You can change it later from `Synology Chat Native > Settings...`.
+## Requirements
 
-## Themes
+- macOS 13 or later on an Apple silicon Mac
+- Xcode with Swift 5.9 or later
+- A Synology NAS that runs Synology Chat Server and has a valid HTTPS certificate
 
-Settings includes three theme modes:
-
-- `Modern Dark`: Default. Applies a dark, more current visual layer over Synology Chat.
-- `Modern Light`: Keeps the app bright but removes some of the older visual weight.
-- `Original Synology`: Removes the wrapper theme and leaves the web app untouched.
-
-The themes are CSS-only. They do not intercept requests, modify authentication, replace routes, or alter how Synology Chat loads and sends messages.
-
-## Build
+## Build and run
 
 ```sh
-swift build -c release
-./scripts/package-app.sh
-open "build/Synology Chat Native.app"
+./scripts/package-api-app.sh
+open "build/Synology Chat Native API.app"
 ```
 
-The packaged app is ad-hoc signed for local use.
+The app is called **Chat Native**. Add `--candidate` to build into `build/candidates/` and leave your current copy alone.
 
-## What It Does
+**Signing.** The build uses an Apple Development certificate if your Mac has one. Without a certificate
+the app still works, but macOS treats every rebuild as a new app, so you sign in again after each one.
+Set `CHAT_NATIVE_SIGNING_IDENTITY` to choose a certificate.
 
-- Loads Synology Chat in a native macOS window.
-- Persists DSM login/session cookies using the default WebKit data store.
-- Opens external links in the default browser.
-- Supports back, forward, reload, and home commands from the menu.
-- Allows the server URL to be changed without rebuilding.
-- Adds selectable CSS-only themes.
+## Privacy
 
-## Notes
+- The app connects to your NAS, and to Synology's QuickConnect service if you use a QuickConnect ID. Link previews are fetched by your NAS. Playing a YouTube video connects to YouTube.
+- **Keep me signed in on this Mac** stores your session in the macOS Keychain. The app never stores your password or verification codes. (The debug preview can read a sign-in file that you create yourself, outside this project.)
+- Encryption passwords and unlocked keys are never saved or sent to the NAS.
+- Untrusted HTTPS certificates are rejected.
 
-This wrapper does not implement the Synology Chat protocol itself. It relies on the official Synology web application exposed by DSM.
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| **⌘K** | Switch conversation |
+| **⌘N** | New conversation |
+| **⌘F** | Search |
+| **⌘R** | Refresh |
+| **Return** | Send (can be changed in Settings) |
+| **Shift-Return** | New line |
+| **⌘+**, **⌘−**, **⌘0** | Text size |
+
+## Known limits
+
+- The interface is in English only.
+- Encrypted conversations are tested with made-up servers, not yet with a real NAS.
+- Synology does not document all the server functions used here, so a Synology Chat update can break something.
+- It has been used on one Mac and one NAS. Intel Macs are untested.
+
+## Development
+
+```sh
+swift test                             # all tests; no NAS needed
+python3 -B scripts/test-packaging.py   # packaging tests
+./scripts/package-native-preview.sh    # separate preview app with debug tools
+```
+
+Tests use made-up servers and people. The debug build also contains checks that
+were written for the maintainer's own server and test accounts. Do not run those against your server.
+
+| Folder | Contents |
+| --- | --- |
+| `Sources/SynologyChatNative` | The app; `API/` holds the client for the Synology Chat server |
+| `Tests/SynologyChatNativeTests` | Tests and made-up test data |
+| `scripts` | Packaging, translation and reference tools |
+| `packaging` | Icons, app information and third-party notices |
+| `reference/synology-chat` | Index of the server functions the client knows |
+
+The project began as a wrapper around the web client. That version still builds with `scripts/package-app.sh`.
+
+## Third-party software
+
+[Swift-Sodium and libsodium](packaging/ThirdPartyNotices.txt) are included under the ISC licence.
+Synology, Synology Chat and QuickConnect are trademarks of Synology Inc.

@@ -7,4 +7,39 @@ DerivedData/
 app-dump-*.json
 dom.json
 dump.html
-reference/synology-chat/cache/
+__pycache__/
+*.pyc
+
+# Work notes, test records and cached Synology files stay on the Mac that made them.
+/reference/synology-chat/*
+!/reference/synology-chat/README.md
+!/reference/synology-chat/api-operations.json
+
+# Scripts that only work with the maintainer's own notes, server and test accounts.
+/scripts/configure-private-preview-sign-in.py
+/scripts/inspect-chat-test-posts.mjs
+/scripts/lib/
+/scripts/native_translation_staging.py
+/scripts/parity-status.py
+/scripts/probe-chat-socket.mjs
+/scripts/release-status.py
+/scripts/repair-chat-synthetic-*.mjs
+/scripts/run-native-own-edit-probe.py
+/scripts/test-parity-status.py
+/scripts/test-release-status.py
+/scripts/test-run-native-own-edit-probe.py
+/scripts/tests/test_translation_staging.py
+/scripts/thread-window-read-probe.test.mjs
+/scripts/verify-current-peter-delivery.mjs
+
+# Sign-in details never belong in the project. The app keeps its session in the macOS Keychain;
+# these names are blocked in case a local file is ever copied here.
+private-sign-in.json
+private-session.json
+.sign-in-*
+.env
+.env.*
+*.p12
+*.pem
+*.key
+*.mobileprovision
