@@ -19,7 +19,7 @@ struct NativeCaptionField: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(.system(size: 14)).foregroundColor(NativeChatColors.muted.opacity(0.6))
+                Text(placeholder).font(.system(size: 14)).foregroundColor(NativeChatColors.muted)
                     .padding(.leading, 9).padding(.top, 4)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -30,7 +30,7 @@ struct NativeCaptionField: View {
                                        isCaption: true, insertsPlainNames: insertsPlainNames, onCancel: cancel, editorTarget: editorTarget)
         }
         .padding(6)
-        .background(NativeChatColors.canvas).clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(NativeChatColors.separator))
     }
 }
@@ -42,7 +42,7 @@ struct NativeCaptionText: View {
 
     var body: some View {
         Text(ChatMessageFormatting.inline(text, mentions: model.mentionNames, hashtagLinks: false))
-            .font(.callout).foregroundColor(NativeChatColors.muted).lineLimit(3)
+            .font(.nativeInterface).foregroundColor(NativeChatColors.muted).lineLimit(3)
             // Web addresses open from the sent message, where each one is checked first.
             .environment(\.openURL, OpenURLAction { _ in .discarded })
     }

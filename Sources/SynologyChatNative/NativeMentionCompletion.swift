@@ -197,9 +197,14 @@ struct NativeAutocompleteComposer: View {
         }
         func handleEditorKey(_ value: NativeComposerCompletionKey) -> Bool {
             if key(value) { return true }
-            guard value == .dismiss, edit == nil, !isScheduledMessage, !isCaption, acceptsInput(),
-                  model.isPreparingAttachment(channelID: channelID, rootID: rootID) else { return false }
-            model.cancelAttachmentPreparation()
+            guard value == .dismiss, edit == nil, !isScheduledMessage, !isCaption, acceptsInput() else { return false }
+            if model.isPreparingAttachment(channelID: channelID, rootID: rootID) {
+                model.cancelAttachmentPreparation()
+                return true
+            }
+            // With nothing left to dismiss in the box, Escape closes the thread beside the conversation.
+            guard model.threadRoot != nil, !model.preparingComposerAttachment else { return false }
+            model.dismissThread()
             return true
         }
         let submit = returnSubmits ? onSubmit : nil
@@ -240,16 +245,16 @@ struct NativeAutocompleteComposer: View {
             if let kind = trigger?.kind, kind.needsCatalogueRead || !matches.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(kind.title).font(.caption.bold())
+                        Text(kind.title).font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Button("Dismiss") { dismissed = trigger }.buttonStyle(.plain).font(.caption)
+                        Button("Dismiss") { dismissed = trigger }.buttonStyle(.plain).font(.nativeDetail)
                     }
                     if kind.needsCatalogueRead, loading { ProgressView(isHashtag ? "Loading hashtags…" : "Loading people…").controlSize(.small) }
                     else if kind.needsCatalogueRead, failure != nil {
-                        Text(isHashtag ? "Could not load hashtags." : "Could not load people.").font(.caption)
+                        Text(isHashtag ? "Could not load hashtags." : "Could not load people.").font(.nativeDetail)
                         Button("Try again") { retry += 1 }
                     } else if matches.isEmpty {
-                        Text(isHashtag ? "No matching hashtags. New tags can be sent as typed." : "No matching people").font(.caption).foregroundColor(NativeChatColors.muted)
+                        Text(isHashtag ? "No matching hashtags. New tags can be sent as typed." : "No matching people").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     } else {
                         ScrollViewReader { proxy in
                             ScrollView {
@@ -262,7 +267,7 @@ struct NativeAutocompleteComposer: View {
                                                 suggestionButton(suggestion, selected: index == selected)
                                                 if suggestion.hasMoreCommands {
                                                     Text("Type more to narrow these matches.")
-                                                        .font(.caption).foregroundColor(NativeChatColors.muted)
+                                                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                                         .padding(.horizontal, 6).padding(.vertical, 4)
                                                 }
                                                 if case .command(let match) = suggestion, !match.command.isIntegration,
@@ -359,7 +364,7 @@ struct NativeAutocompleteComposer: View {
                                 Text(verbatim: hint).foregroundColor(NativeChatColors.muted)
                             }
                         }.lineLimit(1)
-                        Text(verbatim: command.description).font(.caption).lineLimit(1)
+                        Text(verbatim: command.description).font(.nativeDetail).lineLimit(1)
                     }
                 case .emoji(let emoji):
                     Text(emoji.emoji).font(.system(size: 20))

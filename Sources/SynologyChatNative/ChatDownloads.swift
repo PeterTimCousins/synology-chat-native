@@ -106,19 +106,30 @@ final class ChatDownloadProgressRelay: @unchecked Sendable {
 
 @MainActor final class ChatDownloadPreferences: ObservableObject {
     static let folderKey = "nativeDownloads.lastFolder"
+    static let asksKey = "nativeDownloads.asksWhereToSave"
     @Published private(set) var lastFolder: URL?
+    /// Otherwise files go straight to the folder, as in a browser.
+    @Published var asksWhereToSave: Bool { didSet { defaults?.set(asksWhereToSave, forKey: Self.asksKey) } }
     private let defaults: UserDefaults?
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        asksWhereToSave = defaults?.bool(forKey: Self.asksKey) ?? false
         if let path = defaults?.string(forKey: Self.folderKey), path.hasPrefix("/"), !path.contains("\0") { lastFolder = URL(fileURLWithPath: path, isDirectory: true) }
     }
-    var initialFolder: URL? { lastFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first }
+    private static var usualFolder: URL? { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first }
+    var initialFolder: URL? { lastFolder ?? Self.usualFolder }
+    var usesOwnFolder: Bool { lastFolder.map { $0.standardizedFileURL.path != Self.usualFolder?.standardizedFileURL.path } == true }
     static func standard() -> ChatDownloadPreferences { .init(defaults: .standard) }
     func chooseFolder(_ url: URL) {
         guard ChatSavedDownloadFile.validDestination(url) else { return }
         lastFolder = URL(fileURLWithPath: url.path, isDirectory: true); defaults?.set(lastFolder?.path, forKey: Self.folderKey)
     }
-    func remember(destination: URL) { guard destination.isFileURL else { return }; chooseFolder(destination.deletingLastPathComponent()) }
+    func remember(destination: URL) {
+        let folder = destination.deletingLastPathComponent()
+        // Saving to the usual Downloads folder is not a choice of another one.
+        guard destination.isFileURL, folder.standardizedFileURL != initialFolder?.standardizedFileURL else { return }
+        chooseFolder(folder)
+    }
     func reset() { lastFolder = nil; defaults?.removeObject(forKey: Self.folderKey) }
 }
 

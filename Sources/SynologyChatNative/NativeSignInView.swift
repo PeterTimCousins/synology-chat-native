@@ -38,6 +38,8 @@ private struct NativeSignInView: View {
     @State private var mutating = false
     @State private var authenticationTask: Task<Void, Never>?
     @StateObject private var savedSignIn = NativeSavedSignInRestore()
+    /// Offered only when there is a session to continue.
+    @State private var lastSession: ChatAccount?
     @State private var error: String?
     @State private var showPrivateSignIn = false
     private var working: Bool { authenticationTask != nil || mutating || savedSignIn.working }
@@ -71,23 +73,23 @@ private struct NativeSignInView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Connect to your Synology").font(.title2.weight(.semibold))
+                Text("Connect to your Synology").nativeDialogTitle()
                 Text("Your messages stay on your server. Sign in directly to use the native client.")
-                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Server address").font(.caption).foregroundColor(.secondary)
+                    Text("Server address").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     TextField("HTTPS address or QuickConnect ID", text: $address).textFieldStyle(.nativeDialog)
                         .accessibilityLabel("Server address")
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(asGuest ? "Guest email or username" : "Username").font(.caption).foregroundColor(.secondary)
+                    Text(asGuest ? "Guest email or username" : "Username").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     TextField(asGuest ? "Guest email or username" : "Username", text: $username).textFieldStyle(.nativeDialog)
                         .accessibilityLabel(asGuest ? "Guest email or username" : "Username")
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Password").font(.caption).foregroundColor(.secondary)
+                    Text("Password").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     SecureField("Password", text: $password).textFieldStyle(.nativeDialog).accessibilityLabel("Password")
                         .focused($passwordFocused)
                 }
@@ -97,23 +99,26 @@ private struct NativeSignInView: View {
                 Toggle("Sign in as a guest", isOn: $asGuest)
                 if asGuest {
                     Text("Use your existing guest account from a Chat invitation. The guest_ account prefix is added automatically.")
-                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if allowsSavedSignIn {
                     Toggle("Keep me signed in on this Mac", isOn: $remember)
                     Text(NativeChatAppConfiguration.allowsPrivateSignInFile
-                         ? "The Keychain option saves only the session. Private local sign-in uses the separate file you control."
-                         : "Saves the session in macOS Keychain. Your password and verification code are never stored.")
-                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button("Remove saved sign-in") {
+                         ? "You stay signed in until you sign out. Private local sign-in uses the separate file you control."
+                         : "You stay signed in until you sign out. Your password and verification codes are never saved.")
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                    if lastSession != nil { Button("Forget last session") {
                         guard !working else { return }
                         mutating = true
                         Task {
                             defer { mutating = false }
-                            do { try await ChatAccountKeychain.removeAsync(); self.error = NativeLocalizedStrings.text("Saved sign-in removed from this Mac.") }
-                            catch { self.error = NativeLocalizedStrings.text("Could not remove the saved sign-in from Keychain.") }
+                            do {
+                                try await ChatAccountKeychain.removeAsync(); lastSession = nil
+                                self.error = NativeLocalizedStrings.text("Your last session was removed from this Mac. Sign in with your password.")
+                            }
+                            catch { self.error = NativeLocalizedStrings.text("Could not remove your last session from Keychain.") }
                         }
-                    }.buttonStyle(NativeLinkButtonStyle()).font(.caption)
+                    }.buttonStyle(NativeLinkButtonStyle()).font(.nativeDetail) }
                     Button("Stop trusting this Mac") {
                         guard !working else { return }
                         mutating = true
@@ -124,18 +129,18 @@ private struct NativeSignInView: View {
                                 self.error = NativeLocalizedStrings.text("This Mac is no longer trusted. Accounts with two-step verification need a code at the next sign-in.")
                             } catch { self.error = NativeLocalizedStrings.text("Could not remove this Mac’s trust from Keychain.") }
                         }
-                    }.buttonStyle(NativeLinkButtonStyle()).font(.caption)
+                    }.buttonStyle(NativeLinkButtonStyle()).font(.nativeDetail)
                         .help("Removes the trust saved on this Mac for every account, so a verification code is needed again")
                 }
             }.disabled(working)
-            if let error { Text(error).foregroundColor(.orange).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal: false, vertical: true) }
             if allowsSavedSignIn, NativeChatAppConfiguration.allowsPrivateSignInFile {
                 Button("Use private local sign-in file…") { showPrivateSignIn = true }
                     .disabled(working).buttonStyle(NativeLinkButtonStyle())
             }
             HStack {
-                if allowsSavedSignIn {
-                    Button(savedSignIn.working ? "Restoring sign-in…" : "Use saved sign-in") {
+                if allowsSavedSignIn, let lastSession {
+                    Button(savedSignIn.working ? NativeLocalizedStrings.text("Restoring sign-in…") : NativeLocalizedStrings.object("Continue as %@", lastSession.username)) {
                         guard !working else { return }
                         error = nil
                         savedSignIn.start(onSignIn: { account in
@@ -143,7 +148,7 @@ private struct NativeSignInView: View {
                             await onSignIn(account, nil)
                         }, onFailure: { failure in
                             guard isCurrent() else { return }
-                            error = NativeLocalizedStrings.text(failure == .missing ? "There is no saved sign-in on this Mac. Sign in once with your password and “Keep me signed in on this Mac” switched on." : "Could not read the saved sign-in from Keychain.")
+                            error = NativeLocalizedStrings.text(failure == .missing ? "There is no session to continue. Sign in with your password." : "Could not read your last session from Keychain. Sign in with your password.")
                         })
                     }.disabled(working)
                 }
@@ -166,6 +171,7 @@ private struct NativeSignInView: View {
                 if requiresOTP { challenge = nil; otp = ""; error = nil }
             }
             .onAppear { if !address.isEmpty, !username.isEmpty { passwordFocused = true } }
+            .task { if allowsSavedSignIn { lastSession = try? await ChatAccountKeychain.loadAsync() } }
             .onDisappear { retireSignIn() }
             .onReceive(NotificationCenter.default.publisher(for: NativeApplicationQuit.confirmedNotification)) { _ in
                 retireSignIn(); showPrivateSignIn = false; dismiss()

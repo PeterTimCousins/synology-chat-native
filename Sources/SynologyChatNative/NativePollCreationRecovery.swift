@@ -30,32 +30,32 @@ struct NativePollCreationRecoveryView:View {
     #endif
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("Review poll attempt").font(.title2.bold())
-            Text("This check only reads recent conversation history. It does not create, retry, change or delete a poll.").font(.callout).foregroundColor(NativeChatColors.muted)
+            Text("Review poll attempt").nativeDialogTitle()
+            Text("This check only reads recent conversation history. It does not create, retry, change or delete a poll.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
                     if let review {
-                        Text("Attempted \(model.formattedDate(Date(timeIntervalSince1970:review.record.createdAt)))").font(.callout)
-                        Text("Your polls in the latest 30 messages").font(.headline)
+                        Text("Attempted \(model.formattedDate(Date(timeIntervalSince1970:review.record.createdAt)))").font(.nativeInterface)
+                        Text("Your polls in the latest 30 messages").font(.nativeHeading)
                         ForEach(review.polls) { poll in
                             VStack(alignment:.leading,spacing:6) {
-                                Text(poll.question).font(.headline).textSelection(.enabled)
+                                Text(poll.question).font(.nativeHeading).textSelection(.enabled)
                                 if let filename = poll.filename { Label(filename,systemImage:"paperclip") }
-                            }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                            }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                         }
                         if review.polls.isEmpty { Text("No poll of yours appears in this page. It may be older or removed; absence does not prove that the attempt failed.") }
                     } else if busy { ProgressView("Checking recent polls…") }
-                    if let failure { Text(failure).foregroundColor(.orange) }
+                    if let failure { Text(failure).foregroundColor(NativeChatColors.warning) }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
-            Text("Check the conversation before allowing another attempt. Recent polls cannot prove which request created them. Clearing protection could allow a duplicate poll.").font(.callout).foregroundColor(.orange)
+            Text("Check the conversation before allowing another attempt. Recent polls cannot prove which request created them. Clearing protection could allow a duplicate poll.").font(.nativeInterface).foregroundColor(NativeChatColors.warning)
             HStack {
                 Button("Refresh") { load() }.buttonStyle(NativeDialogButtonStyle()).disabled(busy)
                 Spacer()
                 Button("Keep protection") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
                 Button("I checked the conversation…") { confirming = review }.disabled(review == nil || busy)
             }.buttonStyle(NativeToolbarButtonStyle())
-        }.padding(24).frame(width:680,height:540).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
+        }.padding(20).frame(width:680,height:540).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
             .interactiveDismissDisabled(busy)
             .onAppear { if review == nil { load() } }.onDisappear { task?.cancel() }
             .alert("Allow another poll attempt?",isPresented:Binding(get:{ confirming != nil },set:{ if !$0 { confirming = nil } }),presenting:confirming) { captured in

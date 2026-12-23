@@ -80,17 +80,17 @@ struct NativeWebhookRow: View {
             NativeUserAvatar(avatars: model.avatars, user: model.directoryUser(entry.id), name: name, size: 36)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: name).font(.headline).lineLimit(1)
-                    Text(entry.is_disabled == true ? "Disabled" : "Enabled").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(verbatim: name).font(.nativeHeading).lineLimit(1)
+                    Text(entry.is_disabled == true ? "Disabled" : "Enabled").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
-                if let purpose { Text(verbatim: purpose).font(.callout).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(purpose) }
-                if let created { Text(verbatim: created).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1) }
+                if let purpose { Text(verbatim: purpose).font(.nativeInterface).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(purpose) }
+                if let created { Text(verbatim: created).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1) }
             }.accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if entry.editable(by: catalogue.ownerID) {
                 Button("Edit…", action: edit).accessibilityLabel(Text(verbatim: NativeLocalizedStrings.object("Edit %@", name)))
             } else {
-                Text("Managed by another account").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Managed by another account").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
         }.padding(12).background(NativeChatColors.surface).cornerRadius(8)
     }

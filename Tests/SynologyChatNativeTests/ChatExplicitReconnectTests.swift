@@ -358,11 +358,13 @@ import XCTest
             try XCTUnwrap(held).finish(["success": true, "data": post])
             await send.value
             await model.historyTask?.value
-            XCTAssertEqual(model.posts.map(\.id), activity == .sameContext ? [100, 200] : [100], activity.rawValue)
+            // A thread is beside the conversation, so it does not hold the reader back.
+            let moves = activity == .sameContext || activity == .openedThread
+            XCTAssertEqual(model.posts.map(\.id), moves ? [100, 200] : [100], activity.rawValue)
             XCTAssertFalse(model.needsDeliveryCheck, activity.rawValue)
             XCTAssertEqual(model.draft, "Next unsent draft", activity.rawValue)
-            XCTAssertEqual(model.viewingMessageContext, activity != .sameContext, activity.rawValue)
-            XCTAssertEqual(reader == model.historyViewportToken, activity != .sameContext, activity.rawValue)
+            XCTAssertEqual(model.viewingMessageContext, !moves, activity.rawValue)
+            XCTAssertEqual(reader == model.historyViewportToken, !moves, activity.rawValue)
             if activity == .editing {
                 XCTAssertEqual(model.activeMessageEditor, owner)
                 model.endMessageEditing(owner: owner)

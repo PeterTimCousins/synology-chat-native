@@ -12,12 +12,12 @@ struct NativeForwardRecoveryView:View {
     init(model:NativeChatPreviewModel,intent:ChatForwardIntent) { self.model = model;self.intent = intent;epoch = model.accountGeneration }
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            HStack { Label("Forwarding needs review",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).font(.title2.bold());Spacer();Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
-            Text("Message \(intent.sourceID) · Conversation \(intent.sourceChannelID)").font(.headline)
+            HStack { Label("Forwarding needs review",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction) }
+            Text("Message \(intent.sourceID) · Conversation \(intent.sourceChannelID)").font(.nativeHeading)
             Text("\(intent.targets.count) \(intent.targets.count == 1 ? "destination" : "destinations") · Started \(model.formattedDate(Date(timeIntervalSince1970:intent.createdAt)))").foregroundColor(NativeChatColors.muted)
             Text("Checking reads recent history without sending anything. If the source changed or a copy is outside recent history, check each destination yourself before clearing the warning.").fixedSize(horizontal:false,vertical:true)
-            if let notice { Text(notice).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
-            if let error = model.forwardRecoveryError { Text(error).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if let notice { Text(notice).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
+            if let error = model.forwardRecoveryError { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
@@ -32,7 +32,7 @@ struct NativeForwardRecoveryView:View {
             }
             Button("I checked the outcome; clear this warning…") { clearWarning = true }
                 .buttonStyle(NativeToolbarButtonStyle()).disabled(busy || model.forwardRecoveryBusy || model.forwardRecoveryError != nil || model.pendingForwards[intent.id] != intent)
-        }.padding(24).frame(width:560).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
+        }.padding(20).frame(width:560).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
             .alert("Clear this forwarding warning?",isPresented:$clearWarning) {
                 Button("Cancel",role:.cancel) { }
                 Button("Clear warning") { do { try model.acknowledgeForwardOutcome(intent,expectedGeneration:epoch);dismiss() } catch { notice = error.localizedDescription } }

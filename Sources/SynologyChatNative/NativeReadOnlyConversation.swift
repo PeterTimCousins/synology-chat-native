@@ -65,11 +65,11 @@ struct NativeReadOnlyNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(conversation.text, systemImage: "nosign")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
             if !draft.isEmpty || showScheduledMessages != nil {
                 HStack(spacing: 8) {
                     if !draft.isEmpty {
-                        Text("Your draft is kept.").font(.caption).foregroundColor(NativeChatColors.muted)
+                        Text("Your draft is kept.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                         Button("Copy draft") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(draft, forType: .string)

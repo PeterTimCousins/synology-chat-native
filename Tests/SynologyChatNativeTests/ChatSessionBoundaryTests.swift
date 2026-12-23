@@ -5,6 +5,16 @@ import SwiftUI
 
 @MainActor
 final class ChatSessionBoundaryTests: XCTestCase {
+    func testTheRecordOfARefusedSessionHoldsNothingPrivate() throws {
+        let session = ChatSession(baseURL: URL(string: "https://nas.example.test:5001")!, sid: "secret-sid", synoToken: "secret-token")
+        let request = try ChatAPIClient(session: session).makeRequest(api: "SYNO.Chat.Channel", method: "list", version: 1,
+            path: "entry.cgi", parameters: ["name": .string("private words")], jsonParameters: true)
+        let text = ChatSessionLog.refusal(of: request, code: 119, hasToken: true, clientAge: 41.9)
+        XCTAssertEqual(text, "refused code=119 api=SYNO.Chat.Channel token=true age=41s")
+        let other = URLRequest(url: URL(string: "https://nas.example.test/webapi/private%20words")!)
+        XCTAssertEqual(ChatSessionLog.refusal(of: other, code: 106, hasToken: false, clientAge: 0), "refused code=106 api=other token=false age=0s")
+    }
+
     func testMessageLimitMatchesJavaScriptUTF16BoundaryWithoutTruncation() {
         XCTAssertTrue(ChatMessageText.isAllowed(String(repeating: "a", count: 2_000)))
         XCTAssertFalse(ChatMessageText.isAllowed(String(repeating: "a", count: 2_001)))
@@ -307,8 +317,13 @@ final class ChatSessionBoundaryTests: XCTestCase {
         let model = model()
         let attempt = Task { await model.connect(using: account("old")) }
         await fulfillment(of: [started], timeout: 2)
+        // Reads that run beside the held one may already be on their way.
+        for _ in 0..<40 { await Task.yield() }
+        try await Task.sleep(nanoseconds: 100_000_000)
         model.signOutLocally()
         XCTAssertFalse(model.connecting)
+        let readsBefore = channelReads
+        XCTAssertLessThanOrEqual(readsBefore, 1)
         held?.standardResponse()
         await attempt.value
         XCTAssertFalse(model.connected)
@@ -316,7 +331,7 @@ final class ChatSessionBoundaryTests: XCTestCase {
         XCTAssertTrue(model.channels.isEmpty)
         XCTAssertEqual(model.accountDisplay, "")
         XCTAssertNil(model.error)
-        XCTAssertEqual(channelReads, 0)
+        XCTAssertEqual(channelReads, readsBefore, "Nothing may be read after signing out")
     }
 
     func testOldFailureCannotClearNewConnectionProgressOrPublishOldAccount() async throws {
@@ -1868,16 +1883,18 @@ final class ChatSessionBoundaryTests: XCTestCase {
         XCTAssertNil(model.notificationVisibleLocation, "Old context is not the latest visible timeline")
         model.viewingMessageContext = false
         model.threadRoot = try ownPost()
-        XCTAssertNil(model.notificationVisibleLocation)
+        XCTAssertNil(model.visibleLocation(inThread: true), "The thread has not been shown yet")
+        XCTAssertEqual(model.visibleLocation(inThread: false)?.channelID, 23, "The conversation stays visible beside its thread")
         model.updateThreadReadingVisibility(active:true, atBottom:true)
         XCTAssertEqual(model.notificationVisibleLocation?.threadID, 100)
+        XCTAssertEqual(model.visibleLocation(inThread: false)?.channelID, 23)
         model.threadViewingContext = true
-        XCTAssertNil(model.notificationVisibleLocation)
+        XCTAssertNil(model.visibleLocation(inThread: true))
         model.threadViewingContext = false; model.loadingThread = true
-        XCTAssertNil(model.notificationVisibleLocation)
+        XCTAssertNil(model.visibleLocation(inThread: true))
         model.loadingThread = false
         model.updateThreadReadingVisibility(active:true,atBottom:false)
-        XCTAssertNil(model.notificationVisibleLocation)
+        XCTAssertNil(model.visibleLocation(inThread: true))
         model.updateThreadReadingVisibility(active:true,atBottom:true)
         model.previewDidDisappear()
         XCTAssertNil(model.notificationVisibleLocation)

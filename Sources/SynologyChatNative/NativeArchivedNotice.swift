@@ -33,7 +33,7 @@ struct NativeArchivedNotice: View {
             if let reference {
                 switch result {
                 case .found(let source): quote(source)
-                case .missing: Text(unavailable(reference.kind)).font(.callout).foregroundColor(NativeChatColors.muted)
+                case .missing: Text(unavailable(reference.kind)).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 case .failed:
                     Button(reference.kind == .poll ? "Retry loading poll" : "Retry loading message") { retry += 1 }.buttonStyle(NativeLinkButtonStyle())
                 case nil: ProgressView(reference.kind == .poll ? "Loading poll…" : "Loading message…").controlSize(.small)
@@ -70,13 +70,13 @@ struct NativeArchivedNotice: View {
         let show = { open(ChatArchiveMatch(archive: archive, post: source)) }
         Button("Show message", action: show).buttonStyle(NativeLinkButtonStyle()).disabled(!canOpen)
         VStack(alignment: .leading, spacing: 6) {
-            NativeAuthorName(model: model, userID: source.displayAuthorID).font(.callout.weight(.semibold))
+            NativeAuthorName(model: model, userID: source.displayAuthorID).font(.nativeHeading)
             if source.type == "system" { Text(model.archiveMessageText(source, archive: archive)).foregroundColor(NativeChatColors.muted) }
             else {
                 NativeArchivedMessageContent(post: source, archive: archive, model: model, searchHashtag: searchHashtag)
                 if model.canOpenArchiveAttachment(source, archive: archive) {
                     NativeArchivedPicture(post: source, archive: archive, model: model, open: show).disabled(!canOpen)
-                    Label(model.archiveFilename(source, archive: archive), systemImage: source.file_props?.is_image == true ? "photo" : "doc").font(.callout)
+                    Label(model.archiveFilename(source, archive: archive), systemImage: source.file_props?.is_image == true ? "photo" : "doc").font(.nativeInterface)
                 }
             }
         }

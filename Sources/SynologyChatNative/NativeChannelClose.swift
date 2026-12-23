@@ -17,20 +17,20 @@ struct NativeChannelCloseView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
-                Text(receipt == nil ? closeTitle : NativeLocalizedStrings.text(isConversation ? "Conversation closed" : "Channel closed")).font(.title2.bold())
+                Text(receipt == nil ? closeTitle : NativeLocalizedStrings.text(isConversation ? "Conversation closed" : "Channel closed")).nativeDialogTitle()
                 Spacer()
-                Button("Done") { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
+                NativeCloseButton { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
             }
-            Text(model.title(preparation?.channel ?? channel)).font(.headline).textSelection(.enabled)
+            Text(model.title(preparation?.channel ?? channel)).font(.nativeHeading).textSelection(.enabled)
             if let receipt {
                 Label("Closed and archived",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
                 Text(NativeLocalizedStrings.text(isConversation ? "The server confirmed that this conversation is no longer listed and its closed history is archived." : "The server confirmed that this channel is no longer listed and its closed history is archived."))
-                if channel.encrypted { Text("This archive is encrypted. Unlock it in archive history with your Chat encryption password.").foregroundColor(.orange) }
+                if channel.encrypted { Text("This archive is encrypted. Unlock it in archive history with your Chat encryption password.").foregroundColor(NativeChatColors.warning) }
                 Button("Browse archive history") { model.showArchives(for:receipt) }
             } else {
                 Text(NativeLocalizedStrings.text(isConversation ? "Closing removes this conversation for its members and archives its messages. This operation cannot be undone." : "Closing removes this channel for its members and archives its messages. This operation cannot be undone.")).foregroundColor(NativeChatColors.muted)
                 if pending {
-                    Text("A close request is unconfirmed. Check its status before taking further action.").foregroundColor(.orange)
+                    Text("A close request is unconfirmed. Check its status before taking further action.").foregroundColor(NativeChatColors.warning)
                     Button("Check close status") { run(check:true) }.disabled(busy)
                 } else {
                     Toggle(NativeLocalizedStrings.text(isConversation ? "I understand this conversation will be closed." : "I understand this channel will be closed."),isOn:$understood).toggleStyle(.checkbox).disabled(busy || preparation == nil)
@@ -44,12 +44,12 @@ struct NativeChannelCloseView:View {
                 }
             }
             if let draft = model.drafts[channel.id],!draft.isEmpty {
-                Text("Unsent draft — copy it before leaving this screen.").font(.callout.weight(.semibold))
+                Text("Unsent draft — copy it before leaving this screen.").font(.nativeHeading)
                 ScrollView { Text(draft).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading) }.frame(maxHeight:100).padding(10).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
             }
             if busy { ProgressView(NativeLocalizedStrings.text(isConversation ? "Checking conversation status…" : "Checking channel status…")) }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).textSelection(.enabled) }
-        }.padding(24).frame(width:590).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled) }
+        }.padding(20).frame(width:590).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
             .onAppear { generation = model.accountGeneration;run(check:pending) }
             .onDisappear { task?.cancel() }
             .onChange(of:model.accountGeneration) { if $0 != generation { dismiss() } }

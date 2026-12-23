@@ -201,9 +201,10 @@ import XCTest
         ThreadReconnectProtocol.release();await refresh.value
         XCTAssertNil(model.error)
         XCTAssertEqual(model.nativeThreadViewportToken,token)
-        XCTAssertEqual(model.replies.map(\.id),(100...190).filter { $0 != 143 }.map(Int64.init))
+        // 144 lies below the middle of the view. The message in the middle keeps the position.
+        XCTAssertEqual(model.replies.map(\.id),(100...190).filter { $0 != 144 }.map(Int64.init))
         XCTAssertTrue(model.replies.first(where:{ $0.id == 139 })?.message.hasPrefix("Changed synthetic predecessor") == true)
-        XCTAssertFalse(model.replies.contains(where:{ $0.id == 143 }));XCTAssertEqual(model.replies.last?.id,190)
+        XCTAssertFalse(model.replies.contains(where:{ $0.id == 144 }));XCTAssertEqual(model.replies.last?.id,190)
         var measurements:[[String:Any]] = []
         for (label,delay) in [("100ms",UInt64(100_000_000)),("200ms",UInt64(100_000_000)),("1sec",UInt64(800_000_000))] {
             try await Task.sleep(nanoseconds:delay)
@@ -452,7 +453,7 @@ private final class ThreadReconnectProtocol:URLProtocol {
         else if fields["post_id"] == "130" { ids = Array(100...129) }
         else if fields["post_id"] == "100" { ids = Array(93...99) }
         else { ids = Self.updated ? Array(161...190) : Array(160...189) }
-        let rows:[[String:Any]] = ids.filter { !(Self.updated && $0 == 143) }.map { id in
+        let rows:[[String:Any]] = ids.filter { !(Self.updated && $0 == 144) }.map { id in
             let text = Self.updated && id == 139 ? "Changed synthetic predecessor\n"+(1...15).map { "Synthetic long line \($0) for canonical predecessor measurement." }.joined(separator:"\n") : "Synthetic reconnect row \(id)"
             return ["post_id":id,"channel_id":23,"thread_id":9000,"creator_id":id%2+10,"type":"normal","message":text,"create_at":1000+id]
         }

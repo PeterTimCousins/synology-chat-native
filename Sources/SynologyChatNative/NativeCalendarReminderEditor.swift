@@ -8,7 +8,7 @@ struct NativeCalendarReminderEditor: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text("Reminders").font(.headline)
+                Text("Reminders").font(.nativeHeading)
                 Spacer()
                 Button("Add reminder") {
                     reminders.append(.init(reference:taskReference ?? .start,date:start.addingTimeInterval(-600)))
@@ -19,7 +19,7 @@ struct NativeCalendarReminderEditor: View {
                 NativeCalendarReminderRow(reminder:$reminder,forTask:taskReference != nil) { reminders.removeAll { $0.id == reminder.id } }
             }
             if !reminders.isEmpty {
-                Text("Calendar delivers these reminders using your Calendar notification settings.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                Text("Calendar delivers these reminders using your Calendar notification settings.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             }
         }
     }
@@ -61,7 +61,7 @@ private struct NativeCalendarReminderRow: View {
                 DatePicker("Reminder date",selection:$reminder.date,displayedComponents:[.date,.hourAndMinute])
             }
             if (try? reminder.parameters()) == nil {
-                Text("Enter a valid reminder date or a whole number of minutes, hours, days or weeks.").font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                Text("Enter a valid reminder date or a whole number of minutes, hours, days or weeks.").font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
             }
         }.padding(12).background(RoundedRectangle(cornerRadius:10).fill(NativeChatColors.surface))
     }

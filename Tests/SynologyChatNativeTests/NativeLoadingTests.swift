@@ -65,6 +65,21 @@ private let memberRead = "SYNO.Chat.Channel.Member.get"
         try await server.wait("a later reconnect reads all of them") { server.memberReads.count >= before + 8 }
     }
 
+    func testTheFirstLiveRefreshLetsMembersThatAreStillBeingReadFinish() async throws {
+        server.addConversations(8, listed: false)
+        server.override = { name, _ in name == memberRead ? .held : nil }
+        let model = await model()
+        try await server.wait("first reads") { server.held.count == NativeMemberReads.limit }
+        try await server.wait("live refresh") { model.liveStatus == .live && server.count("SYNO.Chat.Channel.list") >= 2 }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(server.memberReads.count, NativeMemberReads.limit, "Nothing is asked twice")
+        server.override = nil
+        server.releaseHeld()
+        try await server.wait("names") { (1000..<1008).allSatisfy { title($0, in: model) == "Person \($0 - 900)" } }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(server.memberReads.count, 8)
+    }
+
     func testOneRefusedConversationAffectsOnlyItsOwnRow() async throws {
         server.addConversations(6, listed: false)
         server.override = { name, fields in name == memberRead && fields["channel_id"] == "1001" ? .refused(117) : nil }

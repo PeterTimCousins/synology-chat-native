@@ -28,6 +28,11 @@ import XCTest
         let url = directory.appendingPathComponent("synthetic.txt");try Data("Synthetic file".utf8).write(to:url);return try ChatPollLocalFile(url)
     }
     private func nas() throws -> ChatNASFile { try JSONDecoder().decode(ChatNASFile.self,from:JSONSerialization.data(withJSONObject:PollAttachmentProtocol.file())) }
+    func testPollsWithSeveralChoicesUseSquareMarks() {
+        XCTAssertEqual([false, true].map { NativePollResultRow.mark(selected: $0, multiple: false) }, ["circle", "checkmark.circle.fill"])
+        XCTAssertEqual([false, true].map { NativePollResultRow.mark(selected: $0, multiple: true) }, ["square", "checkmark.square.fill"])
+    }
+
     func testMultipartPollFieldsAndBinaryBytesUseSingleVoteOperation() throws {
         let file = try file(),fields = try draft().multipartFields(channelID:93)
         XCTAssertEqual(fields["api"],"SYNO.Chat.Post.Vote");XCTAssertEqual(fields["version"],"1");XCTAssertEqual(fields["message"],draft().question)

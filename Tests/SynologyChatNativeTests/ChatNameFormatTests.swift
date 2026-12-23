@@ -15,7 +15,11 @@ import SwiftUI
         })
         await model.connect(using:.init(session:.init(baseURL:URL(string:"https://names.invalid")!,sid:"synthetic",synoToken:"synthetic"),username:"owner",importedFromOfficialApp:false))
         XCTAssertTrue(model.connected,model.error ?? "Connection failed");model.liveStatus = .live
-        addTeardownBlock{@MainActor in model.signOutLocally()};return model
+        addTeardownBlock{@MainActor in model.signOutLocally()}
+        // The members of a direct message are read after signing in; until then it has a placeholder title.
+        let direct = try XCTUnwrap(model.channels.first{$0.id==93})
+        for _ in 0..<250 where model.title(direct) == "Conversation 93"{try await Task.sleep(nanoseconds:20_000_000)}
+        XCTAssertNotEqual(model.title(direct),"Conversation 93");return model
     }
     func testPrimaryAndAdditionalHumanNamesUseInversePreference()throws{
         let person = try user()

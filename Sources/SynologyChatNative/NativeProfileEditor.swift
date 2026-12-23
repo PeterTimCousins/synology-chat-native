@@ -27,11 +27,10 @@ struct NativeProfileEditorView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"person.crop.circle").font(.system(size:22)).foregroundColor(NativeChatColors.muted)
-                Text("Edit profile").font(.system(size:20,weight:.bold));Spacer()
-                Button("Refresh") { requestCloseOrRefresh(close:false) }.buttonStyle(NativeDialogButtonStyle()).disabled(busy)
-                Button("Done") { requestCloseOrRefresh(close:true) }.disabled(busy).keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+                Text("Edit profile").nativeDialogTitle();Spacer()
+                NativeRefreshButton { requestCloseOrRefresh(close:false) }.buttonStyle(NativeDialogButtonStyle()).disabled(busy)
+                NativeCloseButton { requestCloseOrRefresh(close:true) }.disabled(busy).keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             NativeWaitingNotificationNotice(model:model)
             ScrollView {
@@ -43,55 +42,55 @@ struct NativeProfileEditorView:View {
                             NativeUserAvatar(avatars:model.avatars,user:user,name:previewName.isEmpty ? user?.username ?? "Your account" : previewName,size:48)
                             VStack(alignment:.leading,spacing:4) {
                                 Text(previewName.isEmpty ? user?.username ?? "Your account" : previewName).font(.system(size:17,weight:.semibold)).lineLimit(2)
-                                if let username = user?.username,!username.isEmpty { Text("@"+username).font(.callout).foregroundColor(NativeChatColors.muted) }
+                                if let username = user?.username,!username.isEmpty { Text("@"+username).font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
                             }
                             Spacer()
                         }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface)
                             .clipShape(RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.separator))
                         VStack(alignment:.leading,spacing:10) {
                             HStack {
-                                Text("Display name").font(.callout.weight(.semibold));Spacer()
-                                Text("\(nickname.utf16.count) / 255").font(.caption.monospacedDigit()).foregroundColor(nickname.utf16.count > 255 ? .orange : NativeChatColors.muted)
+                                Text("Display name").font(.nativeHeading);Spacer()
+                                Text("\(nickname.utf16.count) / 255").font(.caption.monospacedDigit()).foregroundColor(nickname.utf16.count > 255 ? NativeChatColors.warning : NativeChatColors.muted)
                                     .accessibilityLabel("Display name: \(nickname.utf16.count) of 255 characters")
                             }
-                            TextField("Account name",text:$nickname).textFieldStyle(.plain).font(.callout).padding(12)
+                            TextField("Account name",text:$nickname).textFieldStyle(.plain).font(.nativeInterface).padding(12)
                                 .background(NativeChatColors.canvas).clipShape(RoundedRectangle(cornerRadius:8))
                                 .overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator))
                                 .accessibilityLabel("Display name").disabled(busy || !snapshot.policy.allows("nickname"))
                             Text(snapshot.policy.allows("nickname") ? "Leave this empty to use your account name." : "Your administrator manages your display name.")
-                                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                             HStack {
-                                Text("Description").font(.callout.weight(.semibold));Spacer()
-                                Text("\(description.utf16.count) / 256").font(.caption.monospacedDigit()).foregroundColor(description.utf16.count > 256 ? .orange : NativeChatColors.muted)
+                                Text("Description").font(.nativeHeading);Spacer()
+                                Text("\(description.utf16.count) / 256").font(.caption.monospacedDigit()).foregroundColor(description.utf16.count > 256 ? NativeChatColors.warning : NativeChatColors.muted)
                                     .accessibilityLabel("Description: \(description.utf16.count) of 256 characters")
                             }.padding(.top,10)
-                            TextEditor(text:$description).font(.callout).scrollContentBackground(.hidden).padding(8).frame(height:116)
+                            TextEditor(text:$description).font(.nativeInterface).scrollContentBackground(.hidden).padding(8).frame(height:116)
                                 .background(NativeChatColors.canvas).clipShape(RoundedRectangle(cornerRadius:8))
                                 .overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator))
                                 .accessibilityLabel("Profile description").disabled(busy || !snapshot.policy.allows("description"))
-                            if !snapshot.policy.allows("description") { Text("Your administrator manages your description.").font(.caption).foregroundColor(NativeChatColors.muted) }
-                            Text("Email address").font(.callout.weight(.semibold)).padding(.top,10)
-                            TextField("name@example.com",text:$email).textFieldStyle(.plain).font(.callout).padding(12)
+                            if !snapshot.policy.allows("description") { Text("Your administrator manages your description.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                            Text("Email address").font(.nativeHeading).padding(.top,10)
+                            TextField("name@example.com",text:$email).textFieldStyle(.plain).font(.nativeInterface).padding(12)
                                 .background(NativeChatColors.canvas).clipShape(RoundedRectangle(cornerRadius:8))
                                 .overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator))
                                 .accessibilityLabel("Email address").disabled(busy || !snapshot.policy.allows("email"))
-                            if !snapshot.policy.allows("email") { Text("Your administrator manages your email address.").font(.caption).foregroundColor(NativeChatColors.muted) }
+                            if !snapshot.policy.allows("email") { Text("Your administrator manages your email address.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                             Text("Saved to your Synology Chat profile and visible to other people in Chat.")
-                                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                         }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                             .overlay(RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.separator))
-                        if let validation { Text(validation).font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+                        if let validation { Text(validation).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
                     }
                     if busy {
                         HStack(spacing:10) {
                             ProgressView().controlSize(.small)
-                            Text(saving ? "Saving profile…" : "Checking profile…").font(.callout)
+                            Text(saving ? "Saving profile…" : "Checking profile…").font(.nativeInterface)
                             Spacer()
                             Button("Stop waiting") { request = UUID();task?.cancel();busy = false;failure = "Stopped waiting. Refresh to check your profile before saving again." }.buttonStyle(NativeDialogButtonStyle())
                         }
                     }
-                    if let failure { Text(failure).font(.callout).foregroundColor(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
-                    if model.profileEditingNeedsRefresh { Label("Refresh before saving another profile change.",systemImage:"exclamationmark.circle").font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+                    if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
+                    if model.profileEditingNeedsRefresh { Label("Refresh before saving another profile change.",systemImage:"exclamationmark.circle").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
                 }.padding(20)
             }
             Divider().overlay(NativeChatColors.separator)

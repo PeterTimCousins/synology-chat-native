@@ -36,15 +36,15 @@ struct NativeNASFilePicker:View {
 
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            HStack {Text("Choose files from NAS").font(.title2.bold());Spacer();Button("Refresh") {load()}.disabled(busy);Button("Cancel") {dismiss()}}
-            Text(instructions).font(.callout).foregroundColor(NativeChatColors.muted)
+            HStack {Text("Choose files from NAS").nativeDialogTitle();Spacer();NativeRefreshButton {load()}.disabled(busy);Button("Cancel") {dismiss()}}
+            Text(instructions).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             HStack {
                 Button("Back") { guard !folders.isEmpty else { return }; folders.removeLast(); load() }
                     .disabled(busy || folders.isEmpty)
-                Text(folders.last?.1 ?? "Shared folders").font(.headline).lineLimit(1).truncationMode(.middle)
+                Text(folders.last?.1 ?? "Shared folders").font(.nativeHeading).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if selected.isEmpty {
-                    Text("0 selected").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("0 selected").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else {
                     Menu("\(selected.count) selected") {
                         ForEach(selected) { file in
@@ -87,9 +87,9 @@ struct NativeNASFilePicker:View {
             }.frame(height:350)
             if selectionWasUpdated {
                 Text("Files that changed or became unavailable were removed from your selection.")
-                    .font(.callout).foregroundColor(NativeChatColors.muted)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             }
-            if let failure {Text(failure).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)}
+            if let failure {Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
             HStack {
                 Button("Clear selection") { selected = []; selectionWasUpdated = false }
                     .disabled(selected.isEmpty || busy)
@@ -99,7 +99,7 @@ struct NativeNASFilePicker:View {
                     dismiss()
                 }.disabled(selected.isEmpty || busy || !model.canChooseNASFiles(inThread: inThread))
             }
-        }.padding(24).frame(width:660).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+        }.padding(20).frame(width:660).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .onAppear {
                 epoch = model.accountGeneration
                 channelID = model.selection ?? 0
@@ -114,7 +114,7 @@ struct NativeNASFilePicker:View {
             .onChange(of:model.accountGeneration) {if $0 != epoch {dismiss()}}.onChange(of:model.connected) {if !$0 {dismiss()}}
             .onChange(of:model.selection) {if $0 != channelID {dismiss()}}.onChange(of:model.threadRoot?.id) {if inThread && $0 != rootID {dismiss()}}
     }
-    private func row(_ name:String,symbol:String,detail:String)->some View {HStack(spacing:12) {Image(systemName:symbol).frame(width:24).foregroundColor(NativeChatColors.accent);VStack(alignment:.leading,spacing:3) {Text(name).lineLimit(1).truncationMode(.middle);Text(detail).font(.caption).foregroundColor(NativeChatColors.muted)};Spacer()}.padding(8).contentShape(Rectangle())}
+    private func row(_ name:String,symbol:String,detail:String)->some View {HStack(spacing:12) {Image(systemName:symbol).frame(width:24).foregroundColor(NativeChatColors.muted);VStack(alignment:.leading,spacing:3) {Text(name).lineLimit(1).truncationMode(.middle);Text(detail).font(.nativeDetail).foregroundColor(NativeChatColors.muted)};Spacer()}.padding(8).contentShape(Rectangle())}
     private func remove(_ file: ChatNASFile) {
         selected.removeAll { $0.path == file.path }
         selectionWasUpdated = false

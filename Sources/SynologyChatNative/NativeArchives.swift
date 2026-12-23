@@ -93,7 +93,7 @@ struct NativeArchivesView:View {
         VStack(spacing:0) {
             HStack {
                 Label { ownConversation == nil ? Text("Archive history") : Text(verbatim:model.archiveWindowTitle(window ?? .browser)) } icon:{ Image(systemName:"archivebox") }
-                    .font(.system(size:20,weight:.bold)).lineLimit(1)
+                    .nativeDialogTitle().lineLimit(1)
                 Spacer()
                 if window == .browser {
                     Button("Open in new window") { if let name { model.showArchives(.conversation(kind,name)) } }.disabled(name == nil || busy)
@@ -102,7 +102,7 @@ struct NativeArchivesView:View {
                 Button("Search & collections") { searchText = "";showSearch = true }.disabled(name == nil || !archives.contains(where:{ model.canReadArchive($0) }) || busy)
                 Button { if reconnecting { refreshList(reporting:true) } else { reload() } } label:{ Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh archive history")
                 if window == nil { Button { dismiss() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archive history").keyboardShortcut(.cancelAction) }
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             if ownConversation == nil {
                 Picker("Archive category",selection:$kind) { ForEach(ChatArchiveKind.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).padding(.horizontal,20).padding(.bottom,16)
             }
@@ -111,7 +111,7 @@ struct NativeArchivesView:View {
                 NativePendingArchiveDeletionsView(model: model, onResolved: reload).padding(16)
                 Divider()
             }
-            if let failure { Text(failure).foregroundColor(.orange).font(.callout).padding(12) }
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).font(.nativeInterface).padding(12) }
             if reconnecting { ProgressView("Reconnecting…").controlSize(.small).padding(10) }
             if busy { ProgressView("Loading archive history…").padding(10) }
             HStack(spacing:0) {
@@ -150,7 +150,7 @@ struct NativeArchivesView:View {
                             deleteButton(archive)
                             VStack(alignment:.trailing,spacing:3) {
                                 Text(model.archivePeriodPresentation(archive).identifier).font(.caption.weight(.medium))
-                                Text(period(archive)).font(.caption).fixedSize(horizontal:false,vertical:true)
+                                Text(period(archive)).font(.nativeDetail).fixedSize(horizontal:false,vertical:true)
                             }.foregroundColor(NativeChatColors.muted).help(model.archivePeriodPresentation(archive).exactRange)
                         }.padding(14)
                         archiveMessages(archive)
@@ -164,13 +164,13 @@ struct NativeArchivesView:View {
                                     HStack(alignment: .top, spacing: 12) {
                                     Button { chooseArchive(item) } label: {
                                         VStack(alignment:.leading,spacing:8) {
-                                            Text(presentation.summary).font(.headline)
+                                            Text(presentation.summary).font(.nativeHeading)
                                             Text(presentation.identifier).font(.caption.weight(.medium)).foregroundColor(NativeChatColors.muted)
-                                            Text(item.reasonTitle).font(.callout)
-                                            Text("Archived by " + (model.names[item.props.trigger_user_id] ?? NativeLocalizedStrings.text("System User"))).font(.caption).foregroundColor(NativeChatColors.muted)
-                                            if let purpose = item.channelPurpose { Text(verbatim:purpose).font(.callout).fixedSize(horizontal:false,vertical:true) }
-                                            if item.props.channel.encrypted { Label("Encrypted archive",systemImage:"lock").font(.caption) }
-                                        }.frame(maxWidth:.infinity,alignment:.leading).padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                                            Text(item.reasonTitle).font(.nativeInterface)
+                                            Text("Archived by " + (model.names[item.props.trigger_user_id] ?? NativeLocalizedStrings.text("System User"))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                                            if let purpose = item.channelPurpose { Text(verbatim:purpose).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
+                                            if item.props.channel.encrypted { Label("Encrypted archive",systemImage:"lock").font(.nativeDetail) }
+                                        }.frame(maxWidth:.infinity,alignment:.leading).padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                                     }.buttonStyle(.plain).disabled(busy || !item.isReadable || !presentation.isAvailable).accessibilityLabel("Open " + presentation.label).accessibilityValue(Text(verbatim:item.channelPurpose ?? "")).help(presentation.exactRange)
                                     deleteButton(item)
                                     }
@@ -181,7 +181,7 @@ struct NativeArchivesView:View {
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             Divider()
-            Text("Archived messages open read-only. Delete an archive period using its trash control. Unlock encrypted periods with your Chat encryption password.").font(.caption).foregroundColor(NativeChatColors.muted).padding(12)
+            Text("Archived messages open read-only. Delete an archive period using its trash control. Unlock encrypted periods with your Chat encryption password.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(12)
         }.frame(minWidth:window.map { Self.minimumSize($0).width } ?? 940,maxWidth:window == nil ? 940 : .infinity,
                 minHeight:window.map { Self.minimumSize($0).height } ?? 650,maxHeight:window == nil ? 650 : .infinity).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .onAppear {
@@ -249,7 +249,7 @@ struct NativeArchivesView:View {
         ScrollView {
             LazyVStack(alignment:.leading,spacing:16) {
                 if let root = threadRoot {
-                    Text("Archived thread").font(.headline)
+                    Text("Archived thread").font(.nativeHeading)
                     archivedMessage(root,source:source,isRoot:true).id(root.id)
                     Divider()
                     if !repliesExhausted && !replies.isEmpty { Button("Load earlier archived replies") { loadReplies(source,root:root,earlier:true) }.disabled(busy) }
@@ -272,8 +272,8 @@ struct NativeArchivesView:View {
     private func archivedMessage(_ post:ChatPost,source:ChatArchive,isRoot:Bool)->some View {
         VStack(alignment:.leading,spacing:6) {
             HStack {
-                NativeAuthorName(model: model, userID: post.displayAuthorID).font(.headline)
-                Text(model.formattedDate(post.date)).font(.caption).foregroundColor(NativeChatColors.muted)
+                NativeAuthorName(model: model, userID: post.displayAuthorID).font(.nativeHeading)
+                Text(model.formattedDate(post.date)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             if (post.delete_at ?? 0) > 0 { Text("Message deleted").italic() }
             else if post.type == "system" {
@@ -296,7 +296,7 @@ struct NativeArchivesView:View {
                     }.disabled(busy).accessibilityLabel("Open archived replies to message \(post.id)")
                 }
             }
-        }.textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+        }.textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
     }
     private func searchHashtag(_ tag:String) {
         guard !busy else { return }

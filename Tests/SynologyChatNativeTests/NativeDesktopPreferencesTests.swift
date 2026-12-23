@@ -10,7 +10,7 @@ import SwiftUI
         let language = NativeInterfaceLanguagePreferences(preferredLanguages:["de-DE"])
         let model = NativeChatPreviewModel(restoreNotificationPreference:false,notificationDefaults:nil)
         let root = NSHostingView(rootView:NativeDesktopSettingsView(model:model,preferences:preferences,interfaceLanguagePreferences:language).environment(\.locale,Locale(identifier:"en")))
-        let window = NSWindow(contentRect:NSRect(x:-10000,y:-10000,width:600,height:600),styleMask:[],backing:.buffered,defer:false)
+        let window = NSWindow(contentRect:NSRect(x:-10000,y:-10000,width:780,height:600),styleMask:[],backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false;window.contentView = root
         addTeardownBlock { @MainActor in window.contentView = nil;window.close() }
         func settle() async throws {
@@ -24,7 +24,7 @@ import SwiftUI
         try await settle();let before = try capture()
         language.setSelection(.english)
         try await settle();let pending = try capture()
-        XCTAssertNotEqual(before,pending);XCTAssertEqual(root.bounds.size,NSSize(width:600,height:600))
+        XCTAssertNotEqual(before,pending);XCTAssertEqual(root.bounds.size,NSSize(width:780,height:600))
         XCTAssertTrue(language.requiresRestart);XCTAssertEqual(language.activeLanguage,.german)
         XCTAssertTrue(service.requests.isEmpty);XCTAssertFalse(model.connected);XCTAssertFalse(window.isVisible)
         if let path = ProcessInfo.processInfo.environment["NATIVE_LANGUAGE_LAYOUT_EVIDENCE"] {
@@ -146,11 +146,9 @@ extension NativeDesktopPreferencesTests {
     }
     func testDockClickOpensAClosedChatBesideAnotherVisibleWindow() {
         // An archive or attachment window is visible, but the chat is closed.
-        XCTAssertTrue(AppDelegate.reopensPrimaryWindow(standalone:true,chatVisible:false,hasVisibleWindows:true))
-        XCTAssertTrue(AppDelegate.reopensPrimaryWindow(standalone:true,chatVisible:false,hasVisibleWindows:false))
-        XCTAssertFalse(AppDelegate.reopensPrimaryWindow(standalone:true,chatVisible:true,hasVisibleWindows:true))
-        XCTAssertTrue(AppDelegate.reopensPrimaryWindow(standalone:false,chatVisible:false,hasVisibleWindows:false))
-        XCTAssertFalse(AppDelegate.reopensPrimaryWindow(standalone:false,chatVisible:false,hasVisibleWindows:true))
+        XCTAssertTrue(AppDelegate.reopensPrimaryWindow(chatVisible:false,hasVisibleWindows:true))
+        XCTAssertTrue(AppDelegate.reopensPrimaryWindow(chatVisible:false,hasVisibleWindows:false))
+        XCTAssertFalse(AppDelegate.reopensPrimaryWindow(chatVisible:true,hasVisibleWindows:true))
     }
     func testHelpMenuOpensTheOfficialPageThroughTheAppDelegate() throws {
         let delegate = AppDelegate(), menu = MenuBuilder.makeHelpMenu(titles:.init(native:true,language:.english,bundle:nil),delegate:delegate)

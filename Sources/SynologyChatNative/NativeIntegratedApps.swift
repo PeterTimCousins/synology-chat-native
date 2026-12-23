@@ -10,17 +10,17 @@ struct NativeIntegratedAppsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !apps.isEmpty {
-                Text("App integrations").font(.headline).accessibilityAddTraits(.isHeader)
-                Text("Applications integrated with Synology Chat").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("App integrations").font(.nativeHeading).accessibilityAddTraits(.isHeader)
+                Text("Applications integrated with Synology Chat").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(apps) { app in
                             HStack(spacing: 12) {
                                 NativeIntegratedAppIcon(model: model, app: app)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: app.title).font(.callout.weight(.semibold))
+                                    Text(verbatim: app.title).font(.nativeHeading)
                                     if let desc = app.desc {
-                                        Text(verbatim: desc).font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                                        Text(verbatim: desc).font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                                 Spacer(minLength: 0)

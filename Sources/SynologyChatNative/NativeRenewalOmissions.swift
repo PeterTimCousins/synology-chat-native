@@ -19,10 +19,10 @@ struct NativeRenewalOmissionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Your current key cannot open these, so they will be left out", systemImage: "exclamationmark.triangle")
-                .font(.headline).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                .font(.nativeHeading).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
             if omissions.count > 5 { ScrollView { names }.frame(height: 130) } else { names }
             Text("They are locked now and will stay locked after renewal. Keep any older private.key file or password that may open them.")
-                .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             Toggle("Renew without these", isOn: $accepted)
                 .accessibilityHint("Required before encryption keys can be renewed")
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -32,7 +32,7 @@ struct NativeRenewalOmissionsView: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(omissions, id: \.self) { item in
                 Label(item.name, systemImage: item.kind == .conversation ? "lock" : "archivebox")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel((item.kind == .conversation ? "Conversation: " : "Archive: ") + item.name)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)

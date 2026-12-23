@@ -22,10 +22,10 @@ struct NativePublicChannelPreviewView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"number").foregroundColor(NativeChatColors.accent)
+                Image(systemName:"number").foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:5) {
-                    Text(snapshot?.channel.name ?? channel.name).font(.system(size:20,weight:.bold))
-                    Text("Channel preview · You haven’t joined").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(snapshot?.channel.name ?? channel.name).nativeDialogTitle()
+                    Text("Channel preview · You haven’t joined").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { showingMembers = true } label: {
@@ -38,12 +38,12 @@ struct NativePublicChannelPreviewView:View {
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close channel preview").keyboardShortcut(.cancelAction).disabled(joining)
             }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
             if let purpose = (snapshot?.channel ?? channel).purpose,!purpose.isEmpty {
-                Text(purpose).font(.callout).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.bottom,16)
+                Text(purpose).font(.nativeInterface).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.bottom,16)
             }
             Divider().overlay(NativeChatColors.separator)
-            if let failure { Text(failure).foregroundColor(.orange).padding(16) }
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).padding(16) }
             if loading { ProgressView("Loading recent messages…").padding(20) }
-            if openingLink { ProgressView("Opening website…").font(.caption).padding(12) }
+            if openingLink { ProgressView("Opening website…").font(.nativeDetail).padding(12) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:20) {
                     if let snapshot {
@@ -54,7 +54,7 @@ struct NativePublicChannelPreviewView:View {
             }
             Divider().overlay(NativeChatColors.separator)
             HStack {
-                Text("Up to 20 recent messages. Join to reply, open attachments, and explore the full conversation.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Up to 20 recent messages. Join to reply, open attachments, and explore the full conversation.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 Spacer()
                 Button(joining ? "Joining…" : "Join channel") { join() }.buttonStyle(NativeSendButtonStyle())
                     .disabled(loading || joining || openingLink || snapshot == nil || !model.canJoinDiscoveredChannel(snapshot?.channel ?? channel))
@@ -76,13 +76,13 @@ struct NativePublicChannelPreviewView:View {
             VStack(alignment:.leading,spacing:8) {
                 HStack {
                     NativeAuthorName(model:model,userID:post.displayAuthorID).fontWeight(.semibold)
-                    Text(model.formattedDate(post.date)).font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(model.formattedDate(post.date)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 if (post.delete_at ?? 0) > 0 {
                     Text("Message deleted").italic().foregroundColor(NativeChatColors.muted)
                 } else if post.isDeletedPoll {
                     Text(post.message)
-                    Text("This poll is no longer available.").font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text("This poll is no longer available.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 } else if post.type == "system" {
                     Text(model.systemEventText(post)).foregroundColor(NativeChatColors.muted)
                 } else {
@@ -98,22 +98,22 @@ struct NativePublicChannelPreviewView:View {
                     }
                     if let poll = ChatChannelPreviewContent.poll(post) {
                         VStack(alignment:.leading,spacing:9) {
-                            Label(model.pollIsOpen(poll) ? "Poll" : "Closed poll",systemImage:"chart.bar").font(.caption).foregroundColor(NativeChatColors.muted)
+                            Label(model.pollIsOpen(poll) ? "Poll" : "Closed poll",systemImage:"chart.bar").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 .task(id: poll.options.expire_at) { if poll.options.expire_at > 0 { await model.loadPollClockIfNeeded() } }
                             ForEach(poll.results(at: model.scheduleNow)) { result in
                                 NativePollResultRow(result: result, selected: false)
                             }
                             if model.pollIsOpen(poll) {
-                                Text("Join the channel to participate.").font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text("Join the channel to participate.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
-                        }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                        }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                     }
                     if post.file_props?.is_image == true,let snapshot {
                         NativePublicChannelPreviewImage(model:model,snapshot:snapshot,post:post)
                     }
                     if let file = post.file_props {
                         Label(file.name ?? "Attachment",systemImage:file.is_image == true ? "photo" : "doc")
-                            .font(.callout).padding(12).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
+                            .font(.nativeInterface).padding(12).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
                     }
                     NativeMessageSafetyNotice(post: post)
                     if let snapshot {
@@ -121,7 +121,7 @@ struct NativePublicChannelPreviewView:View {
                             NativePublicChannelPreviewLinkCard(model:model,snapshot:snapshot,postID:post.id,item:item,onOpen:{ beginOpen(postID:post.id,destination:$0,source:.card(item.index)) })
                         }
                     }
-                    if let count = post.comment_count,count > 0 { Label("\(count) replies",systemImage:"bubble.right").font(.caption).foregroundColor(NativeChatColors.muted) }
+                    if let count = post.comment_count,count > 0 { Label("\(count) replies",systemImage:"bubble.right").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }
@@ -182,8 +182,8 @@ private struct NativePublicChannelPreviewImage:View {
             if let image {
                 NativeInlineImageView(image:image,label:post.file_props?.name ?? "Preview image").frame(maxWidth:320,maxHeight:220)
             } else if unavailable {
-                Label("Image preview unavailable",systemImage:"photo").font(.caption).foregroundColor(NativeChatColors.muted)
-            } else { ProgressView("Loading image…").font(.caption) }
+                Label("Image preview unavailable",systemImage:"photo").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+            } else { ProgressView("Loading image…").font(.nativeDetail) }
         }.task(id:"\(snapshot.accountGeneration):\(post.id)") {
             image = nil;unavailable = false
             do {
@@ -203,10 +203,10 @@ private struct NativePublicChannelPreviewMembers:View {
     @State private var failed = false
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("Channel members").font(.headline)
-            if failed { Text("Could not load members. Close this list and refresh the preview to try again.").foregroundColor(.orange) }
+            Text("Channel members").font(.nativeHeading)
+            if failed { Text("Could not load members. Close this list and refresh the preview to try again.").foregroundColor(NativeChatColors.warning) }
             else if let ids {
-                Text(NativeLocalizedStrings.count("%lld members",Int64(ids.count))).font(.caption).foregroundColor(NativeChatColors.muted)
+                Text(NativeLocalizedStrings.count("%lld members",Int64(ids.count))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:12) {
                         ForEach(ids,id:\.self) { id in
@@ -243,10 +243,10 @@ private struct NativePublicChannelPreviewLinkCard:View {
                 if let favicon { Image(nsImage:favicon).resizable().frame(width:16,height:16).accessibilityHidden(true) }
                 else { Image(systemName:"globe").foregroundColor(NativeChatColors.muted) }
                 Text(item.preview.url.flatMap(ChatMessageLinks.webURL)?.host ?? "Website").foregroundColor(NativeChatColors.muted)
-            }.font(.caption)
+            }.font(.nativeDetail)
             if let title = item.preview.title { Text(title).fontWeight(.medium) }
             if let description = item.preview.description { Text(description).foregroundColor(NativeChatColors.muted).lineLimit(4) }
-        }.font(.callout).padding(12).frame(maxWidth:390,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
+        }.font(.nativeInterface).padding(12).frame(maxWidth:390,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
         }.buttonStyle(.plain).accessibilityLabel("Open website " + (item.preview.url.flatMap(ChatMessageLinks.webURL)?.host ?? ""))
             .task(id:"\(snapshot.accountGeneration):\(postID):\(item.index)") {
                 image = nil;favicon = nil

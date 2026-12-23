@@ -83,7 +83,7 @@ private struct NativeArchiveWindowContent: View {
 
     var body: some View {
         NativeArchivesView(model: model, window: target)
-            .environment(\.nativeChatStyle, appearance.followsAccount ? model.appearanceSettings?.style ?? .dark : .dark)
+            .environment(\.nativeChatStyle, appearance.style(account: model.appearanceSettings?.style))
             .environment(\.locale, NativeInterfaceLanguageRuntime.current.presentationLocale())
     }
 }

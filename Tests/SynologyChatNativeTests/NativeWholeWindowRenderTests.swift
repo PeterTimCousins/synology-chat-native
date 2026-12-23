@@ -15,7 +15,7 @@ import XCTest
 
     private func server() -> SessionTestServer {
         let server = SessionTestServer()
-        server.users = [Self.person(1, "Synobot", ["type": "bot", "bot_type": "synobot"]), Self.person(10, "Synthetic"), Self.person(11, "Ann"), Self.person(12, "Ben", ["status": "offline"]),
+        server.users = [Self.person(1, "Synobot", ["type": "bot", "bot_type": "synobot"]), Self.person(10, "Sam", ["username": "synthetic"]), Self.person(11, "Ann"), Self.person(12, "Ben", ["status": "offline"]),
                         Self.person(13, "Cara", ["is_disabled": true, "status": "offline"]),
                         Self.person(14, "Build", ["type": "bot", "bot_type": "chatbot", "has_url": true]),
                         Self.person(15, "Quiet", ["type": "bot", "bot_type": "chatbot", "has_url": false])]

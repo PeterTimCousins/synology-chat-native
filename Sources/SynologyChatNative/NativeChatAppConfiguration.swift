@@ -1,6 +1,5 @@
 import Foundation
 
-/// Keep the existing wrapper's startup and Dock behavior independent from the API app.
 enum NativeChatAppConfiguration {
     static func isNativeClient(bundleID: String?, arguments: [String]) -> Bool {
         arguments.contains("--native-preview") || [
@@ -15,7 +14,7 @@ enum NativeChatAppConfiguration {
     }
     static var automaticallyRestoresSavedSession: Bool { automaticallyRestoresSavedSession(bundleID: Bundle.main.bundleIdentifier) }
     static var standalone: Bool { isNativeClient(bundleID: Bundle.main.bundleIdentifier, arguments: CommandLine.arguments) }
-    /// Every build of the native app uses the steady message list. The wrapper and tests that do not ask for it keep the standard one.
+    /// Every build of the native app uses the steady message list. Tests that do not ask for it keep the standard one.
     static func enablesNativeMessageViewport(bundleID: String?, arguments: [String]) -> Bool { isNativeClient(bundleID: bundleID, arguments: arguments) }
     static var usesNativeMessageViewport: Bool { enablesNativeMessageViewport(bundleID: Bundle.main.bundleIdentifier, arguments: CommandLine.arguments) }
     static var developmentUI: Bool { Bundle.main.bundleIdentifier != "com.costwisegroup.synology-chat-native.api" }

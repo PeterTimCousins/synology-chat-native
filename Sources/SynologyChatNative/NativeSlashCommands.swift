@@ -44,29 +44,29 @@ struct NativeSlashCommandView: View {
                 NativeProfilePhotoEditor(model: model)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack { Text("Commands").font(.title2.bold()); Spacer(); Button(response == nil ? "Cancel" : "Done") { model.dismissSlashCommands(ifCurrent: request.id); dismiss() }.keyboardShortcut(.cancelAction).disabled(busy) }
+                    HStack { Text("Commands").nativeDialogTitle(); Spacer(); Button(response == nil ? "Cancel" : "Done") { model.dismissSlashCommands(ifCurrent: request.id); dismiss() }.keyboardShortcut(.cancelAction).disabled(busy) }
                     NativeWaitingNotificationNotice(model: model).padding(.horizontal, -20)
-                    Text(model.title(request.channel) + " · \(request.memberIDs.count) members").font(.headline)
-                    if request.rootID != nil { Text("Integration commands run in this conversation's main message history.").font(.caption).foregroundColor(NativeChatColors.muted) }
+                    Text(model.title(request.channel) + " · \(request.memberIDs.count) members").font(.nativeHeading)
+                    if request.rootID != nil { Text("Integration commands run in this conversation's main message history.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     List(request.commands) { command in
                         Button { text = ChatSlashSyntax.completing(text.hasPrefix("/") ? text : "/", with: command.name) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("/" + command.name).font(.headline)
-                                Text(command.description).font(.callout).foregroundColor(NativeChatColors.muted)
+                                Text("/" + command.name).font(.nativeHeading)
+                                Text(command.description).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
                         }.buttonStyle(.plain)
                     }.frame(height: 160).scrollContentBackground(.hidden).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))
                     TextEditor(text: $text).font(.system(size: 14, design: .monospaced)).frame(height: 65).accessibilityLabel("Command and arguments")
                     if let command {
-                        Text(command.usage).font(.caption).foregroundColor(NativeChatColors.muted)
+                        Text(command.usage).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                         if case .server = command.kind {
                             Text(command.name == "jitsi" ? "This may create a meeting and post an invitation to this conversation." : "This sends the command and arguments to the configured integration. It may post messages or perform other actions.")
-                                .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
-                            if request.channel.encrypted { Text("Command arguments are sent to the integration outside conversation encryption.").font(.callout).foregroundColor(.orange) }
+                                .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                            if request.channel.encrypted { Text("Command arguments are sent to the integration outside conversation encryption.").font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
                         }
-                    } else { Text("Choose an available command.").font(.caption).foregroundColor(NativeChatColors.muted) }
+                    } else { Text("Choose an available command.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     if let response {
-                        Text("Command response").font(.headline)
+                        Text("Command response").font(.nativeHeading)
                         ScrollView { VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(ChatMessageFormatting.blocks(response.displayMessage).enumerated()), id: \.offset) { item in NativeFormattedMessageBlock(block: item.element, mentions: model.mentionNames, hashtagLinks: false) }
                         } }.frame(height: 120)
@@ -76,7 +76,7 @@ struct NativeSlashCommandView: View {
                             })
                     }
                     if let error = model.slashRecoveryError {
-                        Text(error).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                        Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                         Button("Refresh saved command state") {
                             do { try model.refreshSlashRecovery(request);failure = nil }
                             catch { failure = error.localizedDescription }
@@ -84,15 +84,15 @@ struct NativeSlashCommandView: View {
                     }
                     if !pending.isEmpty {
                         VStack(alignment:.leading,spacing:10) {
-                            Text("Commands needing review").font(.headline)
-                            Text("These records survive restarting the app when a reply or recovery update could not be confirmed. Check the conversation and integration before allowing a new manual attempt.").font(.caption).foregroundColor(NativeChatColors.muted)
+                            Text("Commands needing review").font(.nativeHeading)
+                            Text("These records survive restarting the app when a reply or recovery update could not be confirmed. Check the conversation and integration before allowing a new manual attempt.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             ScrollView {
                                 VStack(alignment:.leading,spacing:8) {
                                     ForEach(pending) { receipt in
                                         HStack {
                                             VStack(alignment:.leading,spacing:3) {
-                                                Text(commandLabel(receipt)).font(.callout)
-                                                Text(model.formattedDate(Date(timeIntervalSince1970:receipt.createdAt)) + " · Attempt " + String(receipt.operationID.uuidString.prefix(6))).font(.caption).foregroundColor(NativeChatColors.muted)
+                                                Text(commandLabel(receipt)).font(.nativeInterface)
+                                                Text(model.formattedDate(Date(timeIntervalSince1970:receipt.createdAt)) + " · Attempt " + String(receipt.operationID.uuidString.prefix(6))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                             }
                                             Spacer()
                                             Button("I checked the outcome…") { acknowledging = receipt }.disabled(busy || model.slashBusy || model.slashRecoveryError != nil)
@@ -102,12 +102,12 @@ struct NativeSlashCommandView: View {
                             }.frame(maxHeight:100)
                         }.padding(12).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8))
                     }
-                    if uncertain, failure == nil { Text("This command has an unconfirmed result. Check the conversation and integration before attempting it again.").foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-                    if let failure { Text(failure).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                    if uncertain, failure == nil { Text("This command has an unconfirmed result. Check the conversation and integration before attempting it again.").foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+                    if let failure { Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                     if busy { ProgressView("Running command…") }
                     HStack { Spacer(); Button(command?.kind == .nickname ? "Edit display name…" : command?.kind == .photo ? "Edit profile photo…" : command?.kind == .help ? "Open Chat Help" : "Run command") { guard NativeComposerText.allowsComposerAction else { return };run() }.keyboardShortcut(.return, modifiers: .command)
                         .disabled(busy || model.slashBusy || uncertain || response != nil || command == nil || (serverCommand && model.slashRecoveryError != nil) || !model.canInteract || !ChatMessageText.isAllowed(text)) }
-                }.padding(24).frame(width: 570).disabled(busy)
+                }.padding(20).frame(width: 570).disabled(busy)
             }
         }.background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
             .modifier(NativeUnfinishedWorkTracking(model: model, work: busy ? .submission : nickname != nil || editsPhoto || response == nil && text != request.initialText ? .form : nil))

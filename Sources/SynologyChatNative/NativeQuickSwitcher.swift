@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NativeIncompleteDestinationsNotice: View {
     var body: some View {
-        Text("Some conversations could not be loaded. Refresh to try again.").font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+        Text("Some conversations could not be loaded. Refresh to try again.").font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -28,9 +28,9 @@ struct NativeQuickSwitcherView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Quick switcher").font(.title2.bold())
+                Text("Quick switcher").nativeDialogTitle()
                 Spacer()
-                Button("Refresh") { load() }.disabled(loading || opening)
+                NativeRefreshButton { load() }.disabled(loading || opening)
                 Button("Cancel") { cancel() }.keyboardShortcut(.cancelAction).disabled(opening)
             }
             NativeQuickSwitchSearch(text: Binding(get: { query }, set: { value in
@@ -45,9 +45,9 @@ struct NativeQuickSwitcherView: View {
             })) { Text("All").tag(0); Text("Channels").tag(1); Text("Conversations").tag(2) }.pickerStyle(.segmented)
             if waiting { ProgressView("Loading destinations…") }
             if snapshot?.isIncomplete == true { NativeIncompleteDestinationsNotice() }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-            if let error = model.conversationStartRecoveryError { Text(error).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-            if !model.pendingConversationStarts.isEmpty { Text("An earlier conversation start needs verification. Refresh checks for it without sending another request.").font(.caption).foregroundColor(.orange) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+            if let error = model.conversationStartRecoveryError { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+            if !model.pendingConversationStarts.isEmpty { Text("An earlier conversation start needs verification. Refresh checks for it without sending another request.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 4) {
@@ -60,13 +60,13 @@ struct NativeQuickSwitcherView: View {
                                         Image(systemName: entry.encrypted ? "lock.shield" : entry.named ? entry.channel?.channelSymbol ?? "number" : entry.channel?.type == "chatbot" ? "sparkles" : "bubble.left.and.bubble.right").frame(width: 24)
                                     }
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(entry.title(in: model.nameFormat)).font(.headline).italic(entry.isDeactivated).lineLimit(1)
-                                        Text(entry.isDeactivated ? NativeLocalizedStrings.text("Deactivated user") : entry.subtitle).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1)
+                                        Text(entry.title(in: model.nameFormat)).font(.nativeHeading).italic(entry.isDeactivated).lineLimit(1)
+                                        Text(entry.isDeactivated ? NativeLocalizedStrings.text("Deactivated user") : entry.subtitle).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1)
                                     }
                                     Spacer()
-                                    if let time = model.lastActivity(entry) { Text(verbatim: time).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1).fixedSize() }
+                                    if let time = model.lastActivity(entry) { Text(verbatim: time).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1).fixedSize() }
                                     if let channel = entry.channel, channel.badgeUnreadCount > 0 { NativeSidebarCount(count: channel.badgeUnreadCount) }
-                                    if entry.id == selected { Image(systemName: "return").font(.caption) }
+                                    if entry.id == selected { Image(systemName: "return").font(.nativeDetail) }
                                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                     .background(entry.id == selected ? NativeChatColors.selected : Color.clear).cornerRadius(8)
                             }.buttonStyle(.plain).id(entry.id).disabled(opening || waiting)
@@ -83,12 +83,12 @@ struct NativeQuickSwitcherView: View {
                     .onChange(of: selected) { _ in if let selected { proxy.scrollTo(selected, anchor: .center) } }
             }
             HStack {
-                Text(matches.count > 100 ? "First 100 results · refine your search" : "↑ ↓ choose · Return opens · Esc closes").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text(matches.count > 100 ? "First 100 results · refine your search" : "↑ ↓ choose · Return opens · Esc closes").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 Spacer()
                 if opening { ProgressView().controlSize(.small) }
                 Button("Open") { submit() }.disabled(selected == nil || waiting || opening)
             }
-        }.padding(24).frame(width: 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+        }.padding(20).frame(width: 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(opening)
             .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; load() }
             .onDisappear { task?.cancel(); model.conversationLibraryVisible = false }

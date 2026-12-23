@@ -16,9 +16,9 @@ struct NativeHistoryArchiveActionView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
-                Label("Archive channel history",systemImage:"archivebox").labelStyle(NativeDialogTitleStyle()).font(.title2.bold())
+                Label("Archive channel history",systemImage:"archivebox").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
-                Button("Done") { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
+                NativeCloseButton { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
             }
             if let receipt {
                 Label("History archived",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
@@ -26,10 +26,10 @@ struct NativeHistoryArchiveActionView:View {
                 if receipt.props.channel.encrypted { Text("This archive is encrypted. Unlock it in archive history with your Chat encryption password.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
                 Button("Browse archive history") { model.showArchives(for:receipt) }
             } else {
-                Text(reviewedChannel.map { pending ? "Unconfirmed history archive for “\(model.title($0))”." : "Archive the current history of “\(model.title($0))”?" } ?? "Review the channel before archiving.").font(.headline)
+                Text(reviewedChannel.map { pending ? "Unconfirmed history archive for “\(model.title($0))”." : "Archive the current history of “\(model.title($0))”?" } ?? "Review the channel before archiving.").font(.nativeHeading)
                 Text("Current messages and files move into read-only Archive history for channel members. The channel stays open. Your unsent draft stays here. This client cannot move archived history back into the live channel.").foregroundColor(NativeChatColors.muted)
                 if reviewedChannel?.encrypted == true { Text("This channel is encrypted. Members need their encryption password to read the archive.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
-                if pending { Text("A previous request is still unconfirmed. Check its status before taking further action.").foregroundColor(.orange) }
+                if pending { Text("A previous request is still unconfirmed. Check its status before taking further action.").foregroundColor(NativeChatColors.warning) }
                 HStack {
                     Button(pending ? "Check archive status" : "Refresh review") { run(check:pending) }.disabled(busy)
                     Spacer()
@@ -37,8 +37,8 @@ struct NativeHistoryArchiveActionView:View {
                 }
             }
             if busy { ProgressView("Checking archive history…") }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).textSelection(.enabled) }
-        }.padding(24).frame(width:570).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled) }
+        }.padding(20).frame(width:570).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
             .onAppear { generation = model.accountGeneration;run(check:pending) }
             .onDisappear { task?.cancel() }
             .onChange(of:model.accountGeneration) { if $0 != generation { dismiss() } }

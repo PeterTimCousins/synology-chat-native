@@ -41,7 +41,7 @@ struct NativeFileAttachmentCard: View {
                 } else {
                     Button { Task { await model.saveAttachment(post) } } label: { Image(systemName:"arrow.down.to.line") }
                         .buttonStyle(NativeToolbarButtonStyle())
-                        .accessibilityLabel("Save " + filename).help("Save attachment…")
+                        .accessibilityLabel("Save " + filename).help("Save attachment")
                         .disabled(!model.canStartSavingAttachment(post))
                         .background {
 #if DEBUG
@@ -108,7 +108,7 @@ struct NativeFileAttachmentCard: View {
             }.accessibilityElement(children: .contain)
         } else if let failure = session.error {
             VStack(alignment: .leading, spacing: 8) {
-                Text(failure).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                Text(failure).font(.callout).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Try again") { model.retryDocument(session) }
                     pendingVolume(session)

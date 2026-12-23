@@ -51,32 +51,32 @@ struct NativeWebhooksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(snapshot == nil ? "Integrations" : "Edit integration").font(.title2.bold())
+                Text(snapshot == nil ? "Integrations" : "Edit integration").nativeDialogTitle()
                 Spacer()
-                Button("Refresh") { requestLeave(.refresh) }.disabled(busy)
-                Button("Done") { requestLeave(.done) }.keyboardShortcut(.cancelAction).disabled(busy)
+                NativeRefreshButton { requestLeave(.refresh) }.disabled(busy)
+                NativeCloseButton { requestLeave(.done) }.keyboardShortcut(.cancelAction).disabled(busy)
             }
             if let recoveryError = model.webhookRecoveryError {
-                Text(recoveryError).font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                Text(recoveryError).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                 Button("Refresh saved action state") { run { try model.refreshWebhookRecovery();catalogue = try await model.loadWebhooks() } }.disabled(busy)
             }
             if !model.pendingWebhookActions.isEmpty {
                 VStack(alignment:.leading,spacing:10) {
-                    Text("Unconfirmed integration actions").font(.callout.weight(.semibold))
-                    Text("These actions are remembered after restart and will not be repeated automatically. Check the server outcome before allowing another attempt.").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("Unconfirmed integration actions").font(.nativeHeading)
+                    Text("These actions are remembered after restart and will not be repeated automatically. Check the server outcome before allowing another attempt.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     ForEach(Array(model.pendingWebhookActions.values).sorted { $0.id < $1.id }) { record in
                         HStack {
-                            Text(recoveryLabel(record)).font(.callout)
+                            Text(recoveryLabel(record)).font(.nativeInterface)
                             Spacer()
                             Button("Review outcome…") { reviewedAction = record;confirm = "recover" }.disabled(busy || model.webhookRecoveryError != nil)
                         }
                     }
-                }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             }
             if let snapshot { editor(snapshot) }
             else {
                 Picker("Integration type", selection: $kind) { ForEach(ChatWebhookKind.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
-                Text(LocalizedStringKey(introduction)).font(.callout).foregroundColor(NativeChatColors.muted)
+                Text(LocalizedStringKey(introduction)).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 if let catalogue {
                     let entries = catalogue.listed(kind)
                     if entries.isEmpty { Text("No \(kind.noun)s").padding(.vertical, 20) }
@@ -88,14 +88,14 @@ struct NativeWebhooksView: View {
                         }
                     }.frame(minHeight: CGFloat(min(entries.count, 3)) * 92, maxHeight: 290)
                     Button("New \(kind.noun)…") { confirm = "create" }.disabled(!catalogue.canCreate || model.webhookRecoveryError != nil || model.uncertainWebhookCreates.contains(kind))
-                    if model.uncertainWebhookCreates.contains(kind) { Text("An earlier creation is unconfirmed. Inspect integrations in the official client before creating another.").foregroundColor(.orange) }
+                    if model.uncertainWebhookCreates.contains(kind) { Text("An earlier creation is unconfirmed. Inspect integrations in the official client before creating another.").foregroundColor(NativeChatColors.warning) }
                     NativeIntegratedAppsView(model: model)
                 }
             }
             if busy { ProgressView("Checking integration…") }
-            if let failure { Text(failure).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
         }
-        .padding(24).frame(width: 640).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+        .padding(20).frame(width: 640).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
         .interactiveDismissDisabled(busy || hasUnsavedChanges)
         // Kept on the window, because the button above goes away or turns off while a channel is being made.
         .sheet(isPresented: $createsChannel) {
@@ -152,7 +152,7 @@ struct NativeWebhooksView: View {
                     }
                 }
             }
-            if chosenPhoto != nil || chosenEmoji != nil, draft != initialDraft(value.detail, kind: value.kind) { Text("Save your other changes before saving the photo.").font(.caption).foregroundColor(NativeChatColors.muted) }
+            if chosenPhoto != nil || chosenEmoji != nil, draft != initialDraft(value.detail, kind: value.kind) { Text("Save your other changes before saving the photo.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             labeled("Integration name") { TextField("Integration name", text: $draft.nickname) }
             Toggle("Enabled", isOn: $draft.enabled)
             if value.kind.usesChannel { Picker("Conversation or channel", selection: $draft.channelID) {
@@ -167,29 +167,29 @@ struct NativeWebhooksView: View {
             if value.kind == .outgoing {
                 labeled("Trigger words") { TextField("Trigger words", text: $draft.triggerWord) }
                 callbackField("HTTP or HTTPS callback URL")
-                Text("Any channel requires a trigger word. An enabled outgoing webhook forwards matching messages to this callback.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Any channel requires a trigger word. An enabled outgoing webhook forwards matching messages to this callback.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             if value.kind == .slash {
                 labeled("Command name, without the slash") { TextField("Command name, without the slash", text: $draft.command) }
                 callbackField("HTTP or HTTPS callback URL")
                 labeled("Usage hint (optional)") { TextField("Usage hint (optional)", text: $draft.usage) }
                 labeled("Description (optional)") { TextField("Description (optional)", text: $draft.summary) }
-                Text("People run this by typing / and the command name. Its text is sent to this callback, so enable only a destination you trust.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text("People run this by typing / and the command name. Its text is sent to this callback, so enable only a destination you trust.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
             if value.kind == .chatbot {
                 Toggle("Hide from the bot list", isOn: $draft.hidden)
                 labeled("Purpose (optional)") { TextField("Purpose (optional)", text: $draft.purpose) }
                 labeled("Welcome message") { TextField("Welcome message", text: $draft.welcomeNote) }
                 callbackField("HTTP or HTTPS callback URL (optional)")
-                Text("Messages people send to this chatbot are forwarded to the callback. The incoming URL lets your service reply.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Messages people send to this chatbot are forwarded to the callback. The incoming URL lets your service reply.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
             if !uncertain, let token = value.detail.token {
                 secretField("Token", value: token.reveal())
                 if value.kind.externalMethod != nil, let url = try? model.webhookIncomingURL(value) { secretField("Incoming URL", value: url) }
                 Toggle("Reveal credentials and callback", isOn: $reveal)
-                Text("Anyone with the token or incoming URL can use this integration. Copy only to a service you trust.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Anyone with the token or incoming URL can use this integration. Copy only to a service you trust.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
-            if uncertain { Text("An operation is unconfirmed. Refresh to inspect the server before further changes.").foregroundColor(.orange) }
+            if uncertain { Text("An operation is unconfirmed. Refresh to inspect the server before further changes.").foregroundColor(NativeChatColors.warning) }
             HStack {
                 Button("Back") { requestLeave(.back) }
                 Button("Remove…", role: .destructive) { confirm = "delete" }.disabled(uncertain)
@@ -205,7 +205,7 @@ struct NativeWebhooksView: View {
     /// Keeps a field's name visible after it has been filled in.
     private func labeled<Field: View>(_ title: LocalizedStringKey, @ViewBuilder _ field: () -> Field) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundColor(NativeChatColors.muted).accessibilityHidden(true)
+            Text(title).font(.nativeDetail).foregroundColor(NativeChatColors.muted).accessibilityHidden(true)
             field()
         }
     }

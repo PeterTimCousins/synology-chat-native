@@ -8,6 +8,8 @@ enum ChatDateLinks {
     // NSDataDetector also assigns an hour to a date-only match. Use the
     // matched phrase to distinguish those dates from an actual time of day.
     private static let timeOfDay = #"(?i)(\d{1,2}:\d{2}|\d\s*[ap]\.?\s*m\b|\b(noon|midnight|morning|afternoon|evening|tonight)\b|\bat\s+\d|\bo['’]clock\b)"#
+    // "Step 10: 26 files" is not a time. NSDataDetector accepts the space after the colon.
+    private static let brokenTime = #"\d(\s+:|:\s+)\d"#
     struct Selection: Identifiable {
         let date: Date
         let allDay: Bool
@@ -37,6 +39,7 @@ enum ChatDateLinks {
                   let raw = Range(match.range, in: source), let start = AttributedString.Index(raw.lowerBound, within: result), let end = AttributedString.Index(raw.upperBound, within: result),
                   !result[start..<end].runs.contains(where: { $0.link != nil || $0.inlinePresentationIntent?.contains(.code) == true }) else { continue }
             let label = String(source[raw])
+            guard label.range(of: brokenTime, options: .regularExpression) == nil else { continue }
             let timed = label.range(of: timeOfDay, options: .regularExpression) != nil
             let selected = Selection(date: date, allDay: !timed, text: label)
             result[start..<end].link = selected.destination

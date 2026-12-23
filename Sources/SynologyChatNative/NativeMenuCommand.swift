@@ -5,6 +5,7 @@ import AppKit
 /// shortcut before the menu bar sees it.
 enum NativeMenuCommand: CaseIterable {
     case newConversation, newChannel, search, quickSwitcher, threads, savedMessages, reminders
+    case nextConversation, previousConversation, nextUnread, previousUnread, back, forward, markAllRead, shortcuts
 }
 
 extension NativeChatPreviewModel {
@@ -16,6 +17,13 @@ extension NativeChatPreviewModel {
         case .search: return connected && !isEditingMessage
         case .quickSwitcher: return canPresentQuickSwitcher
         case .threads, .savedMessages, .reminders: return connected
+        case .nextConversation: return connected && !isEditingMessage && neighbour(1, unread: false) != nil
+        case .previousConversation: return connected && !isEditingMessage && neighbour(-1, unread: false) != nil
+        case .nextUnread, .previousUnread: return connected && !isEditingMessage && neighbour(1, unread: true) != nil
+        case .back: return connected && !isEditingMessage && !visits.back.isEmpty
+        case .forward: return connected && !isEditingMessage && !visits.forward.isEmpty
+        case .markAllRead: return canInteract && !unreadConversations.isEmpty
+        case .shortcuts: return true
         }
     }
 }
@@ -32,7 +40,16 @@ extension MenuBuilder {
 
     static func makeGoMenu(titles: NativeMenuText, delegate: AnyObject?) -> NSMenu {
         let menu = NSMenu(title: titles.text("Go"))
+        let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
         add("Quick Switcher…", .quickSwitcher, key: "k", to: menu, titles, delegate)
+        add("Back", .back, key: "[", to: menu, titles, delegate)
+        add("Forward", .forward, key: "]", to: menu, titles, delegate)
+        menu.addItem(.separator())
+        add("Next Conversation", .nextConversation, key: down, modifiers: .option, to: menu, titles, delegate)
+        add("Previous Conversation", .previousConversation, key: up, modifiers: .option, to: menu, titles, delegate)
+        add("Next Unread", .nextUnread, key: down, modifiers: [.option, .shift], to: menu, titles, delegate)
+        add("Previous Unread", .previousUnread, key: up, modifiers: [.option, .shift], to: menu, titles, delegate)
+        add("Mark All as Read", .markAllRead, to: menu, titles, delegate)
         menu.addItem(.separator())
         add("Threads", .threads, to: menu, titles, delegate)
         add("Saved Messages", .savedMessages, to: menu, titles, delegate)
@@ -49,9 +66,10 @@ extension MenuBuilder {
         editMenu.addItem(.separator())
     }
 
-    private static func add(_ title: String, _ command: NativeMenuCommand, key: String = "", to menu: NSMenu,
+    static func add(_ title: String, _ command: NativeMenuCommand, key: String = "", modifiers: NSEvent.ModifierFlags = .command, to menu: NSMenu,
                             _ titles: NativeMenuText, _ delegate: AnyObject?) {
         let item = menu.addItem(withTitle: titles.text(title), action: #selector(AppDelegate.performNativeCommand(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
         item.representedObject = command
         item.target = delegate
     }

@@ -15,18 +15,16 @@ struct NativeChatPreviewView: View {
     @State private var collapsedSidebar: Set<ChatSidebarGroup> = []
     @State private var showQuickSwitcher = false
     @State private var alertChannelID: Int64?
-    @State private var showNameSettings = false
-    @State private var showSidebarSettings = false
-    @State private var showAppearanceSettings = false
     @ObservedObject private var appearancePreferences = NativeAppearancePreferences.shared
 #if DEBUG
     var fixtureStyle: ChatAppearanceStyle?
-    private var effectiveStyle: ChatAppearanceStyle { fixtureStyle ?? (appearancePreferences.followsAccount ? model.appearanceSettings?.style ?? .dark : .dark) }
+    private var effectiveStyle: ChatAppearanceStyle { fixtureStyle ?? appearancePreferences.style(account: model.appearanceSettings?.style) }
 #else
-    private var effectiveStyle: ChatAppearanceStyle { appearancePreferences.followsAccount ? model.appearanceSettings?.style ?? .dark : .dark }
+    private var effectiveStyle: ChatAppearanceStyle { appearancePreferences.style(account: model.appearanceSettings?.style) }
 #endif
     private var wallpaperSettings: ChatAppearanceSettings? { appearancePreferences.followsAccount ? model.appearanceSettings : nil }
     @State private var showDownloads = false
+    @State private var showShortcuts = false
     @State private var signInPresentation: NativeSignInPresentation?
     @State private var showSearch = false
     @State private var showHashtags = false
@@ -40,13 +38,10 @@ struct NativeChatPreviewView: View {
     @State private var promotingChannel: ChatChannel?
     @State private var closingChannel:ChatChannel?
     @State private var showPendingChannelActions = false
-    @State private var showNotificationPreferences = false
     @State private var showNASPicker = false
     @State private var showDrivePicker = false
     @State private var pendingNASSelection:ChatNASSelection?
     @State private var showApplicationLauncher = false
-    @State private var showRegionalSettings = false
-    @State private var showCalendarPreferences = false
     @State private var showWebhooks = false
     @State private var showPairedDevices = false
     @State private var showProfilePhoto = false
@@ -86,6 +81,10 @@ struct NativeChatPreviewView: View {
     @State private var latestScrollRevision = UUID()
     @State private var composerFocused = false
     @State private var quitting = false
+    /// The reply box of the open thread has the keyboard, so Command-Return sends the reply.
+    @State private var replyFocused = false
+    @State private var editedInThread = false
+    private var threadIsOpen: Bool { model.threadRoot.map { $0.channel_id == model.selection } == true && model.selectedChannel != nil }
 
     private var usesNativeVirtualTimeline = NativeChatAppConfiguration.usesNativeMessageViewport
     func usingNativeMessageViewport()->Self {
@@ -275,15 +274,20 @@ struct NativeChatPreviewView: View {
     private var chatLayout: some View {
         GeometryReader { layout in
             let panelWidth = min(390, max(300, layout.size.width * 0.3))
-            let hasPanel = showLibrary && model.selectedChannel != nil
-            let hideSidebar = hasPanel && layout.size.width < 1100
-            let compactHeader = layout.size.width < 1040 || hasPanel
-            NativeChatWindowLayout(hidesSidebar: hideSidebar, maximumSidebar: hasPanel || layout.size.width < 980 ? 250 : 320) {
+            let hasThread = threadIsOpen
+            let hasPanel = showLibrary && !hasThread && model.selectedChannel != nil
+            let hideSidebar = hasThread ? layout.size.width < Panel.windowWidthWithSidebar : hasPanel && layout.size.width < 1100
+            let compactHeader = layout.size.width - (hasThread ? Panel.usualWidth : 0) < 1040 || hasPanel
+            let maximumSidebar = hasPanel || layout.size.width < 980 ? 250.0 : 320
+            NativeChatWindowLayout(hidesSidebar: hideSidebar, maximumSidebar: hasThread ? min(maximumSidebar, Panel.maximumSidebar(window: layout.size.width)) : maximumSidebar) {
                 conversationSidebar()
             } page: {
                 HStack(spacing: 0) {
-                    conversationPane(compactHeader: compactHeader, height: layout.size.height)
-                    if showLibrary, let channel = model.selectedChannel {
+                    conversationPane(compactHeader: compactHeader, height: layout.size.height, minimumWidth: hasThread ? Panel.conversationWidth : 480)
+                    if hasThread {
+                        Rectangle().fill(NativeChatColors.separator).frame(width: 1)
+                        NativeThreadPanel { conversationThread }
+                    } else if showLibrary, let channel = model.selectedChannel {
                         Rectangle().fill(NativeChatColors.separator).frame(width: 1)
                         NativeConversationLibrary(model: model, channelID: channel.id) {
                             showLibrary = false
@@ -299,7 +303,8 @@ struct NativeChatPreviewView: View {
         .tint(NativeChatColors.accent)
     }
 
-    private func conversationPane(compactHeader: Bool, height: CGFloat) -> some View {
+    private typealias Panel = NativeThreadPanel<EmptyView>
+    private func conversationPane(compactHeader: Bool, height: CGFloat, minimumWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             conversationHeader(compact: compactHeader)
             Rectangle().fill(NativeChatColors.separator).frame(height: 1)
@@ -317,7 +322,7 @@ struct NativeChatPreviewView: View {
                 Divider()
             }
             if let error = model.error {
-                Text(error).font(.callout).foregroundColor(.orange).padding(16).textSelection(.enabled)
+                Text(error).font(.callout).foregroundColor(NativeChatColors.warning).padding(16).textSelection(.enabled)
                 Divider()
             }
             if let edit = model.recoveredThreadEdit {
@@ -328,7 +333,7 @@ struct NativeChatPreviewView: View {
             NativeNotificationLookupStatus(model:model)
             if let notice = model.draftRecoveryNotice {
                 Label(notice, systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundColor(.orange).padding(16)
+                    .font(.callout).foregroundColor(NativeChatColors.warning).padding(16)
                     .accessibilityLabel(notice)
                 Divider()
             }
@@ -419,7 +424,6 @@ struct NativeChatPreviewView: View {
                         Button { guard NativeComposerText.allowsComposerAction else { return };model.submitMessage() } label: {
                             Image(systemName: "arrow.up")
                         }.accessibilityLabel(model.sending && !model.canSend ? "Sending…" : "Send").help("Send")
-                            .keyboardShortcut(.return, modifiers: .command)
                             .buttonStyle(NativeComposerSendStyle()).disabled(!model.canSend)
                             .contextMenu { scheduleItems }
                             .padding(.leading, 4)
@@ -459,7 +463,7 @@ struct NativeChatPreviewView: View {
                     Text(NativeChatAppConfiguration.developmentUI ? "Native preview" : "").font(.caption).foregroundColor(NativeChatColors.muted).padding(16)
                 }
             }
-        }.frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity).background(NativeChatColors.canvas)
+        }.frame(minWidth: minimumWidth, maxWidth: .infinity, maxHeight: .infinity).background(NativeChatColors.canvas)
             .nativeConversationFileDrop(model:model)
     }
 
@@ -533,7 +537,7 @@ struct NativeChatPreviewView: View {
                 }.buttonStyle(.plain).padding(.horizontal, 8).padding(.bottom, 4)
                 if model.hasPendingActions {
                     Button { showPendingChannelActions = true } label: {
-                        Label("Pending actions",systemImage:"exclamationmark.circle").font(.system(size: NativeChatMetrics.interface, weight: .medium)).foregroundColor(.orange).padding(.horizontal,18).padding(.vertical,8)
+                        Label("Pending actions",systemImage:"exclamationmark.circle").font(.system(size: NativeChatMetrics.interface, weight: .medium)).foregroundColor(NativeChatColors.warning).padding(.horizontal,18).padding(.vertical,8)
                     }.buttonStyle(.plain)
                 }
                 let sections = model.sidebarSections(query: filter)
@@ -556,10 +560,14 @@ struct NativeChatPreviewView: View {
                                         Text(model.title(channel)).font(.system(size: NativeChatMetrics.interface, weight: unread ? .semibold : .medium)).italic(model.deactivatedPeer(channel) != nil).lineLimit(1)
                                             .foregroundColor(unread || selected ? NativeChatColors.text : NativeChatColors.muted)
                                         Spacer(minLength: 0)
+                                        if model.hasUnsentDraft(channel) { Image(systemName: "pencil").font(.system(size: 11)).foregroundColor(NativeChatColors.muted).help("Unsent draft") }
                                         if channel.badgeUnreadCount > 0 { NativeSidebarCount(count: channel.badgeUnreadCount) }
                                     }.padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle()).tag(channel.id)
                                     .onHover { inside in if inside { hoveredChannel = channel.id } else if hoveredChannel == channel.id { hoveredChannel = nil } }
                                     .contextMenu {
+                                        if channel.sidebarUnreadCount > 0 { Button("Mark as read") { Task { await model.markRead([channel.id]) } }.disabled(!model.canInteract) }
+                                        Button("Conversation notifications…") { alertChannelID = channel.id }.disabled(!model.canEditChannelAlerts || model.channelAlertsBusy)
+                                        Divider()
                                         Button(channel.is_star == true ? "Remove from starred" : "Star conversation") { Task { await model.performConversationOrganization(channel,change:.star(channel.is_star != true)) } }
                                             .disabled(!model.canOrganizeConversation(channel,change:.star(channel.is_star != true)))
                                         if channel.supportsClosing && (model.channelPermissions?.allows("channel_close") == true || model.pendingChannelClosures[channel.id] != nil) {
@@ -577,6 +585,7 @@ struct NativeChatPreviewView: View {
                                         .listRowBackground(NativeSidebarRowBackground(selected: model.selection == channel.id, hovered: hoveredChannel == channel.id))
                                         .accessibilityElement(children: .ignore)
                                         .accessibilityLabel(NativeLocalizedStrings.objects("%@, %@",model.sidebarLabel(channel),channel.sidebarUnreadDescription))
+                                        .accessibilityValue(model.hasUnsentDraft(channel) ? NativeLocalizedStrings.text("Unsent draft") : "")
                                         .accessibilityHint("Open conversation")
                                 }
                                 }
@@ -620,7 +629,7 @@ struct NativeChatPreviewView: View {
                             Text(model.directory.first(where: { $0.user_id == model.userID }).map { model.displayName($0) } ?? NativeLocalizedStrings.text("Your account"))
                                 .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                             HStack(spacing: 5) {
-                                Circle().fill(model.liveStatus == .live ? NativeChatColors.success : .orange).frame(width: 5, height: 5)
+                                Circle().fill(model.liveStatus == .live ? NativeChatColors.success : NativeChatColors.warning).frame(width: 5, height: 5)
                                 Text(model.liveStatus == .live ? model.manualPresenceStatus : model.liveStatus == .reconnecting ? "Reconnecting…" : "Offline")
                                     .font(.system(size: 11)).foregroundColor(NativeChatColors.muted).lineLimit(1)
                                     .help(model.liveStatus.title).accessibilityLabel(model.liveStatus.title)
@@ -628,36 +637,30 @@ struct NativeChatPreviewView: View {
                             }
                         }
                         Spacer(minLength: 0)
-                        NativeSnoozeMenu(model: model, snooze: model.snooze) { showNotificationPreferences = true }
+                        NativeSnoozeMenu(model: model, snooze: model.snooze) { model.openSettings(.notifications) }
                         Menu {
-                        Button("Settings…") { model.showDesktopSettings = true }
-                        Button("Synology apps…") {showApplicationLauncher = true}.disabled(!model.connected)
-                        Button("Name display…") { showNameSettings = true }.disabled(!model.connected)
-                        Button("Appearance…") { showAppearanceSettings = true }.disabled(!model.connected)
-                        Button("Sidebar preferences…") { showSidebarSettings = true }.disabled(!model.connected)
-                        Button("Calendar preferences…") {showCalendarPreferences = true}.disabled(!model.connected)
-                        Button("Language & time…") {showRegionalSettings = true}.disabled(!model.connected)
-                        Button("Downloads…") { showDownloads = true }.disabled(!model.connected)
-                        Button("Integrations…") { showWebhooks = true }.disabled(!model.connected)
-                        Button("Paired devices…") { showPairedDevices = true }.disabled(!model.connected)
-                        Button("Profile photo…") { showProfilePhoto = true }.disabled(!model.connected)
-                        Button("Edit profile…") { showProfileEditor = true }.disabled(!model.connected)
                         NativeManualPresenceMenuItems(model: model) { showManualPresence = true }
-                        Button("Notification preferences…") { showNotificationPreferences = true }.disabled(!model.connected)
-                        Button("Reconnect") { Task { await model.reconnect() } }.disabled(model.connecting || model.sending)
-                        if model.notificationsBlocked { Button("macOS is blocking notifications…") { NativeNotificationPermission.openSystemSettings() } }
-                        Button(model.notificationsEnabled ? "Disable notifications" : model.notificationStatus) {
-                            Task { await model.toggleNotifications() }
-                        }
+                        Button("Edit profile…") { showProfileEditor = true }
+                        Button("Profile photo…") { showProfilePhoto = true }
+                        Divider()
+                        Button("Settings…") { model.showDesktopSettings = true }
+                        Button("Paired devices…") { showPairedDevices = true }
+                        if model.showsEncryptionSettings { Button("Encryption settings…") { showEncryptionManagement = true }.disabled(model.sending) }
                         if model.hasEncryptionKeyPair {
                             Button(model.encryptionUnlocked ? "Lock encrypted conversations" : "Unlock encrypted conversations") {
                                 if model.encryptionUnlocked { model.lockEncryption() } else { showEncryptionUnlock = true }
                             }.disabled(model.sending)
                         }
-                        if model.showsEncryptionSettings { Button("Encryption settings…") { showEncryptionManagement = true }.disabled(!model.connected || model.sending) }
+                        Divider()
+                        Button("Downloads…") { showDownloads = true }
+                        Button("Synology apps…") { showApplicationLauncher = true }
+                        Button("Integrations…") { showWebhooks = true }
+                        Divider()
+                        if model.notificationsBlocked { Button("macOS is blocking notifications…") { NativeNotificationPermission.openSystemSettings() } }
                         if model.notificationsEnabled && NativeChatAppConfiguration.developmentUI {
                             Button("Test notification") { model.testNotification() }
                         }
+                        if model.liveStatus != .live { Button("Reconnect") { Task { await model.reconnect() } }.disabled(model.connecting || model.sending) }
                         Divider()
                         if model.canRevokeSession {
                             Button("Sign out") { Task { await NativeSignOutPrompt.signOut(model: model) } }.disabled(model.sending || model.connecting)
@@ -715,8 +718,8 @@ struct NativeChatPreviewView: View {
             // The foot of the sidebar shows that everything is fine. This is only for when it is not.
             if model.connected, model.liveStatus != .live {
                 HStack(spacing: 5) {
-                    Circle().fill(Color.orange).frame(width: 6, height: 6)
-                    Text(connectionStatusLabel).font(.system(size: NativeChatMetrics.detail)).foregroundColor(model.liveStatus == .rejected ? .orange : NativeChatColors.muted)
+                    Circle().fill(NativeChatColors.warning).frame(width: 6, height: 6)
+                    Text(connectionStatusLabel).font(.system(size: NativeChatMetrics.detail)).foregroundColor(model.liveStatus == .rejected ? NativeChatColors.warning : NativeChatColors.muted)
                 }.fixedSize().help(model.liveStatus.title).accessibilityElement(children: .ignore).accessibilityLabel(model.liveStatus.title)
             }
             NativeDelayedProgress(active: model.loadingHistory || model.connecting || model.preparingComposerAttachment)
@@ -847,9 +850,25 @@ struct NativeChatPreviewView: View {
             model.loadSelection()
             focusComposer()
         }
+        // Two message boxes can be open, so one shortcut sends the text of the box that has the keyboard.
+        .background(Button("") {
+            guard NativeComposerText.allowsComposerAction else { return }
+            model.submitMessage(inThread: threadIsOpen && replyFocused)
+        }.keyboardShortcut(.return, modifiers: .command).disabled(model.isEditingMessage || model.selection == nil).opacity(0).accessibilityHidden(true))
         .background(NativeQuickSwitchKeysView(connected:model.connected,presented:showQuickSwitcher,action:toggleQuickSwitcher).frame(width:1,height:1).accessibilityHidden(true))
         .onChange(of: model.isEditingMessage) { editing in
-            if editing { composerFocused = false } else { focusComposer() }
+            if editing { editedInThread = model.isEditingInThread; composerFocused = false }
+            else if !editedInThread { focusComposer() }
+        }
+        .onChange(of: model.threadRoot?.id) { root in
+            if root == nil { replyFocused = false; if signInPresentation == nil { focusComposer() } }
+            // One panel at a time, and a thread opened from the pinned messages is shown beside the conversation.
+            else { showLibrary = false; showPins = false }
+            updateReadVisibility()
+        }
+        .onChange(of: showLibrary) { shown in
+            guard shown, model.threadRoot != nil else { return }
+            if model.isEditingMessage { showLibrary = false } else { model.dismissThread() }
         }
         .onChange(of: model.loadingHistory) { _ in updateReadVisibility() }
         .onChange(of: model.holdsReadMarks) { _ in updateReadVisibility() }
@@ -874,11 +893,8 @@ struct NativeChatPreviewView: View {
         .sheet(isPresented:Binding(get:{ model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented && model.threadRoot == nil && !showSavedMessages && !showPins && !showThreads && !showConversationThreads },set:{ if !$0 && model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented { model.closeDocumentPreview() } }),onDismiss:focusComposer) {
             NativeDocumentPreview(model:model)
         }
-        .sheet(isPresented:Binding(get:{ model.attachmentBatch != nil && model.threadRoot == nil },set:{ if !$0 { model.dismissAttachmentBatch() } }),onDismiss:focusComposer) {
+        .sheet(isPresented:Binding(get:{ model.attachmentBatch != nil && (model.threadRoot == nil || model.attachmentBatch?.rootID == nil) },set:{ if !$0 { model.dismissAttachmentBatch() } }),onDismiss:focusComposer) {
             if let batch = model.attachmentBatch { NativeAttachmentBatchView(model:model,batch:batch) }
-        }
-        .sheet(isPresented: Binding(get: { model.threadRoot != nil && !showPins }, set: { if !$0 && !showPins { model.dismissThread() } }), onDismiss: focusComposer) {
-            conversationThread
         }
         .sheet(isPresented: Binding(get: { model.pollAttachmentOwner == nil && model.searchImageOwner == nil && model.imageViewerPost != nil && model.threadRoot == nil },
                                    set: { if !$0,model.pollAttachmentOwner == nil,model.searchImageOwner == nil { model.closeImageViewer() } }), onDismiss: focusComposer) {
@@ -903,10 +919,6 @@ struct NativeChatPreviewView: View {
         .sheet(isPresented:$showPins,onDismiss:focusComposer) {
             if let channel = model.selectedChannel {
                 NativeMessageCollection(model: model, channelID: channel.id, collectionPresented: $showPins)
-                    .sheet(isPresented: Binding(get: { model.threadRoot?.channel_id == channel.id },
-                                                set: { if !$0 && showPins && model.threadRoot?.channel_id == channel.id { model.dismissThread() } })) {
-                        conversationThread
-                    }
             }
         }
         .sheet(isPresented:$showThreads,onDismiss:focusComposer) {
@@ -919,38 +931,41 @@ struct NativeChatPreviewView: View {
         .sheet(isPresented:$showNASPicker,onDismiss:{if let pendingNASSelection {model.stageNASFiles(pendingNASSelection)};pendingNASSelection = nil}) {NativeNASFilePicker(model:model,inThread:false) {pendingNASSelection = $0}}
     }
 
+    private var threadView: NativeThreadView {
+        var view = NativeThreadView(appearancePreferences:appearancePreferences,model:model)
+        view.besideConversation = true
+        view.conversationFocused = composerFocused
+        view.presentsDocuments = !showSavedMessages && !showPins && !showThreads && !showConversationThreads
+        view.replyFocusChanged = { replyFocused = $0 }
+        return view
+    }
     @ViewBuilder private var conversationThread:some View {
         if usesNativeVirtualTimeline {
 #if DEBUG
-            NativeThreadView(appearancePreferences:appearancePreferences,model:model)
+            threadView
                 .usingNativeVirtualTimeline(fixtureEditors:nativeTableFixtureEditors,automaticallySizesComposer:automaticallySizesComposer)
 #else
-            NativeThreadView(appearancePreferences:appearancePreferences,model:model).usingNativeMessageViewport()
+            threadView.usingNativeMessageViewport()
 #endif
-        } else { NativeThreadView(appearancePreferences:appearancePreferences,model:model) }
+        } else { threadView }
     }
 
     private var accountPresentations: some View {
         conversationPresentations
         .sheet(isPresented:$showApplicationLauncher,onDismiss:focusComposer) {NativeApplicationLauncherView(model:model)}
         .sheet(isPresented:Binding(get:{ alertChannelID != nil },set:{ if !$0 { alertChannelID = nil } }),onDismiss:focusComposer) { if let id = alertChannelID { NativeChannelAlertsView(model:model,channelID:id) } }
-        .sheet(isPresented:$showNameSettings,onDismiss:focusComposer) { NativeNameSettingsView(model:model) }
-        .sheet(isPresented:$showAppearanceSettings,onDismiss:focusComposer) { NativeAppearanceSettingsView(model:model,preferences:appearancePreferences) }
-        .sheet(isPresented:$showSidebarSettings,onDismiss:focusComposer) { NativeSidebarSettingsView(model:model) }
-        .sheet(isPresented:$model.showDesktopSettings,onDismiss:focusComposer) { NativeDesktopSettingsView(model:model,preferences:.shared,interfaceLanguagePreferences:interfaceLanguagePreferences) }
-        .sheet(isPresented:$showCalendarPreferences,onDismiss:focusComposer) {NativeCalendarPreferencesView(model:model)}
-        .sheet(isPresented:$showRegionalSettings,onDismiss:focusComposer) {NativeRegionalSettingsView(model:model)}
+        .sheet(isPresented:$model.showDesktopSettings,onDismiss:focusComposer) { NativeDesktopSettingsView(model:model,preferences:.shared,appearancePreferences:appearancePreferences,interfaceLanguagePreferences:interfaceLanguagePreferences) }
         .sheet(isPresented:$showWebhooks,onDismiss:focusComposer) { NativeWebhooksView(model:model) }
         .sheet(isPresented:$showPairedDevices,onDismiss:focusComposer) { NativePairedDevicesView(model:model) }
         .sheet(isPresented:$showProfilePhoto,onDismiss:focusComposer) { NativeProfilePhotoEditor(model:model) }
         .slashCommandSheet(model: model, inThread: false, onDismiss: focusComposer)
         .sheet(isPresented:$showProfileEditor,onDismiss:focusComposer) { NativeProfileEditorView(model:model) }
         .sheet(isPresented:$showManualPresence,onDismiss:focusComposer) { NativeManualPresenceView(model:model) }
-        .sheet(isPresented:$showNotificationPreferences,onDismiss:focusComposer) { NativeNotificationSettingsView(model:model) }
         .sheet(isPresented:$showPendingChannelActions,onDismiss:focusComposer) { NativePendingChannelActionsView(model:model) }
         .sheet(item: $promotingChannel, onDismiss: focusComposer) { NativeChannelPromotionView(model: model, channelID: $0.id) }
         .sheet(item:$closingChannel,onDismiss:focusComposer) { NativeChannelCloseView(model:model,channel:$0) }
         .sheet(isPresented:$showChannelDetails,onDismiss:focusComposer) { if let id = model.selection { NativeChannelDetailsView(model:model,channelID:id) } }
+        .sheet(isPresented:$showShortcuts,onDismiss:focusComposer) { NativeKeyboardShortcutsView() }
         .sheet(isPresented:$showDownloads,onDismiss:focusComposer) { NativeDownloadsView(model:model) }
         .sheet(isPresented:$showQuickSwitcher,onDismiss:focusComposer) { NativeQuickSwitcherView(model:model) }
         .sheet(isPresented:$showBotBrowser,onDismiss:focusComposer) { NativeBotBrowserView(model:model) }
@@ -1053,6 +1068,8 @@ struct NativeChatPreviewView: View {
         case .threads: showThreads = true
         case .savedMessages: showSavedMessages = true
         case .reminders: showReminders = true
+        case .shortcuts: showShortcuts = true
+        default: model.navigate(command)
         }
     }
 
@@ -1062,8 +1079,10 @@ struct NativeChatPreviewView: View {
         composerFocused = false; showQuickSwitcher = true
     }
     private func focusComposer() {
+        // The reply box keeps the keyboard after a window above it closes.
+        if model.threadRoot != nil, replyFocused { return }
         composerFocused = model.connected && model.selection.map { model.canRead($0) } == true
-            && !showNameSettings && !showAppearanceSettings && !showSidebarSettings && alertChannelID == nil && !showDownloads && !model.showDesktopSettings && !showQuickSwitcher && model.threadRoot == nil && model.imageViewerPost == nil && !model.documentPreviewIsPresented && !showSearch && signInPresentation == nil && !showEncryptionUnlock && !showEncryptionManagement
+            && alertChannelID == nil && !showDownloads && !showShortcuts && !model.showDesktopSettings && !showQuickSwitcher && model.imageViewerPost == nil && !model.documentPreviewIsPresented && !showSearch && signInPresentation == nil && !showEncryptionUnlock && !showEncryptionManagement
             && !showSnippet && snippetRecovery == nil && !showPoll && !showNewConversation && !showNewChannel && !showMembers && !showLibrary && !showSavedMessages && !showThreads && !showPins && model.attachmentBatch == nil
     }
 
@@ -1378,7 +1397,7 @@ private struct NativeRecoveredThreadEditView: View {
             HStack {
                 Button("Copy and close") { copyFailed = !model.copyRecoveredThreadEdit(edit.id) }
                 Button("Discard…") { confirmingDiscard = true }
-                if copyFailed { Text("Could not copy the edit.").foregroundColor(.secondary) }
+                if copyFailed { Text("Could not copy the edit.").foregroundColor(NativeChatColors.muted) }
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 8)

@@ -27,15 +27,14 @@ struct NativeMessageCollection: View {
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:pinned ? "pin.fill" : "bookmark.fill").font(.system(size:20)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text(title).font(.system(size:19,weight:.bold))
-                    Text(channelID.flatMap { id in model.channels.first(where:{ $0.id == id }).map(model.title) } ?? "Your collection across conversations").font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text(title).nativeDialogTitle()
+                    Text(channelID.flatMap { id in model.channels.first(where:{ $0.id == id }).map(model.title) } ?? "Your collection across conversations").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { load(.refresh) } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh " + title.lowercased()).disabled(updating)
                 Button { closeCollection() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close " + title.lowercased()).keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack {
                 if pinned {
                     Picker("Sort pinned messages", selection: $pinSort) {
@@ -49,19 +48,19 @@ struct NativeMessageCollection: View {
                 } else { Spacer() }
             }.padding(.horizontal,20).padding(.bottom,16)
             Divider().overlay(NativeChatColors.separator)
-            if let actionError { Text(actionError).font(.callout).foregroundColor(.orange).padding(20) }
+            if let actionError { Text(actionError).font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(20) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if !library.loading && library.posts.isEmpty && library.failure == nil {
                         VStack(spacing:10) {
                             Image(systemName:pinned ? "pin" : "bookmark").font(.system(size:28))
                             Text(!library.searched ? "Enter a search and press Return." : query.isEmpty ? (pinned ? "Keep useful messages visible to this conversation." : "Keep useful messages here.") : (pinned ? "No matching pinned messages." : "No matching saved messages."))
-                            if query.isEmpty { Text(pinned ? "Choose Pin message from a message’s menu." : "Choose Save message from a message’s menu.").font(.callout) }
+                            if query.isEmpty { Text(pinned ? "Choose Pin message from a message’s menu." : "Choose Save message from a message’s menu.").font(.nativeInterface) }
                         }.foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,60)
                     }
                     ForEach(library.posts) { post in messageRow(post) }
                     if let failure = library.failure {
-                        Text(failure).foregroundColor(.orange)
+                        Text(failure).foregroundColor(NativeChatColors.warning)
                         Button("Try again") { library.retry() }
                     }
                     if library.hasMore && !library.loading && library.failure == nil {
@@ -130,7 +129,7 @@ struct NativeMessageCollection: View {
                 if model.canRead(post.channel_id) {
                     NativeMessageSummary(post:post,model:model,openImage:{ openImage(post) },openDocument:{ model.openCollectionDocument(post,owner:previewOwner,playMedia:model.documentKind(post)?.isMedia == true) }, expandExcerpt: expand,
                         showPollInConversation: { showInConversation(post) }, closeList: { closeCollection() })
-                } else { Label("Unlock this conversation to read the saved message.",systemImage:"lock").font(.callout).foregroundColor(NativeChatColors.muted) }
+                } else { Label("Unlock this conversation to read the saved message.",systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
             }
             if pinned, !post.isReply, post.channel_id == channelID, model.canBrowsePinsAndFiles(post.channel_id) {
                 NativeReplyCountButton(count: post.comment_count.flatMap { $0 >= 0 ? Int64($0) : nil }, latestReply: nil, unread: model.unreadReplyCount(in: post)) {
@@ -162,7 +161,7 @@ struct NativeMessageCollection: View {
                     }.disabled(updating || pendingThread != nil || !model.canPin(post))
                 }
             }.font(.system(size:12)).buttonStyle(NativeToolbarButtonStyle())
-        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             .overlay(RoundedRectangle(cornerRadius:10).stroke(NativeChatColors.separator))
             .accessibilityElement(children: .contain).accessibilityIdentifier("message-collection-post-\(post.id)")
     }

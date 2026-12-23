@@ -224,42 +224,41 @@ struct NativeThreadsView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"text.bubble.fill").font(.system(size:20)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text("Threads").font(.system(size:19,weight:.bold))
-                    Text("Conversations you’re following").font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text("Threads").nativeDialogTitle()
+                    Text("Conversations you’re following").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { membershipRefresh = UUID() } label: { Image(systemName:"arrow.clockwise") }
                     .accessibilityLabel("Refresh threads").disabled(updating || membershipRefresh != nil)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close threads").keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack {
                 Menu {
                     Button("All conversations") { channelID = 0 }
                     Divider()
                     ForEach(model.channels) { channel in Button(model.title(channel)) { channelID = channel.id } }
-                } label: { Text(scopeTitle) }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Threads conversation filter")
-                    .padding(8).background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius:7)).disabled(updating)
+                } label: { Text(scopeTitle) }.menuStyle(.borderlessButton).fixedSize().tint(NativeChatColors.text).accessibilityLabel("Threads conversation filter")
+                    .padding(8).background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius:NativeChatMetrics.controlRadius)).disabled(updating)
                 Spacer()
                 Button("Mark all as read") { markAllRead() }.buttonStyle(NativeToolbarButtonStyle())
                     .disabled(updating || membershipRefresh != nil || !model.hasUnreadThreads(in:Set(scope.keys)))
-                Toggle("Unread only",isOn:$unreadOnly).toggleStyle(.checkbox).font(.callout)
+                Toggle("Unread only",isOn:$unreadOnly).toggleStyle(.checkbox).font(.nativeInterface)
             }.padding(.horizontal,20).padding(.bottom,16)
             Divider().overlay(NativeChatColors.separator)
-            if let actionFailure { Text(actionFailure).font(.callout).foregroundColor(.orange).padding(20) }
+            if let actionFailure { Text(actionFailure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(20) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if !store.failures.isEmpty {
                         Text("Could not load threads from \(store.failures.count) " + (store.failures.count == 1 ? "conversation." : "conversations."))
-                            .font(.callout).foregroundColor(.orange)
+                            .font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                         Button("Retry failed conversations") { load(.retry) }.disabled(store.loading || updating)
                     }
                     if visible.isEmpty && !store.loading && store.failures.isEmpty {
                         VStack(spacing:10) {
                             Image(systemName:"text.bubble").font(.system(size:28))
                             Text(unreadOnly ? "No unread threads in the loaded results." : "No threads to catch up on.")
-                            if !unreadOnly { Text("Reply to a message or follow a thread to keep it here.").font(.callout) }
+                            if !unreadOnly { Text("Reply to a message or follow a thread to keep it here.").font(.nativeInterface) }
                         }.foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,60)
                     }
                     ForEach(visible) { entry in threadRow(entry) }
@@ -301,7 +300,7 @@ struct NativeThreadsView: View {
             HStack {
                 Label(channel.map(model.title) ?? "Unavailable conversation",systemImage:channel?.encrypted == true ? "lock" : "bubble.left.and.bubble.right")
                 Spacer()
-                if unread(root) > 0 { Text("\(unread(root)) unread").foregroundColor(NativeChatColors.accent).fontWeight(.semibold) }
+                if unread(root) > 0 { Text("\(unread(root)) unread").foregroundColor(NativeChatColors.unread).fontWeight(.semibold) }
             }.font(.system(size:11)).foregroundColor(NativeChatColors.muted)
             message(root, in: root)
             if let latest = entry.latest {
@@ -339,10 +338,10 @@ struct NativeThreadsView: View {
                 if !model.threadCardActions(root).isEmpty {
                     Menu { cardActions(root) } label: {
                         Image(systemName: "ellipsis").accessibilityLabel("More actions for this thread")
-                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More actions for this thread")
+                    }.menuStyle(.borderlessButton).tint(NativeChatColors.muted).menuIndicator(.hidden).fixedSize().help("More actions for this thread")
                 }
             }.buttonStyle(NativeToolbarButtonStyle()).font(.system(size:12))
-        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             .overlay(RoundedRectangle(cornerRadius:10).stroke(NativeChatColors.separator))
             .contextMenu { cardActions(root) }
             .accessibilityElement(children: .contain).accessibilityIdentifier("thread-card-\(root.id)")
@@ -384,7 +383,7 @@ struct NativeThreadsView: View {
                     showPollInConversation: {
                         if model.navigateToThread(root, replyID: post.isReply ? post.id : nil) { dismiss() }
                     }, closeList: { dismiss() }).font(.system(size:13))
-            } else { Label("Unlock this conversation to read the thread.",systemImage:"lock").font(.callout).foregroundColor(NativeChatColors.muted) }
+            } else { Label("Unlock this conversation to read the thread.",systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
         }
     }
     private func load(_ request: NativeThreadsStore.Request = .refresh, whileScrolling: Bool = false) {

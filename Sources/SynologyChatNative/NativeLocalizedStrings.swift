@@ -9,7 +9,7 @@ enum NativeLocalizedStrings {
     static func text(_ key:String,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,
                      preferredLanguages:[String] = Locale.preferredLanguages,
                      bundle:Bundle = resourceBundle,table:String = "Localizable")->String {
-        value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table)?.text ?? key
+        value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table,placeholders:[])?.text ?? key
     }
 
     /// Only pass application-owned count keys, never message text or names.
@@ -18,7 +18,7 @@ enum NativeLocalizedStrings {
     static func count(_ key:String,_ count:Int64,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,
                       preferredLanguages:[String] = Locale.preferredLanguages,
                       bundle:Bundle = resourceBundle,table:String = "Localizable")->String {
-        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table) else { return key }
+        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table,placeholders:["%lld"]) else { return key }
         return String(format:value.text,locale:Locale(identifier:value.localization),arguments:[count])
     }
 
@@ -27,7 +27,7 @@ enum NativeLocalizedStrings {
     static func integer(_ key:String,_ integer:Int64,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,
                         preferredLanguages:[String] = Locale.preferredLanguages,
                         bundle:Bundle = resourceBundle,table:String = "Localizable")->String {
-        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table) else { return key }
+        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table,placeholders:["%lld"]) else { return key }
         return String(format:value.text,arguments:[integer])
     }
 
@@ -36,7 +36,7 @@ enum NativeLocalizedStrings {
     static func object(_ key:String,_ argument:String,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,
                        preferredLanguages:[String] = Locale.preferredLanguages,
                        bundle:Bundle = resourceBundle,table:String = "Localizable")->String {
-        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table) else { return key }
+        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table,placeholders:["%@"]) else { return key }
         return String(format:value.text,locale:Locale(identifier:value.localization),arguments:[argument])
     }
 
@@ -45,16 +45,17 @@ enum NativeLocalizedStrings {
     static func objects(_ key:String,_ first:String,_ second:String,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,
                         preferredLanguages:[String] = Locale.preferredLanguages,
                         bundle:Bundle = resourceBundle,table:String = "Localizable")->String {
-        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table) else { return key }
+        guard let value = value(key,language:language,preferredLanguages:preferredLanguages,bundle:bundle,table:table,placeholders:["%@","%@"]) else { return key }
         return String(format:value.text,locale:Locale(identifier:value.localization),arguments:[first,second])
     }
 
-    private static func value(_ key:String,language:NativeInterfaceLanguage,preferredLanguages:[String],bundle:Bundle,table:String)->(text:String,localization:String)? {
+    private static func value(_ key:String,language:NativeInterfaceLanguage,preferredLanguages:[String],bundle:Bundle,table:String,placeholders:[String])->(text:String,localization:String)? {
         let resolved = NativeInterfaceLanguage.resolve(selection:language,preferredLanguages:preferredLanguages)
         if let id = resolved.appleLocalizationID,id != "en",let text = lookup(key,localization:id,bundle:bundle,table:table) { return (text,id) }
         if let text = lookup(key,localization:"en",bundle:bundle,table:table) { return (text,"en") }
         // Do not ask the outer bundle to choose an unrelated process language.
-        return nil
+        // English entries that only repeat their key are not shipped: the key is the text.
+        return table == "Localizable" && key.specifiers == placeholders ? (key,"en") : nil
     }
 
     private static func lookup(_ key:String,localization:String,bundle:Bundle,table:String)->String? {
@@ -62,5 +63,18 @@ enum NativeLocalizedStrings {
         let missing = "__native_localization_missing_826b60a0_9513_45be__"
         let result = localized.localizedString(forKey:key,value:missing,table:table)
         return result == missing || result.isEmpty ? nil : result
+    }
+}
+
+private extension String {
+    /// What this text expects to be filled in, or something that matches no caller when it holds a bare percent sign.
+    var specifiers:[String] {
+        var found:[String] = [],rest = replacingOccurrences(of:"%%",with:"")[...]
+        while let percent = rest.firstIndex(of:"%") {
+            let tail = rest[percent...]
+            guard let known = ["%lld","%@"].first(where:{ tail.hasPrefix($0) }) else { return ["%"] }
+            found.append(known);rest = tail.dropFirst(known.count)
+        }
+        return found
     }
 }

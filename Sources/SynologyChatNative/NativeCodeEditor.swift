@@ -206,6 +206,16 @@ struct NativeCodeEditor:NSViewRepresentable {
         private let localUndo = UndoManager()
         override var undoManager:UndoManager? { localUndo }
 
+        /// macOS can turn two spaces into a full stop and a space. NSTextView has no switch for it,
+        /// and in code the spaces are meant. It arrives as a replacement of the first space.
+        override func insertText(_ string: Any, replacementRange: NSRange) {
+            let typed = (string as? NSAttributedString)?.string ?? string as? String
+            if typed == ". ", replacementRange.length == 1, NSMaxRange(replacementRange) <= (self.string as NSString).length,
+               (self.string as NSString).substring(with: replacementRange) == " " {
+                super.insertText("  ", replacementRange: replacementRange)
+            } else { super.insertText(string, replacementRange: replacementRange) }
+        }
+
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
             guard type == .string || type.rawValue == "NSStringPboardType",
                   let text = NativePlainText.decodeMarkedUTF8(pasteboard.data(forType: .string)) else {
@@ -252,11 +262,12 @@ final class CodeLineRuler:NSRulerView {
         return max(1,low)
     }
     override func drawHashMarksAndLabels(in rect:NSRect) {
-        NSColor.controlBackgroundColor.setFill();bounds.fill()
+        NSColor(NativeChatColors.canvas).setFill();bounds.fill()
         guard let view = textView,let layout = view.layoutManager,let container = view.textContainer else { return }
         // Glyph ranges use text-container coordinates. Include the inset when
         // deciding which partially clipped source lines still need numbers.
-        let visible = view.visibleRect.offsetBy(dx:-view.textContainerOrigin.x,dy:-view.textContainerOrigin.y)
+        // Lines hidden by an outer page count too, because scrolling that page does not redraw this ruler.
+        let visible = (view.enclosingScrollView?.documentVisibleRect ?? view.visibleRect).offsetBy(dx:-view.textContainerOrigin.x,dy:-view.textContainerOrigin.y)
         let range = layout.glyphRange(forBoundingRect:visible,in:container)
         let attributes:[NSAttributedString.Key:Any] = [.font:NSFont.monospacedSystemFont(ofSize:11,weight:.regular),.foregroundColor:NSColor.secondaryLabelColor]
         func draw(_ value:Int,_ lineY:CGFloat) {

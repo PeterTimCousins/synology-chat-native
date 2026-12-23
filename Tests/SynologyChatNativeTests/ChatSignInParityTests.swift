@@ -45,6 +45,98 @@ final class ChatSignInParityTests: XCTestCase {
                        "_sid=s&SynoToken=t")
     }
 
+    func testASessionWithAPlusReachesTheServerUnchanged() throws {
+        let session = ChatSession(baseURL: URL(string: "https://nas.test")!, sid: "a+b/c", synoToken: "x+y")
+        let request = try ChatAPIClient(session: session).makeRequest(api: "A", method: "m", version: 1, path: "entry.cgi", parameters: [:], jsonParameters: true)
+        let socket = try ChatLiveConnection.request(session: session, version: "v")
+        for url in [request.url, socket.url] {
+            let query = try XCTUnwrap(url?.query)
+            XCTAssertFalse(query.contains("+"), "The server reads a plain plus as a space")
+            XCTAssertTrue(query.contains("SynoToken=x%2By"))
+        }
+        // Adding fields later, as uploads do, keeps it that way.
+        var upload = try XCTUnwrap(URLComponents(url: XCTUnwrap(request.url), resolvingAgainstBaseURL: false))
+        upload.serverQueryItems = (upload.queryItems ?? []) + [URLQueryItem(name: "api", value: "B")]
+        XCTAssertEqual(upload.url?.query, "_sid=a%2Bb/c&SynoToken=x%2By&api=B")
+    }
+
+    // MARK: A session the server does not know
+
+    private let infoWithCheck = #"{"success":true,"data":{"SYNO.API.Auth":{"path":"auth.cgi","minVersion":1,"maxVersion":7},"SYNO.Chat.Misc":{"path":"entry.cgi","minVersion":1,"maxVersion":1,"requestFormat":"JSON"}}}"#
+
+    /// Each sign-in makes "sid-1", "sid-2" and so on. `known` answers whether the server knows that session at this check.
+    private func checked(store: (any ChatDeviceTrustStore)? = nil, checkReply: String? = nil,
+                         known: @escaping (_ sid: String, _ check: Int) -> Bool) -> (ChatAuthentication, () -> (logins: [Fields], checks: Int)) {
+        var logins: [Fields] = [], checks = 0
+        let auth = ChatAuthentication(network: network { [infoWithCheck] request, fields in
+            switch fields["api"] {
+            case "SYNO.API.Info": return infoWithCheck
+            case "SYNO.API.Auth":
+                logins.append(fields)
+                return "{\"success\":true,\"data\":{\"sid\":\"sid-\(logins.count)\",\"synotoken\":\"t\",\"did\":\"device\"}}"
+            default:
+                checks += 1
+                XCTAssertEqual(request.url?.lastPathComponent, "SYNO.Chat.Misc")
+                let sid = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "_sid" }?.value ?? ""
+                if let checkReply { return checkReply }
+                return known(sid, checks) ? #"{"success":true,"data":{}}"# : #"{"success":false,"error":{"code":119}}"#
+            }
+        }, deviceTrust: store, sessionCheckDelays: [0, 0.01, 0.01])
+        return (auth, { (logins, checks) })
+    }
+
+    func testANewSessionTheServerKnowsIsCheckedOnce() async throws {
+        let (auth, seen) = checked { _, _ in true }
+        let account = try await signIn(auth)
+        XCTAssertEqual(account.session.sid, "sid-1")
+        XCTAssertEqual(seen().logins.count, 1); XCTAssertEqual(seen().checks, 1)
+    }
+
+    func testANewSessionTheServerKnowsALittleLaterIsKept() async throws {
+        let (auth, seen) = checked { _, check in check == 3 }
+        let account = try await signIn(auth)
+        XCTAssertEqual(account.session.sid, "sid-1")
+        XCTAssertEqual(seen().logins.count, 1)
+    }
+
+    func testANewSessionTheServerNeverKnowsIsReplacedOnce() async throws {
+        let (auth, seen) = checked { sid, _ in sid == "sid-2" }
+        let account = try await signIn(auth)
+        XCTAssertEqual(account.session.sid, "sid-2")
+        XCTAssertEqual(seen().logins.count, 2)
+        let (never, count) = checked { _, _ in false }
+        do { _ = try await signIn(never); XCTFail("A refused session must not be returned") }
+        catch ChatSignInError.rejected(119) {}
+        XCTAssertEqual(count().logins.count, 2, "Repeated sign-ins could lock the account")
+    }
+
+    func testAVerificationCodeIsNotSentTwice() async throws {
+        let (auth, seen) = checked { _, _ in false }
+        do { _ = try await signIn(auth, otp: "123456"); XCTFail("A refused session must not be returned") }
+        catch ChatSignInError.rejected(119) {}
+        XCTAssertEqual(seen().logins.count, 1)
+    }
+
+    func testATrustedMacSignsInAgainWithoutTheCode() async throws {
+        let store = MemoryTrust()
+        let (auth, seen) = checked(store: store) { sid, _ in sid == "sid-2" }
+        let account = try await signIn(auth, otp: "123456", trust: true)
+        XCTAssertEqual(account.session.sid, "sid-2")
+        let logins = seen().logins
+        XCTAssertEqual(logins.count, 2)
+        XCTAssertEqual(logins.map { $0["otp_code"] }, ["123456", nil])
+        XCTAssertEqual(logins.last?["device_id"], "device")
+        XCTAssertEqual(store.values.count, 1, "The new trust must stay saved")
+    }
+
+    func testOtherProblemsOfTheCheckDoNotStopASignIn() async throws {
+        for reply in [#"{"success":false,"error":{"code":105}}"#, "not json"] {
+            let (auth, seen) = checked(checkReply: reply) { _, _ in true }
+            let account = try await signIn(auth)
+            XCTAssertEqual(account.session.sid, "sid-1"); XCTAssertEqual(seen().checks, 1)
+        }
+    }
+
     // MARK: Errors
 
     func testAccountStateErrorsAreExplainedAndEndTheCodeStep() async throws {

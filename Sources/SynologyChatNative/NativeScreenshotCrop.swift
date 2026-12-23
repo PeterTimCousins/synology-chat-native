@@ -103,9 +103,9 @@ struct NativeScreenshotCropView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Crop screenshot").font(.title2.bold())
+            Text("Crop screenshot").nativeDialogTitle()
             if let preview {
-                Text("Drag across the image or enter the crop area in pixels.").font(.callout)
+                Text("Drag across the image or enter the crop area in pixels.").font(.nativeInterface)
                 GeometryReader { container in
                     let scale = min(container.size.width / preview.pixels.width, container.size.height / preview.pixels.height)
                     let size = CGSize(width: preview.pixels.width * scale, height: preview.pixels.height * scale)
@@ -162,7 +162,7 @@ struct NativeScreenshotCropView: View {
 
     private func field(_ label: LocalizedStringKey, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading) {
-            Text(label).font(.caption)
+            Text(label).font(.nativeDetail)
             TextField(label, text: value)
         }
     }

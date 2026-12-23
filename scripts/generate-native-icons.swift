@@ -1,8 +1,7 @@
 import AppKit
 import Foundation
 
-// Original vector artwork for the native client. The existing wrapper artwork
-// is intentionally a separate asset and is never overwritten by this generator.
+// Original vector artwork for the native client.
 func color(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
     NSColor(calibratedRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
 }
@@ -59,7 +58,8 @@ for (name, preview) in [("NativeAppIcon", false), ("PreviewAppIcon", true)] {
     let image = NSImage(cgImage: full.cgImage!, size: NSSize(width: 1024, height: 1024))
     let iconset = scratch.appendingPathComponent(name + ".iconset", isDirectory: true)
     try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: false)
-    for points in [16, 32, 128, 256, 512] {
+    // Up to 512 pixels: the 1024-pixel picture alone was more than half the file, and nothing on screen is that large.
+    for points in [16, 32, 128, 256] {
         for scale in [1, 2] {
             let pixels = points * scale
             let representation = bitmap(pixels) { image.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels)) }

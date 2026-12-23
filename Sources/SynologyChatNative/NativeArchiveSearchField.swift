@@ -61,7 +61,7 @@ struct NativeArchiveSearchField:View {
             if !options.isEmpty,let shown = trigger {
                 NativeSearchSuggestions(suggestions:options,selected:highlighted.flatMap { options.firstIndex(of:$0) }) { choose($0,at:shown) }
             }
-            Text("Use from:, has:, filetype:, before:, after:, @person or #tag.").font(.caption).foregroundColor(NativeChatColors.muted)
+            Text("Use from:, has:, filetype:, before:, after:, @person or #tag.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
         }
         .onChange(of:focused) { if $0 { dismissed = nil } }
         .onChange(of:rawTrigger) { if $0 != dismissed { dismissed = nil } }

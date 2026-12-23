@@ -23,7 +23,7 @@ struct NativeSnippetCard:View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:10) {
                 Image(systemName:"chevron.left.forwardslash.chevron.right").foregroundColor(NativeChatColors.accent)
-                Text(model.attachmentName(post)).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(model.attachmentName(post)).font(.nativeHeading).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength:8)
                 if working { ProgressView().controlSize(.small) }
                 Button("Copy") { copy() }.disabled(working).accessibilityLabel("Copy full snippet")
@@ -36,13 +36,13 @@ struct NativeSnippetCard:View {
                     .frame(height:expanded ? 360 : CGFloat(min(12,max(2,NativeSnippetDraft(content:displayed).lineCount)))*19+28)
             }
             HStack(spacing:12) {
-                Text(NativeLocalizedStrings.count("%lld lines",Int64(post.file_props?.snippet_lines ?? NativeSnippetDraft(content:displayed).lineCount))).font(.caption).foregroundColor(NativeChatColors.muted)
+                Text(NativeLocalizedStrings.count("%lld lines",Int64(post.file_props?.snippet_lines ?? NativeSnippetDraft(content:displayed).lineCount))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 if hasMore || expanded { Button(expanded ? "Collapse" : "Expand") { toggleExpanded() }.disabled(working) }
                 Spacer()
                 Button("Open") { model.openDocumentPreview(post) }.accessibilityLabel("Open full snippet")
-                Button("Save…") { Task { await model.saveAttachment(post) } }.disabled(!model.canStartSavingAttachment(post))
+                Button("Save") { Task { await model.saveAttachment(post) } }.disabled(!model.canStartSavingAttachment(post))
             }.buttonStyle(NativeToolbarButtonStyle()).padding(12)
-            if let failure { Text(failure).font(.caption).foregroundColor(.orange).padding(12) }
+            if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning).padding(12) }
         }.background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
             .sheet(isPresented:$editing) { NativeSnippetComposer(model:model,channelID:post.channel_id,rootID:post.isReply ? post.thread_id : nil,editing:post) }
             .onChange(of:ChatSnippetRevision(post)) { _ in clear() }
@@ -165,16 +165,16 @@ struct NativeSnippetComposer:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label(editing == nil ? "Create a snippet" : "Edit snippet",systemImage:"chevron.left.forwardslash.chevron.right").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold));Spacer()
+                Label(editing == nil ? "Create a snippet" : "Edit snippet",systemImage:"chevron.left.forwardslash.chevron.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer()
                 Button { findRequest += 1 } label: { Image(systemName:"magnifyingglass") }.accessibilityLabel("Find in snippet").keyboardShortcut("f",modifiers:.command)
                 Button { requestClose() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close snippet editor").disabled(busy).keyboardShortcut(descriptionFocused && !descriptionLocked ? nil : .cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             NativeWaitingNotificationNotice(model:model)
             if recovery != nil {
                 Text("Your full message is copied below. The original stays in the conversation composer until this snippet is sent.")
-                    .font(.callout).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.bottom,16)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.bottom,16)
             }
-            if recovery != nil,!importContextIsCurrent { Text("This conversation or sign-in changed. Your copied text remains here; copy it before closing, or return to the original conversation to continue.").font(.callout).foregroundColor(.orange).padding(.horizontal,20) }
+            if recovery != nil,!importContextIsCurrent { Text("This conversation or sign-in changed. Your copied text remains here; copy it before closing, or return to the original conversation to continue.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(.horizontal,20) }
             HStack(spacing:14) {
                 TextField("Filename",text:$draft.filename).textFieldStyle(.nativeDialog).accessibilityLabel("Snippet filename")
                 Button { showLanguages = true } label: { HStack { Text(language.title);Image(systemName:"chevron.down") } }.buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Snippet language").popover(isPresented:$showLanguages) {
@@ -187,16 +187,16 @@ struct NativeSnippetComposer:View {
                 if !loaded { ProgressView("Loading snippet…").padding(20).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12)) }
             }.frame(minHeight:260,maxHeight:.infinity)
             Divider().overlay(NativeChatColors.separator)
-            HStack { Text(NativeLocalizedStrings.count("%lld lines",Int64(draft.lineCount)));Spacer();Text("\(draft.content.utf8.count.formatted()) / 1,048,576 bytes") }.font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.vertical,8)
+            HStack { Text(NativeLocalizedStrings.count("%lld lines",Int64(draft.lineCount)));Spacer();Text("\(draft.content.utf8.count.formatted()) / 1,048,576 bytes") }.font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.vertical,8)
             NativeCaptionField(model:model,channelID:channelID,rootID:rootID,text:$draft.caption,focused:$descriptionFocused,placeholder:"Add a description",label:NativeLocalizedStrings.text("Snippet description"),cancel:{ if !busy { requestClose() } }).disabled(descriptionLocked).padding(.horizontal,20)
             NativeMessageLengthNotice(text:draft.caption).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20)
             if !busy, reviewedSourceChanged {
-                Text("This snippet changed. Reopen it to review the latest version; your draft stays in this editor.").font(.callout).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
+                Text("This snippet changed. Reopen it to review the latest version; your draft stays in this editor.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
             } else if let editing, !busy, !model.canEditSnippet(editing) {
-                Text("Editing is unavailable with the current permissions or connection.").font(.callout).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
+                Text("Editing is unavailable with the current permissions or connection.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
             }
-            if let error = fileImport.failure { Text(error).font(.callout).foregroundColor(.orange).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
+            if let error = fileImport.failure { Text(error).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
             HStack {
                 if busy { ProgressView().controlSize(.small);Button("Stop waiting") { task?.cancel();task = nil;busy = false;needsReview = true;failure = "Stopped waiting. Check the conversation before submitting again. Your draft stays in this editor." }.buttonStyle(NativeDialogButtonStyle()) }
                 if fileImport.busy { ProgressView("Reading text file…").controlSize(.small);Button("Cancel import") { fileImport.cancel() }.buttonStyle(NativeDialogButtonStyle()) }

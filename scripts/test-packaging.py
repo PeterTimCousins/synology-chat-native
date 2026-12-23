@@ -28,8 +28,7 @@ class PackagingTests(unittest.TestCase):
             shutil.copyfile(REPOSITORY / "scripts" / script, root / "scripts" / script)
             shutil.copytree(REPOSITORY / "packaging", root / "packaging")
             prepare_localization(root, "release")
-            api = script == "package-api-app.sh"
-            name = "Synology Chat Native API" if api else "Synology Chat Native"
+            name = "Synology Chat Native API"
             package_root = root / "build/candidates" if candidate else root / "build"
             app = package_root / (name + ".app")
             previous = package_root / (name + ".previous.app")
@@ -69,36 +68,31 @@ class PackagingTests(unittest.TestCase):
                     self.assertEqual((previous / "preserved-marker").read_text(), "current")
                     self.assertEqual((app / "Contents/MacOS/SynologyChatNative").read_text(), "synthetic")
                     manifest = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-                    if api:
-                        self.assertEqual(manifest["CFBundleIdentifier"], "com.costwisegroup.synology-chat-native.api")
-                        self.assertEqual(manifest["CFBundleDisplayName"], "Chat Native")
-                        self.assertEqual(manifest["CFBundleIconFile"], "NativeAppIcon")
-                        self.assertEqual((app / "Contents/Resources/NativeAppIcon.icns").read_bytes(), (root / "packaging/NativeAppIcon.icns").read_bytes())
-                        self.assertNotEqual((root / "packaging/NativeAppIcon.icns").read_bytes(), (root / "packaging/AppIcon.icns").read_bytes())
-                        for key in ("NSAppTransportSecurity", "NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
-                            self.assertNotIn(key, manifest)
-                    else:
-                        self.assertEqual(manifest["CFBundleIdentifier"], "com.costwisegroup.synology-chat-native")
-                        self.assertTrue(manifest["NSAppTransportSecurity"]["NSAllowsArbitraryLoads"])
+                    self.assertEqual(manifest["CFBundleIdentifier"], "com.costwisegroup.synology-chat-native.api")
+                    self.assertEqual(manifest["CFBundleDisplayName"], "Chat Native")
+                    self.assertEqual(manifest["CFBundleIconFile"], "NativeAppIcon")
+                    self.assertEqual((app / "Contents/Resources/NativeAppIcon.icns").read_bytes(), (root / "packaging/NativeAppIcon.icns").read_bytes())
+                    for key in ("NSAppTransportSecurity", "NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
+                        self.assertNotIn(key, manifest)
             self.assertFalse(list((root / "build").glob("*-package.*")), "Private staging should be cleaned")
 
     def testSuccessfulReplacementRetainsBothEarlierBuilds(self):
-        for script in ("package-app.sh", "package-api-app.sh"):
+        for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script)
 
     def testBuildFailurePreservesEveryApp(self):
-        for script in ("package-app.sh", "package-api-app.sh"):
+        for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script, "build")
 
     def testSigningFailurePreservesEveryApp(self):
-        for script in ("package-app.sh", "package-api-app.sh"):
+        for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script, "sign")
 
     def testInstallFailureRestoresCurrentAppAndRetainsOlderBuild(self):
-        for script in ("package-app.sh", "package-api-app.sh"):
+        for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script, "install")
 
@@ -107,7 +101,7 @@ class PackagingTests(unittest.TestCase):
             with self.subTest(failure=failure):
                 self.run_case("package-api-app.sh", failure, candidate=True)
 
-    def testPreviewUsesNativeManifestWithoutChangingWrapperTemplate(self):
+    def testPreviewUsesItsOwnManifestWithoutChangingTheTemplate(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "scripts").mkdir()

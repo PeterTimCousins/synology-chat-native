@@ -83,7 +83,7 @@ struct NativeParkedMessageEditNotice: View {
     var body: some View {
         if model.parkedMessageEdit?.inThread == inThread {
             HStack(spacing: 12) {
-                Label("You have an unsaved edit in a message that is out of view.", systemImage: "pencil").font(.callout)
+                Label("You have an unsaved edit in a message that is out of view.", systemImage: "pencil").font(.nativeInterface)
                 Button("Return to edit") { model.parkedEditScrollRequest = UUID() }
             }.padding(.horizontal, 14).padding(.vertical, 8)
                 .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 9))

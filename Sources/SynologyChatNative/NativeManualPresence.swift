@@ -12,47 +12,46 @@ struct NativeManualPresenceView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"person.crop.circle").font(.system(size:22)).foregroundColor(NativeChatColors.muted)
-                Text("Availability").font(.system(size:20,weight:.bold));Spacer()
-                Button("Refresh") { run() }.buttonStyle(NativeDialogButtonStyle()).accessibilityLabel("Refresh availability").disabled(busy)
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy).buttonStyle(NativeDialogButtonStyle())
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+                Text("Availability").nativeDialogTitle();Spacer()
+                NativeRefreshButton { run() }.buttonStyle(NativeDialogButtonStyle()).accessibilityLabel("Refresh availability").disabled(busy)
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy).buttonStyle(NativeDialogButtonStyle())
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             VStack(alignment:.leading,spacing:16) {
                 if let snapshot {
                     VStack(alignment:.leading,spacing:14) {
                         HStack(spacing:12) {
                             Image(systemName:snapshot.away ? "moon.fill" : "circle.fill")
-                                .font(.system(size:18)).foregroundColor(snapshot.away ? .orange : NativeChatColors.success)
+                                .font(.system(size:18)).foregroundColor(snapshot.away ? NativeChatColors.warning : NativeChatColors.success)
                                 .frame(width:40,height:40).background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius:10))
                                 .accessibilityHidden(true)
-                            Text(snapshot.away ? "You appear away" : "Automatic availability").font(.headline)
+                            Text(snapshot.away ? "You appear away" : "Automatic availability").font(.nativeHeading)
                         }
                         Text(snapshot.away ? "You stay away until you turn this off, even while using Chat. You can still send and receive messages." : "Your activity and connection determine your availability. Set yourself away to keep appearing away while you use Chat.")
-                            .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                            .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                         Divider().overlay(NativeChatColors.separator)
                         Text("This setting is saved on Synology Chat. It does not pause notifications or disconnect your account.")
-                            .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                            .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                     }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
                         .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                         .overlay(RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.separator))
                     if model.manualAway != snapshot.away {
                         Label("Availability changed elsewhere. Refresh to see the current setting.",systemImage:"exclamationmark.circle")
-                            .font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                            .font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                     }
                 }
                 if busy {
                     HStack(spacing:10) {
                         ProgressView().controlSize(.small)
-                        Text("Checking availability…").font(.callout)
+                        Text("Checking availability…").font(.nativeInterface)
                         Spacer()
                         Button("Stop waiting") { request = UUID();task?.cancel();busy = false;failure = "Stopped waiting. Refresh to check the server before continuing." }.buttonStyle(NativeDialogButtonStyle())
                     }
                 }
-                if let failure { Text(failure).font(.callout).foregroundColor(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
+                if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
                 if model.manualPresenceNeedsRefresh {
                     Label("Refresh before making another availability change.",systemImage:"exclamationmark.circle")
-                        .font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                 }
             }.padding(20)
             if let snapshot {

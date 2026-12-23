@@ -20,12 +20,12 @@ struct NativePeoplePicker: View {
             HStack {
                 TextField("Find a person", text: $query).textFieldStyle(.nativeDialog).accessibilityLabel("Find a person")
                     .focused($searching).onChange(of: searching) { onSearchFocus($0) }.onDisappear { onSearchFocus(false) }
-                Text("\(selected.count) selected").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("\(selected.count) selected").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(matches, id: \.user_id) { row($0) }
-                    if matches.isEmpty { Text("No matching people").font(.callout).foregroundColor(NativeChatColors.muted).frame(maxWidth: .infinity).padding(16) }
+                    if matches.isEmpty { Text("No matching people").font(.nativeInterface).foregroundColor(NativeChatColors.muted).frame(maxWidth: .infinity).padding(16) }
                 }.padding(6)
             }.frame(height: height).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))
         }
@@ -38,8 +38,8 @@ struct NativePeoplePicker: View {
                     NativeUserAvatar(avatars: model.avatars, user: user, name: model.displayName(user), size: 26)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.displayName(user)).font(.system(size: 13, weight: .medium))
-                        if let extra = model.additionalName(user) { Text(extra).font(.caption).foregroundColor(NativeChatColors.muted) }
-                        if !eligible { Text("Needs Chat encryption keys").font(.caption).foregroundColor(NativeChatColors.muted) }
+                        if let extra = model.additionalName(user) { Text(extra).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                        if !eligible { Text("Needs Chat encryption keys").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     }
                     Spacer(minLength: 0)
                 }.padding(.vertical, 3).checkboxCentred()
@@ -58,8 +58,8 @@ struct NativeAddPeopleFailure: View {
     @State private var reviewing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Adding the people you chose did not finish.", systemImage: "exclamationmark.triangle").font(.callout.weight(.medium)).foregroundColor(.orange)
-            Text(failure).font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Label("Adding the people you chose did not finish.", systemImage: "exclamationmark.triangle").font(.nativeHeading).foregroundColor(NativeChatColors.warning)
+            Text(failure).font(.nativeInterface).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             if model.pendingInvitations[channel.id] != nil || model.invitationRecoveryError != nil {
                 Button("Review invitation…") { reviewing = true }
             } else {

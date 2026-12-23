@@ -44,7 +44,7 @@ struct NativeSearchFilters: View {
                 }
                 Spacer()
             }
-            Text("Dates use " + TimeZone.current.identifier + ".").font(.caption).foregroundColor(NativeChatColors.muted)
+            Text("Dates use " + TimeZone.current.identifier + ".").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
         }.font(.system(size:12)).padding(.top,10)
     }
 }
@@ -56,7 +56,7 @@ private struct NativeSearchChoice<Content: View>: View {
     var body: some View {
         Menu(content:content) {
             Text(label + "  " + value).font(.system(size:12,weight:.medium)).lineLimit(1)
-        }.menuStyle(.borderlessButton).fixedSize(horizontal:false,vertical:true)
+        }.menuStyle(.borderlessButton).tint(NativeChatColors.text).fixedSize(horizontal:false,vertical:true)
             .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,10).padding(.vertical,8)
             .background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius:7))
             .overlay(RoundedRectangle(cornerRadius:7).stroke(NativeChatColors.separator))

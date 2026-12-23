@@ -195,7 +195,7 @@ import SwiftUI
         XCTAssertEqual(try journal.activate(scope:scope),[intent])
     }
     func testLiteralPatternPortHandlesTermsPrefixUsernameBonusAndUnicode() {
-        XCTAssertEqual(ChatQuickSwitchMatch.score("Peter Cousins", "pe cou"), 3)
+        XCTAssertEqual(ChatQuickSwitchMatch.score("Peter Coulson", "pe cou"), 3)
         XCTAssertEqual(ChatQuickSwitchMatch.score("Peter", "peter", bonus: 1), 3)
         XCTAssertEqual(ChatQuickSwitchMatch.score("alpha.beta", "."), 1)
         XCTAssertEqual(ChatQuickSwitchMatch.score("😀 Équipe", "équipe"), 1)
@@ -203,7 +203,7 @@ import SwiftUI
         XCTAssertEqual(ChatQuickSwitchMatch.score("ΟΔΥΣΣΕΑΣ", "οδ ας"), 3)
         XCTAssertEqual(ChatQuickSwitchMatch.score("ΝΙΚΟΣ", "νικοσ"), 0)
         XCTAssertEqual(ChatQuickSwitchMatch.score("Peter", "ptr"), 0)
-        XCTAssertEqual(ChatQuickSwitchMatch.score("Peter Cousins", "pe  cou"), 0)
+        XCTAssertEqual(ChatQuickSwitchMatch.score("Peter Coulson", "pe  cou"), 0)
         XCTAssertEqual(ChatQuickSwitchMatch.score("Peter", "   "), 0)
     }
     func testCatalogueKeepsEncryptedSeparateCollapsesDirectUsersAndExcludesGuestOrSelfStarts() async throws {

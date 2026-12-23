@@ -119,7 +119,7 @@ struct NativeSearchablePDF: View {
                         .textFieldStyle(.nativeDialog).focused($fieldFocused)
                         .onSubmit { find(backwards: false) }
                         .onExitCommand { closeFind() }
-                    if missed { Text("No matches").font(.caption).foregroundColor(NativeChatColors.muted) }
+                    if missed { Text("No matches").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     Button { find(backwards: true) } label: { Image(systemName: "chevron.up") }
                         .accessibilityLabel("Previous match").keyboardShortcut("g", modifiers: [.command, .shift]).disabled(query.isEmpty)
                     Button { find(backwards: false) } label: { Image(systemName: "chevron.down") }

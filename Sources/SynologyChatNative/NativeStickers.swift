@@ -126,7 +126,7 @@ struct NativeStickerPicker: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.nativeHeading)
             NativeEmojiPickerSearchField(text: Binding(get: { query }, set: { value in
                 guard query != value else { return }
                 selectedSticker = nil
@@ -171,7 +171,7 @@ struct NativeStickerPicker: View {
             if !assets.loading,assets.error == nil,!matches.isEmpty {
                 Text(selectedSticker.flatMap { selected in matches.first { $0.name == selected }?.displayName }
                     ?? "\(matches.count) stickers · ↓ to browse, Return to send")
-                    .font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1)
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1)
             }
         }.padding(16).frame(width: 344).background(NativeChatColors.surface)
             .foregroundColor(NativeChatColors.text).nativeChatAppearance().onAppear { searchFocused = true }.task { await assets.load() }

@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import OSLog
 
 /// Contracts recovered from the server's synochat-common.js, validated with read-only requests.
 struct ChatSession: Codable {
@@ -16,6 +17,30 @@ struct ChatSession: Codable {
     /// stored with an empty token, so older saved sign-ins still decode.
     static func usableToken(_ token: String?) -> String { token.flatMap { $0 == "--------" ? nil : $0 } ?? "" }
     var tokenQueryItems: [URLQueryItem] { synoToken.isEmpty ? [] : [URLQueryItem(name: "SynoToken", value: synoToken)] }
+}
+
+extension URLComponents {
+    /// Query fields for the server, which reads a plain "+" as a space. `queryItems` leaves it unescaped.
+    var serverQueryItems: [URLQueryItem]? {
+        get { queryItems }
+        set {
+            queryItems = newValue
+            percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
+    }
+}
+
+/// Shows which request a server refused after a sign-in, and how the session was obtained.
+/// It never contains an address, a name or any part of a session.
+enum ChatSessionLog {
+    private static let log = Logger(subsystem: "com.costwisegroup.synology-chat-native", category: "native-session")
+    static func note(_ event: StaticString) { log.notice("Session \(event.description, privacy: .public)") }
+    static func refusal(of request: URLRequest, code: Int, hasToken: Bool, clientAge: TimeInterval) -> String {
+        let name = request.url?.lastPathComponent ?? ""
+        let known = name.hasPrefix("SYNO.") && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_") }
+        return "refused code=\(code) api=\(known ? name : "other") token=\(hasToken) age=\(Int(clientAge))s"
+    }
+    static func noteRefusal(_ text: String) { log.error("Session \(text, privacy: .public)") }
 }
 
 struct ChatAPIEndpoint: Decodable {
@@ -189,9 +214,11 @@ class NoChatRedirects: NSObject, URLSessionTaskDelegate, URLSessionDownloadDeleg
 
 final class ChatAPIClient {
     private let credentials: ChatSession
+    private let created = Date()
     let network: URLSession
     let makeAttachmentNetwork: (() -> URLSession)?
     private var endpoints: [String: ChatAPIEndpoint] = [:]
+    private let sharedReads = ChatSharedReads()
 #if DEBUG
     /// Isolated acceptance probes may reject/count an authenticated request
     /// before transport. Never log the URL or body; normal clients leave nil.
@@ -693,19 +720,47 @@ final class ChatAPIClient {
         return post
     }
 
+    /// The version stands at the start of a list of about two megabytes, so only that start is read.
+    /// A server that ignores the range, or a list in another order, still gives the whole list.
     func runtimeVersion() async throws -> String {
-        struct Asset: Decodable { let version: String? }
         let url = credentials.baseURL.appendingPathComponent("webman/3rdparty/Chat/config")
-        let data: Data
-        let response: URLResponse
-        do { (data, response) = try await network.data(from: url) }
-        catch { throw ChatAPIError.connection }
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let manifest = try? JSONDecoder().decode([String: [String: Asset]].self, from: data),
-              let version = manifest["libs.skip.js"]?["SYNO.SDS.Chat.SocketIO"]?.version else {
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-8191", forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let (start, status) = try await manifest(request)
+        if status == 206 {
+            if let version = Self.runtimeVersion(inStart: start) { return version }
+            let (whole, status) = try await manifest(URLRequest(url: url))
+            guard status == 200 else { throw ChatAPIError.invalidResponse }
+            return try Self.runtimeVersion(inWhole: whole)
+        }
+        guard status == 200 else { throw ChatAPIError.invalidResponse }
+        return try Self.runtimeVersion(inWhole: start)
+    }
+    private func manifest(_ request: URLRequest) async throws -> (Data, Int?) {
+        do {
+            let (data, response) = try await network.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode)
+        } catch { throw ChatAPIError.connection }
+    }
+    static func runtimeVersion(inWhole data: Data) throws -> String {
+        struct Asset: Decodable { let version: String? }
+        guard let manifest = try? JSONDecoder().decode([String: [String: Asset]].self, from: data),
+              let version = manifest["libs.skip.js"]?["SYNO.SDS.Chat.SocketIO"]?.version, !version.isEmpty else {
             throw ChatAPIError.invalidResponse
         }
         return version
+    }
+    /// Reads only an entry that is complete and directly inside `libs.skip.js`. Anything else is left to the whole list.
+    static func runtimeVersion(inStart data: Data) -> String? {
+        struct Asset: Decodable { let version: String? }
+        let text = String(decoding: data, as: UTF8.self)
+        guard let list = text.range(of: "\"libs.skip.js\":{"),
+              let name = text.range(of: "\"SYNO.SDS.Chat.SocketIO\":{", range: list.upperBound..<text.endIndex),
+              !text[list.upperBound..<name.lowerBound].contains("}}"),
+              let end = text.range(of: "}", range: name.upperBound..<text.endIndex) else { return nil }
+        let entry = "{" + text[name.upperBound..<end.upperBound]
+        return (try? JSONDecoder().decode(Asset.self, from: Data(entry.utf8)))?.version.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     func setAdditionalHashtag(postID: Int64, hashtag: String, enabled: Bool) async throws {
@@ -984,7 +1039,7 @@ final class ChatAPIClient {
         let boundary = "NativeChatAvatar"+UUID().uuidString
         var request = try requestForCall(api:api,method:"set",version:version)
         var route = URLComponents(url:request.url!,resolvingAgainstBaseURL:false)!
-        route.queryItems = (route.queryItems ?? [])+[URLQueryItem(name:"api",value:api),URLQueryItem(name:"method",value:"set"),URLQueryItem(name:"version",value:String(version))]
+        route.serverQueryItems = (route.queryItems ?? [])+[URLQueryItem(name:"api",value:api),URLQueryItem(name:"method",value:"set"),URLQueryItem(name:"version",value:String(version))]
         request.url = route.url
         var body = Data()
         for (key,value) in [("api",api),("method","set"),("version",String(version))]+fields {
@@ -1122,8 +1177,9 @@ final class ChatAPIClient {
         try await call(api:"SYNO.Core.Desktop.Initdata",method:"get_user_service",version:1,parameters:["launch_app":.string("SYNO.SDS.Chat.Application")])
     }
     func regionalDisplay() async throws -> ChatRegionalDisplay {
-        let personal = try await desktopPersonalSettings(),defaults = try await regionalDefaults()
-        return .init(personal:personal,defaults:defaults)
+        async let personal = desktopPersonalSettings()
+        async let defaults = regionalDefaults()
+        return try await .init(personal:personal,defaults:defaults)
     }
     func applyDesktopPersonalSettings(_ personal:[String:ChatJSON]) async throws {
         let data = try JSONEncoder().encode(ChatJSON.object(["Personal":.object(personal)]))
@@ -1169,6 +1225,10 @@ final class ChatAPIClient {
     }
 
     func callVoid(api: String, method: String, version: Int, parameters: [String: ChatParameter]) async throws {
+        // A read that is still running may hold the old settings, so nobody may join it from here on.
+        let changesPreferences = api == "SYNO.Chat.User.Preference"
+        if changesPreferences { sharedReads.forget("preferences") }
+        defer { if changesPreferences { sharedReads.forget("preferences") } }
         let request = try requestForCall(api: api, method: method, version: version, parameters: parameters)
         let _: APIEnvelope<ChatJSON> = try await performEnvelope(request)
     }
@@ -1203,7 +1263,7 @@ final class ChatAPIClient {
         if basePath.hasSuffix("/") { basePath.removeLast() }
         guard !basePath.hasSuffix(".cgi"), !basePath.hasSuffix(".html") else { throw ChatAPIError.invalidServer }
         components.path = basePath + "/webapi/" + path + "/" + api
-        components.queryItems = authenticated ? [URLQueryItem(name: "_sid", value: credentials.sid)] + credentials.tokenQueryItems : nil
+        components.serverQueryItems = authenticated ? [URLQueryItem(name: "_sid", value: credentials.sid)] + credentials.tokenQueryItems : nil
         components.fragment = nil
         guard let url = components.url else { throw ChatAPIError.invalidServer }
         var fields = ["api": api, "method": method, "version": String(version)]
@@ -1233,13 +1293,27 @@ final class ChatAPIClient {
         return result
     }
 
-    private func performEnvelope<T: Decodable>(_ request: URLRequest, over session: URLSession? = nil) async throws -> APIEnvelope<T> {
+    /// The sidebar, appearance and name settings are parts of one answer, and all three are read together.
+    func sharedPreferences<T: Decodable>() async throws -> T {
+        let request = try requestForCall(api: "SYNO.Chat.User.Preference", method: "get", version: 4)
+        let envelope: APIEnvelope<T> = try await performEnvelope(request) { [sharedReads, network] in
+            try await sharedReads.data(for: "preferences") { try await network.data(for: request) }
+        }
+        guard let result = envelope.data else { throw ChatAPIError.invalidResponse }
+        return result
+    }
+
+    private func performEnvelope<T: Decodable>(_ request: URLRequest, over session: URLSession? = nil,
+                                               read: (() async throws -> (Data, URLResponse))? = nil) async throws -> APIEnvelope<T> {
 #if DEBUG
         try debugRequestGuard?(request)
 #endif
         let data: Data
         let response: URLResponse
-        do { (data, response) = try await (session ?? network).data(for: request) }
+        do {
+            if let read { (data, response) = try await read() }
+            else { (data, response) = try await (session ?? network).data(for: request) }
+        }
         catch is CancellationError { throw CancellationError() }
         catch let error as URLError where error.code == .cancelled { throw CancellationError() }
         catch { throw ChatAPIError.connection }
@@ -1248,7 +1322,14 @@ final class ChatAPIClient {
         let envelope: APIEnvelope<T>
         do { envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data) }
         catch { throw ChatAPIError.invalidResponse }
-        guard envelope.success else { throw ChatAPIError.server(envelope.error?.code ?? -1) }
+        guard envelope.success else {
+            let failure = ChatAPIError.server(envelope.error?.code ?? -1)
+            if case .server(let code) = failure, failure.isExpiredSession {
+                ChatSessionLog.noteRefusal(ChatSessionLog.refusal(of: request, code: code, hasToken: !credentials.synoToken.isEmpty,
+                                                                  clientAge: Date().timeIntervalSince(created)))
+            }
+            throw failure
+        }
         return envelope
     }
 }
@@ -1816,7 +1897,7 @@ extension ChatAPIClient {
 extension ChatAPIClient {
     func sidebarSettings() async throws -> ChatSidebarSettings {
         struct Result: Decodable { let preferences: ChatSidebarSettings }
-        let result: Result = try await call(api:"SYNO.Chat.User.Preference",method:"get",version:4,parameters:[:])
+        let result: Result = try await sharedPreferences()
         return result.preferences
     }
     func setSidebarSettings(_ settings: ChatSidebarSettings) async throws {
@@ -1827,7 +1908,7 @@ extension ChatAPIClient {
 extension ChatAPIClient {
     func nameSettings() async throws -> ChatNameSettings {
         struct Result: Decodable { let preferences: ChatNameSettings }
-        let result: Result = try await call(api:"SYNO.Chat.User.Preference",method:"get",version:4,parameters:[:])
+        let result: Result = try await sharedPreferences()
         return result.preferences
     }
     func setNameSettings(_ settings: ChatNameSettings) async throws {

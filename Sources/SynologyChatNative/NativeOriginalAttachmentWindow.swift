@@ -221,9 +221,9 @@ private struct DetachedPDFReader: View {
     var body: some View {
         if document?.isLocked == true && !unlocked {
             VStack(spacing: 12) {
-                Text("This PDF needs a password.").font(.headline)
+                Text("This PDF needs a password.").font(.nativeHeading)
                 SecureField("PDF password", text: $password).frame(width: 260).onSubmit(unlock)
-                if unlockFailed { Text("That password did not unlock this PDF.").foregroundColor(.orange) }
+                if unlockFailed { Text("That password did not unlock this PDF.").foregroundColor(NativeChatColors.warning) }
                 Button("Unlock PDF", action: unlock)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let document {

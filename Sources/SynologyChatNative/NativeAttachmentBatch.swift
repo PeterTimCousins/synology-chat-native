@@ -275,36 +275,35 @@ struct NativeAttachmentBatchView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"paperclip").font(.system(size:21)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text("Send files").font(.system(size:19,weight:.bold))
-                    Text(batch.channelTitle + (batch.rootID == nil ? "" : " · Thread reply")).font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text("Send files").nativeDialogTitle()
+                    Text(batch.channelTitle + (batch.rootID == nil ? "" : " · Thread reply")).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { model.dismissAttachmentBatch() } label: { Image(systemName:"xmark") }
                     .accessibilityLabel("Close attachment review").help(batch.hasLeftReview ? "Close and keep these files" : "Close attachment review").disabled(batch.sending).keyboardShortcut(editingCaption ? nil : .cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             NativeWaitingNotificationNotice(model:model)
             if let message = batch.validationError {
                 Label(message,systemImage:"exclamationmark.triangle")
-                    .font(.callout).foregroundColor(.orange).padding(.horizontal,20).padding(.bottom,16)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(.horizontal,20).padding(.bottom,16)
             }
             if !batch.skippedFolders.isEmpty {
                 let names = batch.skippedFolders.map(\.lastPathComponent).joined(separator:", ")
                 Label(NativeLocalizedStrings.object("Folders can’t be attached. Left out: %@",names),systemImage:"folder.badge.minus")
-                    .font(.callout).foregroundColor(.orange).lineLimit(2).help(names).padding(.horizontal,20).padding(.bottom,16)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.warning).lineLimit(2).help(names).padding(.horizontal,20).padding(.bottom,16)
             }
             if batch.issueCount > 0 {
                 HStack(spacing:12) {
                     Label(NativeLocalizedStrings.count("%lld files can’t be sent because they are empty or too large.",Int64(batch.issueCount)),systemImage:"exclamationmark.triangle")
-                        .font(.callout).foregroundColor(.orange)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                     Spacer(minLength:0)
                     Button(batch.issueCount == 1 ? "Remove it" : "Remove them") { model.removeUnsendableAttachments(from:batch) }.disabled(batch.sending)
                 }.padding(.horizontal,20).padding(.bottom,16)
             }
             if batch.unconfirmedCount > 0 {
                 Label("Some deliveries need checking. Continue sends only files that have not been attempted.",systemImage:"exclamationmark.triangle")
-                    .font(.callout).foregroundColor(.orange).padding(.horizontal,20).padding(.bottom,16)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(.horizontal,20).padding(.bottom,16)
             }
             Divider().overlay(NativeChatColors.separator)
             ScrollView {
@@ -314,18 +313,18 @@ struct NativeAttachmentBatchView:View {
                             Image(systemName:"tray").font(.system(size:32,weight:.light)).foregroundColor(NativeChatColors.muted)
                             Text("No files attached").font(.system(size:16,weight:.semibold))
                             Text("Choose Add files to attach something to this conversation.")
-                                .font(.callout).foregroundColor(NativeChatColors.muted).multilineTextAlignment(.center)
+                                .font(.nativeInterface).foregroundColor(NativeChatColors.muted).multilineTextAlignment(.center)
                         }.frame(maxWidth:.infinity).padding(.vertical,70)
                     }
                     if batch.canShareCaption || (batch.sharesCaption && batch.queuedCount > 0) { sharedCaption }
                     ForEach(batch.items) { item in
                         VStack(alignment:.leading,spacing:10) {
                             HStack(spacing:12) {
-                                Image(systemName:NativeAttachmentImageLoader.supports(item.localFile ?? URL(fileURLWithPath:item.displayName)) ? "photo" : "doc.fill").font(.system(size:22)).foregroundColor(NativeChatColors.accent)
+                                Image(systemName:NativeAttachmentImageLoader.supports(item.localFile ?? URL(fileURLWithPath:item.displayName)) ? "photo" : "doc.fill").font(.system(size:22)).foregroundColor(NativeChatColors.muted)
                                 VStack(alignment:.leading,spacing:3) {
-                                    Text(item.displayName).font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.middle)
+                                    Text(item.displayName).font(.nativeHeading).lineLimit(1).truncationMode(.middle)
                                     if let size = item.size {
-                                        Text(ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file)).font(.caption).foregroundColor(NativeChatColors.muted)
+                                        Text(ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.file)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                     }
                                 }
                                 Spacer()
@@ -334,8 +333,8 @@ struct NativeAttachmentBatchView:View {
                                     Button { model.removeAttachment(item.id, from: batch) } label: { Image(systemName:"xmark") }
                                         .accessibilityLabel("Remove " + item.displayName).disabled(batch.sending)
                                 case .sending: ProgressView().controlSize(.small)
-                                case .sent: Label("Sent",systemImage:"checkmark.circle.fill").font(.caption).foregroundColor(NativeChatColors.success)
-                                case .unconfirmed: Image(systemName:"exclamationmark.triangle").foregroundColor(.orange)
+                                case .sent: Label("Sent",systemImage:"checkmark.circle.fill").font(.nativeDetail).foregroundColor(NativeChatColors.success)
+                                case .unconfirmed: Image(systemName:"exclamationmark.triangle").foregroundColor(NativeChatColors.warning)
                                 }
                             }
                             if let file = item.localFile,NativeAttachmentImageLoader.supports(file),
@@ -362,16 +361,16 @@ struct NativeAttachmentBatchView:View {
                                             catch is CancellationError {} catch {screenshotSaveStatus[item.id] = "Could not save the screenshot copy. Choose another location."}
                                         }
                                     }.disabled(batch.sending || model.preparingComposerAttachment || savingScreenshots.contains(item.id))
-                                    if let status = screenshotSaveStatus[item.id] {Text(status).font(.caption).foregroundColor(NativeChatColors.muted)}
+                                    if let status = screenshotSaveStatus[item.id] {Text(status).font(.nativeDetail).foregroundColor(NativeChatColors.muted)}
                                 }
                             }
                             if let file = item.nasFile {
                                 NativeNASPicturePreview(model:model,batch:batch,file:file)
-                                Text("From NAS").font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text("From NAS").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
-                            if item.state == .queued,let issue = item.issue {Text(verbatim:issue.message).font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)}
-                            if case .blocked(let reason) = item.state {Text(reason).font(.caption).foregroundColor(.orange)}
-                            if let refusal = item.refusal {Text(refusal).font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)}
+                            if item.state == .queued,let issue = item.issue {Text(verbatim:issue.message).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
+                            if case .blocked(let reason) = item.state {Text(reason).font(.nativeDetail).foregroundColor(NativeChatColors.warning)}
+                            if let refusal = item.refusal {Text(refusal).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
                             if item.state == .queued {
                                 if !batch.sharesCaption {
                                     NativeCaptionField(model:model,channelID:batch.channelID,rootID:batch.rootID,text:Binding(get:{ batch.items.first(where:{ $0.id == item.id })?.caption ?? "" },set:{ batch.caption(item.id,text:$0) }),
@@ -379,15 +378,15 @@ struct NativeAttachmentBatchView:View {
                                     NativeMessageLengthNotice(text:item.caption)
                                 }
                             } else if !item.caption.isEmpty { NativeCaptionText(model:model,text:item.caption) }
-                            if case .unconfirmed(let reason) = item.state { Text(reason).font(.caption).foregroundColor(.orange) }
-                        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                            if case .unconfirmed(let reason) = item.state { Text(reason).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+                        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                             .overlay(RoundedRectangle(cornerRadius:10).stroke(NativeChatColors.separator))
                     }
                 }.padding(20)
             }
             Divider().overlay(NativeChatColors.separator)
             HStack(spacing:12) {
-                Text(batch.sentCount == 0 && batch.unconfirmedCount == 0 ? "\(batch.items.count) " + (batch.items.count == 1 ? "file attached" : "files attached") : "\(batch.sentCount) of \(batch.items.count) sent").font(.callout).foregroundColor(NativeChatColors.muted)
+                Text(batch.sentCount == 0 && batch.unconfirmedCount == 0 ? "\(batch.items.count) " + (batch.items.count == 1 ? "file attached" : "files attached") : "\(batch.sentCount) of \(batch.items.count) sent").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 Spacer()
                 if model.capturingScreenshot {
                     ProgressView().controlSize(.small)
@@ -401,7 +400,7 @@ struct NativeAttachmentBatchView:View {
                             .help("Removes these files from Chat. Unsent text returns to the message field.")
                     }
                     Button("Add files…") { Task { await model.chooseAttachment(inThread:batch.rootID != nil) } }
-                        .buttonStyle(NativeToolbarButtonStyle()).disabled(!model.canInteract || !isOpenHere)
+                        .buttonStyle(NativeDialogButtonStyle()).disabled(!model.canInteract || !isOpenHere)
                     if !batch.encrypted,model.canChooseNASFiles(inThread:batch.rootID != nil) {
                         Button("From NAS…") { showNASPicker = true }.buttonStyle(NativeDialogButtonStyle()).disabled(!isOpenHere)
                     }

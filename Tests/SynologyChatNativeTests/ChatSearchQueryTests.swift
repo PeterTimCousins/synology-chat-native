@@ -2,13 +2,13 @@ import XCTest
 @testable import SynologyChatNative
 
 final class ChatSearchQueryTests: XCTestCase {
-    private let users = [ChatSearchEntity(id:10,label:"Peter Cousins",aliases:["peter.cousins","Peter Cousins","Peter"]),.init(id:6,label:"Peter",aliases:["costwise","Peter"])]
-    private let channels = [ChatSearchEntity(id:93,label:"Peter conversation",aliases:["Peter conversation","Costwise"]),.init(id:96,label:"Self test",aliases:["Self test"])]
+    private let users = [ChatSearchEntity(id:10,label:"Peter Coulson",aliases:["peter.coulson","Peter Coulson","Peter"]),.init(id:6,label:"Peter",aliases:["sidework","Peter"])]
+    private let channels = [ChatSearchEntity(id:93,label:"Peter conversation",aliases:["Peter conversation","Sidework"]),.init(id:96,label:"Self test",aliases:["Self test"])]
     private var london:Calendar { var c = Calendar(identifier:.gregorian);c.timeZone = TimeZone(identifier:"Europe/London")!;return c }
     private func parse(_ query:String,base:ChatSearchFilters = .init()) throws -> ChatSearchQuery { try .parse(query,base:base,users:users,channels:channels,calendar:london) }
     private func fields(_ value:ChatSearchQuery) throws -> [String:Any] { try JSONSerialization.jsonObject(with:JSONEncoder().encode(value.filters.parameters(calendar:london))) as! [String:Any] }
     func testFullOperatorQueryMapsMultiValuesToOfficialArraysAndRemainingKeyword() throws {
-        let result = try parse("Native text from:u:10 from:costwise in:@c:93 in:\"Self test\" has:file has:vote has:bookmark has:url filetype:GIF filetype:png @u:6 #NativeParity20261016 #Second")
+        let result = try parse("Native text from:u:10 from:sidework in:@c:93 in:\"Self test\" has:file has:vote has:bookmark has:url filetype:GIF filetype:png @u:6 #NativeParity20261016 #Second")
         let p = try fields(result)
         XCTAssertEqual(result.keyword,"Native text");XCTAssertEqual(p["from"] as? [Int],[10,6]);XCTAssertEqual(p["in"] as? [Int],[93,96])
         XCTAssertEqual(p["post_type"] as? [String],["file","vote"]);XCTAssertEqual(p["has"] as? [String],["star","url"])
@@ -21,7 +21,7 @@ final class ChatSearchQueryTests: XCTestCase {
         XCTAssertEqual(p["has"] as? [String],["pin","reaction"]);XCTAssertEqual(p["file_type"] as? [String],["gif"])
     }
     func testIdentityResolutionRejectsAmbiguityUnavailableIDsAndFixedScopeExpansion() throws {
-        XCTAssertThrowsError(try parse("from:Peter"));XCTAssertEqual(try fields(parse("from:\"Peter Cousins\""))["from"] as? [Int],[10])
+        XCTAssertThrowsError(try parse("from:Peter"));XCTAssertEqual(try fields(parse("from:\"Peter Coulson\""))["from"] as? [Int],[10])
         for query in ["from:u:999","in:@c:999","@u:999","from:u:9223372036854775808"] { XCTAssertThrowsError(try parse(query)) }
         XCTAssertThrowsError(try ChatSearchQuery.parse("in:@c:96",users:users,channels:channels,fixedChannelID:93))
         XCTAssertNoThrow(try ChatSearchQuery.parse("in:@c:93",users:users,channels:channels,fixedChannelID:93))
@@ -70,7 +70,7 @@ final class ChatSearchQueryTests: XCTestCase {
     func testLegacyKeywordAndEmptyFilterBehaviorAreRetained() throws {
         let result = try parse("plain   text")
         XCTAssertEqual(result.keyword,"plain text");XCTAssertTrue(result.filters.isEmpty);XCTAssertTrue(try fields(result).isEmpty)
-        XCTAssertFalse(try parse("in:Costwise").filters.isEmpty)
+        XCTAssertFalse(try parse("in:Sidework").filters.isEmpty)
     }
     func testGeneralTextSuggestsAuthorsAndConversationsAsTypedFilters() throws {
         let choices = ChatSearchQuery.suggestions(token:"Pe",users:users,channels:channels)

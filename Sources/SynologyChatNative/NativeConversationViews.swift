@@ -37,8 +37,7 @@ struct NativeNewConversationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing:10) {
-                Image(systemName:"bubble.left.and.bubble.right").font(.system(size:22,weight:.medium)).foregroundColor(NativeChatColors.muted)
-                Text("New conversation").font(.title2.weight(.semibold));Spacer()
+                Text("New conversation").nativeDialogTitle();Spacer()
                 Button { load() } label:{ Image(systemName:"arrow.clockwise") }.buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Refresh people and conversations").help("Refresh people and conversations").disabled(loading || working)
             }
             if showsDeactivated || snapshot?.deactivatedConversations().isEmpty == false {
@@ -51,7 +50,7 @@ struct NativeNewConversationView: View {
             if !showsDeactivated {
             if !model.serverPolicy.encryptionDisabled || encrypted {
             NativeEncryptionToggle(model:model,title:"Encrypted conversation",creatingChannel:false,isOn:$encrypted).toggleStyle(.checkbox).disabled(working || loading)
-            if encrypted { Text("Everyone selected must have encryption keys. Existing encrypted conversations are reused.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            if encrypted { Text("Everyone selected must have encryption keys. Existing encrypted conversations are reused.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
             }
             }
             HStack(spacing:8) {
@@ -60,7 +59,7 @@ struct NativeNewConversationView: View {
             }.padding(10).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator,lineWidth:1)).disabled(loading || working)
             if !showsDeactivated {
             Group {
-                if selectedPeople.isEmpty { HStack { Text("Select one or more people").font(.caption).foregroundColor(NativeChatColors.muted);Spacer() } }
+                if selectedPeople.isEmpty { HStack { Text("Select one or more people").font(.nativeDetail).foregroundColor(NativeChatColors.muted);Spacer() } }
                 else {
                     ScrollView(.horizontal,showsIndicators:false) {
                         HStack(spacing:8) {
@@ -76,7 +75,7 @@ struct NativeNewConversationView: View {
                 }
             }.frame(height:40).disabled(loading || working)
             }
-            if let keysNotice,!showsDeactivated { Text(keysNotice).font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if let keysNotice,!showsDeactivated { Text(keysNotice).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
             if loading { ProgressView("Loading people and conversations…") }
             if showsDeactivated { deactivatedList } else {
             List(people, id: \.user_id) { user in
@@ -88,8 +87,8 @@ struct NativeNewConversationView: View {
                         NativeUserAvatar(avatars:model.avatars,user:user,name:model.displayName(user),size:34)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(model.displayName(user)).font(.system(size:14,weight:.medium))
-                            if let username = model.additionalName(user) { Text(username).font(.caption).foregroundColor(NativeChatColors.muted) }
-                            if encrypted && !ChatEncryptedChannelInvitation.hasUsablePublicKey(user) { Label("Encryption is not set up",systemImage:"lock.slash").font(.caption).foregroundColor(NativeChatColors.muted) }
+                            if let username = model.additionalName(user) { Text(username).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                            if encrypted && !ChatEncryptedChannelInvitation.hasUsablePublicKey(user) { Label("Encryption is not set up",systemImage:"lock.slash").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                         }
                     }.padding(.vertical, 5).checkboxCentred()
                 }.toggleStyle(.checkbox).disabled(encrypted && !ChatEncryptedChannelInvitation.hasUsablePublicKey(user))
@@ -101,16 +100,16 @@ struct NativeNewConversationView: View {
                 .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay { if people.isEmpty && !loading { Text(query.isEmpty ? "No people available" : "No matching people").foregroundColor(NativeChatColors.muted).allowsHitTesting(false) } }
             }
-            if let recovery = model.conversationStartRecoveryError { Text(recovery).font(.caption).foregroundColor(.orange) }
-            if !model.pendingConversationStarts.isEmpty { Text("An earlier start needs verification. Refresh checks for its result without sending another request.").font(.caption).foregroundColor(.orange) }
-            if encrypted,let failure = model.encryptedConversationRecoveryError { Text(failure).font(.caption).foregroundColor(.orange) }
-            if encrypted,!model.pendingEncryptedConversationStarts.isEmpty { Text("An encrypted start needs review. Close this window and use Pending actions before trying again.").font(.caption).foregroundColor(.orange) }
-            if selected.count > ChatConversationLimit.maximumPeers { Text(offersChannel ? "Conversations are limited to 9 people, including you. Create a private channel for a larger group." : "Conversations are limited to 9 people, including you. Choose fewer people to continue.").font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+            if let recovery = model.conversationStartRecoveryError { Text(recovery).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if !model.pendingConversationStarts.isEmpty { Text("An earlier start needs verification. Refresh checks for its result without sending another request.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if encrypted,let failure = model.encryptedConversationRecoveryError { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if encrypted,!model.pendingEncryptedConversationStarts.isEmpty { Text("An encrypted start needs review. Close this window and use Pending actions before trying again.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if selected.count > ChatConversationLimit.maximumPeers { Text(offersChannel ? "Conversations are limited to 9 people, including you. Create a private channel for a larger group." : "Conversations are limited to 9 people, including you. Choose fewer people to continue.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             if snapshot?.isIncomplete == true { NativeIncompleteDestinationsNotice() }
-            if let error { Text(error).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             Divider().overlay(NativeChatColors.separator)
             HStack {
-                if !showsDeactivated { Text("\(selected.count) selected").font(.caption).foregroundColor(NativeChatColors.muted) }
+                if !showsDeactivated { Text("\(selected.count) selected").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 Spacer()
                 Button("Cancel") { task?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
                 if !showsDeactivated {
@@ -118,7 +117,7 @@ struct NativeNewConversationView: View {
                     .disabled(selected.isEmpty || snapshot == nil || loading || working || !model.canInteract || model.channelManagementBusy || model.quickSwitcherBusy || encrypted && (!model.pendingEncryptedConversationStarts.isEmpty || model.encryptedConversationRecoveryError != nil))
                 }
             }
-        }.padding(24).frame(width: 540, height: 680).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
+        }.padding(20).frame(width: 540, height: 680).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .interactiveDismissDisabled(working)
             .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; load() }
             .onDisappear { task?.cancel(); model.conversationLibraryVisible = false }
@@ -150,7 +149,7 @@ struct NativeNewConversationView: View {
                     NativeUserAvatar(avatars: model.avatars, user: entry.person, name: entry.title(in: model.nameFormat), size: 34).opacity(0.6)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: entry.title(in: model.nameFormat)).italic().font(.system(size: 14, weight: .medium))
-                        if let person = entry.person, let username = model.additionalName(person) { Text(verbatim: username).font(.caption).foregroundColor(NativeChatColors.muted) }
+                        if let person = entry.person, let username = model.additionalName(person) { Text(verbatim: username).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     }
                     Spacer(minLength: 0)
                     if entry.encrypted { Image(systemName: "lock").foregroundColor(NativeChatColors.muted).accessibilityLabel("Encrypted conversation") }
@@ -297,23 +296,23 @@ struct NativeConversationMembersView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Conversation members").font(.title2.weight(.semibold))
+                    Text("Conversation members").nativeDialogTitle()
                     Text(model.title(channel)).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { removalRefusal = nil; refreshID = UUID() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Refresh conversation members").help("Refresh conversation members").disabled(loading || changing)
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(changing)
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(changing)
             }
             if loading && !hasLoaded { ProgressView("Loading members…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else if let error {
                 VStack(spacing: 12) {
-                    Text(error).foregroundColor(.orange)
+                    Text(error).foregroundColor(NativeChatColors.warning)
                     Button("Try again") { refreshID = UUID() }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                if let removalRefusal { Text(removalRefusal).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-                Text(NativeLocalizedStrings.count("%lld members",Int64(members.count))).font(.caption).foregroundColor(NativeChatColors.muted)
+                if let removalRefusal { Text(removalRefusal).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                Text(NativeLocalizedStrings.count("%lld members",Int64(members.count))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 TextField("Find a person", text: $query).textFieldStyle(.nativeDialog)
                 ScrollView {
                   LazyVStack(spacing: 0) {
@@ -332,17 +331,17 @@ struct NativeConversationMembersView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(member.name(model.nameFormat)).fontWeight(.medium).italic(member.user?.isAvailable == false)
                             if member.user?.isAvailable == false {
-                                Text("Deactivated user").font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text("Deactivated user").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
                             if let user = member.user, let username = model.additionalName(user) {
-                                Text(username).font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text(username).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
                             if let user = member.user, channel.encrypted {
                                 NativeMemberAccessRow(model: model, access: model.memberAccess, channel: channel, user: user, busy: loading || changing) { refreshID = UUID() }
                             }
                         }
                         Spacer()
-                        if member.id == model.userID { Text("You").font(.caption).foregroundColor(NativeChatColors.accent) }
+                        if member.id == model.userID { Text("You").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                         if let user = member.user, model.canRemoveMember(user, channel: channel) {
                             Button("Remove", role: .destructive) { pendingRemoval = user; showRemoval = true }
                                 .buttonStyle(.borderless).accessibilityLabel("Remove " + model.displayName(user)).disabled(loading || changing)
@@ -364,9 +363,9 @@ struct NativeConversationMembersView: View {
                         Button("Cancel", role: .cancel) { }
                     } message: { Text("People can only be added to channels. You can review everything before anything changes.") }
             } else if !loading,channel.encrypted,!model.canRead(channel.id) {
-                Text("Unlock this encrypted conversation to add people.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Unlock this encrypted conversation to add people.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
-        }.padding(24).frame(width: 460, height: 460).background(NativeChatColors.canvas)
+        }.padding(20).frame(width: 460, height: 460).background(NativeChatColors.canvas)
             .foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .task(id: refreshID) {
                 guard epoch == model.accountGeneration else { dismiss(); return }

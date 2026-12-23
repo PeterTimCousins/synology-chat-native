@@ -138,7 +138,7 @@ struct NativeReactionPicker: View {
         let grid = searching ? NativeEmojiGrid(query: query, recent: [], tones: preferences.skinTones) : browse
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(title).font(.nativeHeading)
                 NativeEmojiPickerSearchField(text: Binding(get: { query }, set: { value in
                     guard query != value else { return }
                     selected = nil
@@ -173,12 +173,12 @@ struct NativeReactionPicker: View {
                 }.frame(height: 250)
                 if grid.total > 0 {
                     Text(selected?.emoji.displayName ?? "\(grid.total) emoji · ↓ to browse, Return to choose")
-                        .font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1)
                 }
                 if preferences.recentSyncing { ProgressView("Syncing recent emoji…").controlSize(.small) }
                 else if let notice = preferences.recentSyncNotice {
-                    Text(notice).font(.caption).foregroundColor(.orange)
-                    Button("Refresh recent emoji") { preferences.refreshRecents?() }.font(.caption)
+                    Text(notice).font(.nativeDetail).foregroundColor(NativeChatColors.warning)
+                    Button("Refresh recent emoji") { preferences.refreshRecents?() }.font(.nativeDetail)
                 }
             }.onChange(of: query) { _ in
                 if grid.searching, let row = selected?.row ?? grid.rows.first?.id {
@@ -204,7 +204,7 @@ struct NativeReactionPicker: View {
                     ForEach(grid.rows) { row in
                         if row.items.isEmpty {
                             HStack {
-                                Text(row.id.section.capitalized).font(.caption.bold()).accessibilityAddTraits(.isHeader)
+                                Text(row.id.section.capitalized).font(.system(size: 12, weight: .semibold)).accessibilityAddTraits(.isHeader)
                                 if let section = ChatEmojiToneSection(rawValue: row.id.section) {
                                     Spacer()
                                     tonePicker(for: section)

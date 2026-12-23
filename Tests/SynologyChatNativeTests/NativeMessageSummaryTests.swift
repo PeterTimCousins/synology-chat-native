@@ -380,7 +380,7 @@ import XCTest
         for deletes in [true, false] {
             let view = try await mount(NativeThreadsView(model: model), width: 740, height: 680)
             try await server.wait("the file") { view.buttonInList("Preview Plan.txt") != nil }
-            XCTAssertNotNil(view.buttonInList("Save…"))
+            XCTAssertNotNil(view.buttonInList("Save"))
             _ = try XCTUnwrap(view.buttonInList("Preview Plan.txt")).accessibilityPerformPress?()
             XCTAssertEqual(model.documentPreviewPost?.id, 200); XCTAssertNotNil(model.searchDocumentOwner)
             if !deletes {
@@ -451,7 +451,7 @@ import XCTest
         }
         let file = try post(["type": "file", "message": "", "file_props": ["name": "Plan.txt", "size": 5, "is_image": false]])
         let forward = try await mount(NativeForwardMessageView(model: model, post: file), width: 620, height: 650)
-        XCTAssertTrue(forward.showsInList("Plan.txt")); XCTAssertNil(forward.buttonInList("Save…"))
+        XCTAssertTrue(forward.showsInList("Plan.txt")); XCTAssertNil(forward.buttonInList("Save"))
         XCTAssertFalse(server.calls.contains { $0.hasSuffix(".forward") || $0.hasSuffix("Reminder.set") })
     }
 

@@ -57,7 +57,7 @@ struct NativeMessageWebsiteFeedback:View {
     var body:some View {
         VStack(alignment:.leading,spacing:4) {
             if opening.busy { ProgressView("Checking link…").controlSize(.small) }
-            if let error = opening.error { Text(error).font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if let error = opening.error { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
         }.padding(.top,opening.busy || opening.error != nil ? 8 : 0)
         .alert(ChatMessageLinkPresentation.title(opening.pending?.destination),isPresented:Binding(get:{ opening.pending != nil },set:{ if !$0 { opening.pending = nil } }),presenting:opening.pending) { review in
             Button("Cancel",role:.cancel) { opening.pending = nil }

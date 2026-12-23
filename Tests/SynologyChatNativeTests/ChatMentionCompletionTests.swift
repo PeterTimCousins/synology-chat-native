@@ -592,8 +592,8 @@ final class ChatMentionChoiceTests: XCTestCase {
         let draft = "👩🏽‍💻 @hr suffix"
         let caret = NSRange(location: "👩🏽‍💻 @hr".utf16.count, length: 0)
         let trigger = try XCTUnwrap(ChatMentionCompletion.trigger(text: draft, selection: caret))
-        let member = ChatMentionChoice.person(try user(6, "Peter", "peter cousins"), inConversation: true)
-        for (choice, encrypted, expected) in [(member, false, "@u:6"), (member, true, "@peter cousins"), (.here, false, "@here"), (.channel, false, "@channel")] {
+        let member = ChatMentionChoice.person(try user(6, "Peter", "sample person"), inConversation: true)
+        for (choice, encrypted, expected) in [(member, false, "@u:6"), (member, true, "@sample person"), (.here, false, "@here"), (.channel, false, "@channel")] {
             let edit = try XCTUnwrap(ChatMentionCompletion.insert(choice, encrypted: encrypted, trigger: trigger, text: draft, selection: caret))
             XCTAssertEqual(edit.text, "👩🏽‍💻 " + expected + " suffix")
             XCTAssertEqual(edit.selection.location, ("👩🏽‍💻 " + expected + " ").utf16.count)

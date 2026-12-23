@@ -3,15 +3,51 @@ import SwiftUI
 import Combine
 import ImageIO
 
-/// The native default remains dark unless this Mac explicitly follows the account.
+enum NativeTheme: String, CaseIterable {
+    case system, light, dark, account
+    var title: String {
+        switch self {
+        case .system: return NativeLocalizedStrings.text("Match this Mac")
+        case .light: return NativeLocalizedStrings.text("Light")
+        case .dark: return NativeLocalizedStrings.text("Dark")
+        case .account: return NativeLocalizedStrings.text("Same as Synology Chat")
+        }
+    }
+}
+
+/// How this Mac shows the app. Without saved preferences, as in checks, it is dark.
 @MainActor final class NativeAppearancePreferences: ObservableObject {
     static let shared = NativeAppearancePreferences(defaults: .standard)
-    static let key = "nativeDesktop.followAccountAppearance"
-    @Published var followsAccount: Bool { didSet { defaults?.set(followsAccount, forKey: Self.key) } }
+    static let key = "nativeDesktop.theme"
+    /// The only choice in earlier versions: follow the account, or stay dark.
+    static let earlierKey = "nativeDesktop.followAccountAppearance"
+    @Published var theme: NativeTheme { didSet { defaults?.set(theme.rawValue, forKey: Self.key) } }
+    @Published private(set) var macStyle = ChatAppearanceStyle.dark
     private let defaults: UserDefaults?
+    private var observation: AnyCancellable?
+    /// The account also has a background picture, which belongs to its theme.
+    var followsAccount: Bool {
+        get { theme == .account }
+        set { theme = newValue ? .account : .dark }
+    }
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
-        followsAccount = defaults?.bool(forKey: Self.key) ?? false
+        theme = defaults.map { defaults in
+            defaults.string(forKey: Self.key).flatMap(NativeTheme.init) ?? (defaults.bool(forKey: Self.earlierKey) ? .account : .system)
+        } ?? .dark
+        guard defaults != nil, let app = NSApp else { return }
+        observation = app.publisher(for: \.effectiveAppearance).sink { [weak self] appearance in
+            let style: ChatAppearanceStyle = appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? .light : .dark
+            MainActor.assumeIsolated { if self?.macStyle != style { self?.macStyle = style } }
+        }
+    }
+    func style(account: ChatAppearanceStyle?) -> ChatAppearanceStyle {
+        switch theme {
+        case .system: return macStyle
+        case .light: return .light
+        case .dark: return .dark
+        case .account: return account ?? .dark
+        }
     }
 }
 
@@ -27,7 +63,7 @@ extension ChatAppearanceStyle {
 }
 private struct NativeChatAppearanceModifier: ViewModifier {
     @Environment(\.nativeChatStyle) private var style
-    func body(content: Content) -> some View { content.buttonStyle(NativeDialogButtonStyle()).tint(NativeChatColors.accent).preferredColorScheme(style.colorScheme) }
+    func body(content: Content) -> some View { content.buttonStyle(NativeDialogButtonStyle()).textFieldStyle(.nativeDialog).tint(NativeChatColors.accent).preferredColorScheme(style.colorScheme) }
 }
 extension View {
     func nativeChatAppearance() -> some View { modifier(NativeChatAppearanceModifier()) }
@@ -64,99 +100,47 @@ struct NativeConversationWallpaper: View {
 struct NativeAppearanceSettingsView: View {
     @ObservedObject var model: NativeChatPreviewModel
     @ObservedObject var preferences: NativeAppearancePreferences
-    @Environment(\.dismiss) private var dismiss
-    @State private var source: ChatAppearanceSettingsSnapshot?
-    @State private var style = ChatAppearanceStyle.dark
-    @State private var background = ChatAppearanceBackground.preset0
-    @State private var busy = false
-    @State private var failure: String?
-    @State private var task: Task<Void, Never>?
-    @State private var discard: String?
-    @State private var epoch = -1
-    private var desired: ChatAppearanceSettings { .init(style: style, background: background) }
-    private var dirty: Bool { source.map { $0.settings != desired } ?? false }
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Appearance").font(.title2.bold())
-                    Text("A space that feels like yours").font(.callout).foregroundColor(NativeChatColors.muted)
-                }
-                Spacer()
-                Button("Done") { close() }.keyboardShortcut(.cancelAction).disabled(busy)
-            }
-            Toggle("Follow my Synology account’s appearance on this Mac", isOn: $preferences.followsAccount)
-            Text(preferences.followsAccount ? "Your account theme and background are used here and in Synology Chat." : "This Mac keeps Chat Native’s dark appearance. Account choices below still apply to Synology Chat.")
-                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            if source != nil {
-                HStack(spacing: 12) {
-                    ForEach(ChatAppearanceStyle.allCases, id: \.self) { choice in
-                        Button { style = choice } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 5) {
-                                    RoundedRectangle(cornerRadius: 3).fill(choice == .dark ? Color(red: 0.25, green: 0.20, blue: 0.30) : Color(red: 0.88, green: 0.84, blue: 0.92)).frame(width: 24)
-                                    VStack(alignment: .leading, spacing: 7) {
-                                        Capsule().fill(choice == .dark ? Color.gray : Color.gray.opacity(0.4)).frame(width: 64, height: 4)
-                                        Capsule().fill(Color.gray.opacity(0.35)).frame(width: 95, height: 4)
-                                        Capsule().fill(Color.gray.opacity(0.35)).frame(width: 72, height: 4)
-                                    }.padding(10)
-                                    Spacer()
-                                }.frame(height: 62).background(choice == .dark ? Color(red: 0.12, green: 0.13, blue: 0.15) : .white).clipShape(RoundedRectangle(cornerRadius: 7))
-                                HStack { Text(choice == .dark ? "Dark" : "Light"); Spacer(); Image(systemName: style == choice ? "checkmark.circle.fill" : "circle").foregroundColor(style == choice ? NativeChatColors.accent : NativeChatColors.muted) }
-                            }.padding(12).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(style == choice ? NativeChatColors.accent : NativeChatColors.separator))
-                        }.buttonStyle(.plain).accessibilityLabel((choice == .dark ? "Dark" : "Light") + " account theme").accessibilityAddTraits(style == choice ? .isSelected : [])
-                    }
-                }.disabled(busy)
-                Text("Conversation background").font(.headline)
-                HStack(spacing: 12) {
-                    ForEach(ChatAppearanceBackground.allCases, id: \.self) { choice in
-                        Button { background = choice } label: {
-                            ZStack(alignment: .bottomTrailing) {
-                                NativeConversationWallpaper(model: model, settings: .init(style: style, background: choice))
-                                    .background(style == .dark ? Color(red: 26/255, green: 29/255, blue: 33/255) : Color(red: 250/255, green: 249/255, blue: 252/255)).frame(height: 80).clipped()
-                                Text(choice.rawValue == 0 ? "Plain" : "\(choice.rawValue)").font(.caption.bold()).padding(5).background(NativeChatColors.surface.opacity(0.9)).clipShape(Capsule()).padding(6)
-                            }.clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(background == choice ? NativeChatColors.accent : NativeChatColors.separator, lineWidth: background == choice ? 2 : 1))
-                        }.buttonStyle(.plain).accessibilityLabel(choice.rawValue == 0 ? "Plain account background" : "Account background \(choice.rawValue)").accessibilityAddTraits(background == choice ? .isSelected : [])
-                    }
-                }.disabled(busy)
-                Text("These choices are saved to your Synology Chat account. Your messages and drafts stay in place.").font(.caption).foregroundColor(NativeChatColors.muted)
-            }
-            if busy { ProgressView("Checking account appearance…") }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange) }
-            HStack {
-                Button("Refresh") { if dirty { discard = "refresh" } else { run() } }.disabled(busy)
-                Spacer()
-                Button("Save account appearance") { run(save: true) }.buttonStyle(NativeSendButtonStyle()).disabled(!dirty || busy || model.appearanceSettingsNeedRefresh)
-            }
-        }.padding(24).frame(width: 600).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
-            .nativeChatAppearance().interactiveDismissDisabled(busy || dirty)
-            .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; run() }
-            .onDisappear { task?.cancel(); model.conversationLibraryVisible = false }
-            .onChange(of: model.accountGeneration) { if $0 != epoch { dismiss() } }
-            .onChange(of: model.connected) { if !$0 { dismiss() } }
-            .alert("Discard appearance edits?", isPresented: Binding(get: { discard != nil }, set: { if !$0 { discard = nil } }),presenting:discard) { action in
-                Button("Keep editing", role: .cancel) { discard = nil }
-                Button("Discard edits", role: .destructive) { discard = nil; if action == "refresh" { run() } else { dismiss() } }
-            } message: { _ in Text("Your unsaved account appearance choices will be discarded.") }
-    }
-    private func close() { if dirty { discard = "close" } else { dismiss() } }
-    private func run(save: Bool = false) {
-        guard !busy else { return }
-        let requested = desired
-        busy = true; failure = nil
-        task = Task { @MainActor in
-            defer { busy = false }
-            do {
-                let updated: ChatAppearanceSettingsSnapshot
-                if save, let source { updated = try await model.saveAppearanceSettings(original: source, desired: requested) }
-                else { updated = try await model.loadAppearanceSettings() }
-                try Task.checkCancellation()
-                source = updated; style = updated.settings.style; background = updated.settings.background
-            } catch is CancellationError { }
-            catch { failure = (error as? ChatPreferenceUpdateFailure)?.message ?? "Could not verify account appearance. Refresh before saving again." }
+        NativeSettingsSection("Theme") {
+            NativeSettingsMenu("Appearance", selection: $preferences.theme,
+                               choices: NativeTheme.allCases.filter { $0 != .account || model.connected || preferences.theme == .account }.map { ($0, $0.title) })
+            if preferences.theme == .account, model.connected { NativeAccountAppearanceSettings(model: model) }
         }
+    }
+}
+
+/// The theme and background that every Synology Chat app of this account shares.
+private struct NativeAccountAppearanceSettings: View {
+    @ObservedObject var model: NativeChatPreviewModel
+    @StateObject private var setting = NativeAccountSetting<ChatAppearanceSettingsSnapshot, ChatAppearanceSettings> { $0.settings }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let value = setting.value {
+                NativeSettingsMenu("Synology Chat theme", selection: Binding(get: { value.style }, set: { setting.set(.init(style: $0, background: value.background)) }),
+                                   choices: [(.light, NativeTheme.light.title), (.dark, NativeTheme.dark.title)])
+                Text("Conversation background").font(.nativeInterface)
+                HStack(spacing: 12) {
+                    ForEach(ChatAppearanceBackground.allCases, id: \.self) { background($0, value) }
+                }
+                NativeSettingsNote("Synology Chat on your other devices changes too.")
+            }
+            NativeAccountSettingStatus(setting: setting)
+        }
+        .onAppear { setting.start(load: model.loadAppearanceSettings, save: { try await model.saveAppearanceSettings(original: $0, desired: $1) }) }
+        .onDisappear { setting.stop() }
+    }
+
+    private func background(_ choice: ChatAppearanceBackground, _ value: ChatAppearanceSettings) -> some View {
+        let selected = value.background == choice
+        return Button { setting.set(.init(style: value.style, background: choice)) } label: {
+            NativeConversationWallpaper(model: model, settings: .init(style: value.style, background: choice))
+                .background(NativeChatColors.canvas).frame(height: 64)
+                .overlay { if choice.rawValue == 0 { Text("None").font(.nativeDetail).foregroundColor(NativeChatColors.muted) } }
+                .clipShape(RoundedRectangle(cornerRadius: NativeChatMetrics.controlRadius))
+                .overlay(RoundedRectangle(cornerRadius: NativeChatMetrics.controlRadius).stroke(selected ? NativeChatColors.accent : NativeChatColors.separator, lineWidth: selected ? 2 : 1))
+        }.buttonStyle(.plain)
+            .accessibilityLabel(choice.rawValue == 0 ? NativeLocalizedStrings.text("No background") : NativeLocalizedStrings.object("Background %@", String(choice.rawValue)))
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

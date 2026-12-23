@@ -165,7 +165,7 @@ final class ChatLiveConnection {
         if path.hasSuffix("/") { path.removeLast() }
         url.path = path + "/sc/socket.io/"
         url.fragment = nil
-        url.queryItems = [URLQueryItem(name: "EIO", value: "3"), URLQueryItem(name: "transport", value: "websocket")]
+        url.serverQueryItems = [URLQueryItem(name: "EIO", value: "3"), URLQueryItem(name: "transport", value: "websocket")]
             + session.tokenQueryItems
             + [URLQueryItem(name: "client", value: "browser"), URLQueryItem(name: "version_ui", value: version)]
         guard let endpoint = url.url, !session.sid.isEmpty, session.sid.unicodeScalars.allSatisfy({

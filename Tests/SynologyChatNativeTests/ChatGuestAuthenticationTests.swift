@@ -5,6 +5,7 @@ import XCTest
     private let address = "https://guest-auth.synthetic.invalid:5001"
     private let discovery = #"{"success":true,"data":{"SYNO.API.Auth":{"path":"auth.cgi","minVersion":1,"maxVersion":7},"SYNO.Chat.User":{"path":"entry.cgi","minVersion":1,"maxVersion":2},"SYNO.Chat.Channel":{"path":"entry.cgi","minVersion":1,"maxVersion":5},"SYNO.Chat.Misc":{"path":"entry.cgi","minVersion":1,"maxVersion":1}}}"#
     private let success = #"{"success":true,"data":{"sid":"guest-synthetic-sid","synotoken":"guest-synthetic-token"}}"#
+    private let known = #"{"success":true,"data":{"acls":[]}}"#
     private func network() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GuestAuthenticationURLProtocol.self]
@@ -17,12 +18,13 @@ import XCTest
         var requests:[(URLRequest,[String:String])] = []
         GuestAuthenticationURLProtocol.handler = { request,fields in
             requests.append((request,fields))
-            return fields["api"] == "SYNO.API.Info" ? self.discovery : self.success
+            return fields["api"] == "SYNO.API.Info" ? self.discovery : fields["api"] == "SYNO.Chat.Misc" ? self.known : self.success
         }
         let account = try await ChatAuthentication(network:network()).signIn(address:address,username:"guest@example.test",password:"synthetic-password",otp:"",asGuest:true)
         XCTAssertEqual(account.username,"guest_guest@example.test")
-        XCTAssertEqual(requests.count,2)
-        let login = try XCTUnwrap(requests.last)
+        XCTAssertEqual(requests.map { $0.1["api"] },["SYNO.API.Info","SYNO.API.Auth","SYNO.Chat.Misc"])
+        XCTAssertEqual(requests.last?.1["method"],"acl","The check of the new session only reads")
+        let login = requests[1]
         XCTAssertEqual(login.0.url?.path,"/webapi/auth.cgi/SYNO.API.Auth")
         XCTAssertEqual(login.1["api"],"SYNO.API.Auth");XCTAssertEqual(login.1["method"],"login")
         XCTAssertEqual(login.1["version"],"6");XCTAssertEqual(login.1["session"],"chat")
@@ -36,6 +38,7 @@ import XCTest
             var sent:String?
             GuestAuthenticationURLProtocol.handler = { _,fields in
                 if fields["api"] == "SYNO.API.Info" { return self.discovery }
+                if fields["api"] == "SYNO.Chat.Misc" { return self.known }
                 sent = fields["account"];return self.success
             }
             let account = try await ChatAuthentication(network:network()).signIn(address:address,username:username,password:"synthetic",otp:"",asGuest:guest)
@@ -46,6 +49,7 @@ import XCTest
         var logins:[[String:String]] = []
         GuestAuthenticationURLProtocol.handler = { _,fields in
             if fields["api"] == "SYNO.API.Info" { return self.discovery }
+            if fields["api"] == "SYNO.Chat.Misc" { return self.known }
             logins.append(fields)
             return logins.count == 1 ? #"{"success":false,"error":{"code":403}}"# : self.success
         }

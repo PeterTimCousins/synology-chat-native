@@ -20,31 +20,31 @@ struct NativeChannelBrowserView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label("Browse channels",systemImage:"number").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold))
+                Label("Browse channels",systemImage:"number").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 Button { load() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh channel browser").disabled(busy || model.channelManagementBusy)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close channel browser").keyboardShortcut(.cancelAction).disabled(model.channelManagementBusy)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack {
                 Picker("Channels",selection:$scope) { Text("Joined").tag(0);Text("Available to join").tag(1) }.pickerStyle(.segmented).frame(width:280)
                 TextField("Find a channel",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Find a channel")
             }.padding(.horizontal,20).padding(.bottom,16)
             Divider().overlay(NativeChatColors.separator)
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if busy { ProgressView("Loading channels…").frame(maxWidth:.infinity).padding(24) }
                     if entries.isEmpty && !busy && loaded {
                         VStack(spacing:10) {
                             Image(systemName:"number").font(.system(size:30))
-                            Text(query.isEmpty ? (scope == 0 ? "No joined channels" : "No channels available to join") : "No matching channels").font(.headline)
-                            Text("Your server controls which channels are visible to you.").font(.callout)
+                            Text(query.isEmpty ? (scope == 0 ? "No joined channels" : "No channels available to join") : "No matching channels").font(.nativeHeading)
+                            Text("Your server controls which channels are visible to you.").font(.nativeInterface)
                         }.foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,60)
                     }
                     ForEach(entries) { channel in row(channel) }
                 }.padding(20)
             }
-            Text(scope == 0 ? "Leaving a private channel may require a new invitation to return." : "Only channels made available by your server appear here.").font(.caption).foregroundColor(NativeChatColors.muted).padding(20)
+            Text(scope == 0 ? "Leaving a private channel may require a new invitation to return." : "Only channels made available by your server appear here.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(20)
         }.frame(width:740,height:590).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(model.channelManagementBusy)
             .onAppear { session = model.accountGeneration;model.conversationLibraryVisible = true;load() }
             .onDisappear { request = UUID();task?.cancel();task = nil;available = [];model.conversationLibraryVisible = false }
@@ -70,14 +70,14 @@ struct NativeChannelBrowserView:View {
         HStack(alignment:.top,spacing:14) {
             Image(systemName:channel.channelSymbol).font(.system(size:20)).foregroundColor(NativeChatColors.muted).frame(width:30).padding(.top,2)
             VStack(alignment:.leading,spacing:7) {
-                Text(model.title(channel)).font(.headline)
-                if let purpose = channel.purpose,!purpose.isEmpty { Text(purpose).font(.callout).foregroundColor(NativeChatColors.muted).lineLimit(3) }
+                Text(model.title(channel)).font(.nativeHeading)
+                if let purpose = channel.purpose,!purpose.isEmpty { Text(purpose).font(.nativeInterface).foregroundColor(NativeChatColors.muted).lineLimit(3) }
                 HStack(spacing:10) {
-                    Text(channel.encrypted ? "Encrypted" : channel.type == "private" ? "Private" : "Public").font(.caption)
-                    if let count = channel.total_member_count,count >= 0 { Label("\(count) \(count == 1 ? "member" : "members")",systemImage:"person.2").font(.caption) }
-                    if let creator = model.creatorCaption(channel.creator_id) { Text(creator).font(.caption).lineLimit(1) }
+                    Text(channel.encrypted ? "Encrypted" : channel.type == "private" ? "Private" : "Public").font(.nativeDetail)
+                    if let count = channel.total_member_count,count >= 0 { Label("\(count) \(count == 1 ? "member" : "members")",systemImage:"person.2").font(.nativeDetail) }
+                    if let creator = model.creatorCaption(channel.creator_id) { Text(creator).font(.nativeDetail).lineLimit(1) }
                 }.foregroundColor(NativeChatColors.muted)
-                if scope == 1,channel.encrypted { Text("Joining encrypted channels is not available in this client yet.").font(.caption).foregroundColor(NativeChatColors.muted) }
+                if scope == 1,channel.encrypted { Text("Joining encrypted channels is not available in this client yet.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }.frame(maxWidth:.infinity,alignment:.leading)
             if scope == 0 {
                 Button("Details") { showingDetails = channel }.buttonStyle(NativeDialogButtonStyle()).accessibilityLabel("Details for channel " + model.title(channel)).disabled(busy || model.channelManagementBusy)

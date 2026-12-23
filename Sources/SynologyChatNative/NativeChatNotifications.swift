@@ -13,6 +13,8 @@ struct ChatNotificationMessage: Equatable {
     var postTime: Double = 0
     /// Set for an image whose thumbnail may be shown with the notification.
     var showsImage = false
+    /// The conversation accepts messages, so the notification offers Reply and Mark as Read.
+    var allowsReply = false
 
     static func make(event: ChatLiveEvent, preferences: ChatNotificationPreferences?,
                      currentUserID: Int64?, visibleChannelID: Int64?, visibleThreadID: Int64? = nil, channelTitle: String, contentIsEncrypted: Bool = false, now:Date = Date(),accountTimeZone:TimeZone? = nil,personalReminderChannelID:Int64? = nil,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,bundle:Bundle? = nil,
@@ -115,6 +117,26 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
     private var readReview = ChatNotificationReadReview()
     var onDelivery: ((NativeNotificationDiagnostic) -> Void)?
     var onOpen: ((ChatNotificationDestination) -> Void)?
+    var onReply: ((ChatNotificationDestination, String) -> Void)?
+    var onMarkRead: ((ChatNotificationDestination) -> Void)?
+    static let replyCategory = "native.message", replyAction = "native.reply", readAction = "native.read"
+    static func categories() -> Set<UNNotificationCategory> {
+        [.init(identifier: replyCategory, actions: [
+            UNTextInputNotificationAction(identifier: replyAction, title: NativeLocalizedStrings.text("Reply"), options: [],
+                                          textInputButtonTitle: NativeLocalizedStrings.text("Send"), textInputPlaceholder: NativeLocalizedStrings.text("Message")),
+            UNNotificationAction(identifier: readAction, title: NativeLocalizedStrings.text("Mark as Read"), options: [])
+        ], intentIdentifiers: [])]
+    }
+    /// Dismissing a notification, or an action this version does not know, must do nothing.
+    func respond(action: String, text: String?, userInfo: [AnyHashable: Any]) {
+        guard let destination = ChatNotificationDestination(userInfo: userInfo) else { return }
+        switch action {
+        case UNNotificationDefaultActionIdentifier: onOpen?(destination)
+        case Self.replyAction: if let text { onReply?(destination, text) }
+        case Self.readAction: onMarkRead?(destination)
+        default: break
+        }
+    }
 
     init(submit: ((UNNotificationRequest) async throws -> Void)? = nil, remove: (([String]) -> Void)? = nil,
          authorize: (() async throws -> Bool)? = nil, permission: (() async -> UNAuthorizationStatus)? = nil,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,bundle:Bundle? = nil,
@@ -138,7 +160,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
 
     /// Install before authentication finishes so a launch triggered by a click can queue its destination.
     func prepareForResponses() {
-        if center.delegate !== self { previousDelegate = center.delegate; center.delegate = self }
+        if center.delegate !== self { previousDelegate = center.delegate; center.delegate = self; center.setNotificationCategories(Self.categories()) }
     }
 
     func enable(requestPermission: Bool = true) async {
@@ -306,6 +328,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
         content.title = message.title
         content.body = message.body
         if message.sound { content.sound = .default }
+        if message.allowsReply { content.categoryIdentifier = Self.replyCategory }
         content.userInfo = ["nativeChannelID": String(message.channelID), "nativePostID": String(message.postID),
                             "nativeThreadID": message.threadID.map(String.init) ?? "", "nativeAccountScope": ticket.scope,
                             "nativePostTime": String(message.postTime), "nativeDeliveryEpoch": ticket.epoch.uuidString]
@@ -351,11 +374,8 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
                                            withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
         Task { @MainActor in
             if response.notification.request.identifier.hasPrefix("native-api:") {
-                // Dismissal and unknown custom actions must never navigate or mark a conversation read.
-                if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-                   let destination = ChatNotificationDestination(userInfo: response.notification.request.content.userInfo) {
-                    onOpen?(destination)
-                }
+                respond(action: response.actionIdentifier, text: (response as? UNTextInputNotificationResponse)?.userText,
+                        userInfo: response.notification.request.content.userInfo)
                 completionHandler()
             } else if let previousDelegate, previousDelegate.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))) {
                 previousDelegate.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)

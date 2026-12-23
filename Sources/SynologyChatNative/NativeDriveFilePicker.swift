@@ -83,36 +83,36 @@ struct NativeDriveFilePicker:View {
     @State private var rootID:Int64?
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            HStack {Text(review == nil ? "Choose from Synology Drive" : "Review Drive link").font(.title2.bold());Spacer();Button("Cancel") { guard !writing else { return }; task?.cancel(); dismiss() }.keyboardShortcut(.cancelAction).disabled(writing)}
+            HStack {Text(review == nil ? "Choose from Synology Drive" : "Review Drive link").nativeDialogTitle();Spacer();Button("Cancel") { guard !writing else { return }; task?.cancel(); dismiss() }.keyboardShortcut(.cancelAction).disabled(writing)}
             if let review {
-                Label(review.file.name,systemImage:review.file.isFolder ? "folder" : "doc").font(.headline).lineLimit(2)
+                Label(review.file.name,systemImage:review.file.isFolder ? "folder" : "doc").font(.nativeHeading).lineLimit(2)
                 Text("Add a link to your message. You can review and send it afterward.").foregroundColor(NativeChatColors.muted)
                 GroupBox("Access") {
                     VStack(alignment:.leading,spacing:8) {
-                        Text("Current permissions").font(.headline)
-                        Text("Creating this link does not grant conversation members access. Recipients may need to request access in Drive.").font(.callout).foregroundColor(NativeChatColors.muted)
-                        if review.file.shared_with.isEmpty {Text("No explicit sharing entries reported.").font(.caption)}
+                        Text("Current permissions").font(.nativeHeading)
+                        Text("Creating this link does not grant conversation members access. Recipients may need to request access in Drive.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
+                        if review.file.shared_with.isEmpty {Text("No explicit sharing entries reported.").font(.nativeDetail)}
                         ScrollView {VStack(alignment:.leading,spacing:6) {ForEach(Array(review.file.shared_with.enumerated()),id:\.offset) {_,entry in
-                            Text(permissionDescription(entry)).font(.caption).textSelection(.enabled)
+                            Text(permissionDescription(entry)).font(.nativeDetail).textSelection(.enabled)
                         }}}.frame(maxHeight:80)
                         Picker("Link access",selection:$access.scope) {ForEach(scopes(review)) {Text($0.title).tag($0)}}.disabled(busy || uncertain).onChange(of:access.scope) {_ in access.role = .viewer}
                         if access.scope != .keep {
                             Picker("Permission",selection:$access.role) {ForEach(review.file.roles(for:access.scope)) {Text($0.title).tag($0)}}.disabled(busy || uncertain)
-                            Text(accessDescription(review)).font(.caption).foregroundColor(access.scope == .publicLink ? .orange : NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                            Text(accessDescription(review)).font(.nativeDetail).foregroundColor(access.scope == .publicLink ? NativeChatColors.warning : NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                             Button("Review access change…") {confirmAccess = true}.disabled(busy || uncertain)
                         }
-                        if savedAccess && access.scope == .keep {Text("Access change confirmed by the server.").font(.caption).foregroundColor(NativeChatColors.success)}
-                        if !review.file.capabilities.can_organize {Text("You can share the existing link, but cannot change this item's permissions.").font(.caption).foregroundColor(NativeChatColors.muted)}
-                        if review.policy.sharing_permission?.public_sharing == true && !review.policy.allowsPublicWithoutAdvancedSetup {Text("Public links require advanced security settings. Configure these in Synology Drive.").font(.caption).foregroundColor(NativeChatColors.muted)}
+                        if savedAccess && access.scope == .keep {Text("Access change confirmed by the server.").font(.nativeDetail).foregroundColor(NativeChatColors.success)}
+                        if !review.file.capabilities.can_organize {Text("You can share the existing link, but cannot change this item's permissions.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)}
+                        if review.policy.sharing_permission?.public_sharing == true && !review.policy.allowsPublicWithoutAdvancedSetup {Text("Public links require advanced security settings. Configure these in Synology Drive.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)}
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(6)
                 }
                 Spacer()
-                if let failure {Text(failure).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)}
+                if let failure {Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
                 if busy {ProgressView("Preparing Drive link…")}
                 HStack {Button(uncertain ? "Refresh file" : "Back") {self.review = nil;uncertain = false;load()}.disabled(busy);Spacer();Button("Create link and add to message") {insert(review)}.disabled(busy || uncertain || access.scope != .keep || !model.canChooseDriveFiles(inThread:inThread))}
             } else {
                 Picker("Location",selection:$location) {ForEach(ChatDriveLocation.allCases) {Text($0.title).tag($0)}}.disabled(busy).onChange(of:location) {_ in navigation = NativeDrivePickerNavigation();resetSearchFields();load()}
-                HStack {Button("Back") {navigation.back();restoreSearchFields();load()}.disabled(busy || !navigation.canGoBack);Text(navigation.path.folders.last?.name ?? navigation.search?.title ?? navigation.path.label?.name ?? location.title).font(.headline).lineLimit(1);Spacer();Button("Refresh") {load()}.disabled(busy)}
+                HStack {Button("Back") {navigation.back();restoreSearchFields();load()}.disabled(busy || !navigation.canGoBack);Text(navigation.path.folders.last?.name ?? navigation.search?.title ?? navigation.path.label?.name ?? location.title).font(.nativeHeading).lineLimit(1);Spacer();Button("Refresh") {load()}.disabled(busy)}
                 HStack {
                     TextField("Search Drive",text:$searchText).onSubmit {search()}.disabled(busy)
                     Button("Search") {search()}.disabled(busy || !searchOptions.canSearch(for: searchText))
@@ -175,7 +175,7 @@ struct NativeDriveFilePicker:View {
                 }
                 .disabled(busy)
                 if let issue = searchOptions.rangeIssue {
-                    Text(verbatim: issue).font(.caption).foregroundColor(.orange)
+                    Text(verbatim: issue).font(.nativeDetail).foregroundColor(NativeChatColors.warning)
                 }
                 ScrollView {
                     LazyVStack(spacing:6) {
@@ -199,10 +199,10 @@ struct NativeDriveFilePicker:View {
                         if busy {ProgressView("Loading Drive…").padding(24)}
                     }
                 }.frame(maxHeight:.infinity)
-                if let failure {Text(failure).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)}
-                Text("Files stay in Drive. Review access before adding a link.").font(.caption).foregroundColor(NativeChatColors.muted)
+                if let failure {Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
+                Text("Files stay in Drive. Review access before adding a link.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
-        }.padding(24).frame(width:680,height:review == nil && !showRangeFilters ? 530 : 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+        }.padding(20).frame(width:680,height:review == nil && !showRangeFilters ? 530 : 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(writing)
             .confirmationDialog("Change access to this Drive item?",isPresented:$confirmAccess,titleVisibility:.visible) {
                 Button("Apply access change") {changeAccess()}
@@ -262,7 +262,7 @@ struct NativeDriveFilePicker:View {
         let type = entry["type"]?.string ?? "Unknown access",name = entry["display_name"]?.string ?? entry["name"]?.string ?? type,role = entry["role"]?.string ?? "Unknown role"
         return name+" · "+role
     }
-    private func row(_ name:String,detail:String,symbol:String)->some View {HStack(spacing:12) {Image(systemName:symbol).frame(width:24).foregroundColor(NativeChatColors.accent);VStack(alignment:.leading,spacing:3) {Text(name).lineLimit(1).truncationMode(.middle);Text(detail).font(.caption).foregroundColor(NativeChatColors.muted)};Spacer()}.padding(10).contentShape(Rectangle())}
+    private func row(_ name:String,detail:String,symbol:String)->some View {HStack(spacing:12) {Image(systemName:symbol).frame(width:24).foregroundColor(NativeChatColors.muted);VStack(alignment:.leading,spacing:3) {Text(name).lineLimit(1).truncationMode(.middle);Text(detail).font(.nativeDetail).foregroundColor(NativeChatColors.muted)};Spacer()}.padding(10).contentShape(Rectangle())}
     private func load(more:Bool = false) {
         guard !busy else {return};activity = .reading;failure = nil;let next = more ? offset : 0
         if !more {files = [];teams = [];labels = [];offset = 0;hasMore = false}
@@ -348,7 +348,7 @@ private struct NativeDriveLabelFilter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Filter by labels").font(.title2.bold())
+            Text("Filter by labels").nativeDialogTitle()
             Picker("Label group", selection: $scope) {
                 ForEach(ChatDriveLabel.Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -386,7 +386,7 @@ private struct NativeDriveLabelChoices: View {
                 }
                 if loading { ProgressView("Loading labels…") }
                 else if let errorMessage {
-                    Text(verbatim: errorMessage).foregroundColor(.orange)
+                    Text(verbatim: errorMessage).foregroundColor(NativeChatColors.warning)
                     Button("Try again") { labels = []; loading = true; request += 1 }
                 } else if hasMore {
                     Button("Load more") { loading = true; request += 1 }

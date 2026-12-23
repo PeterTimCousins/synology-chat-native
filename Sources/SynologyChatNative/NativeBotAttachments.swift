@@ -31,9 +31,9 @@ struct NativeBotAttachmentsView: View {
                 }
                 if (post.props?.attachments?.count ?? 0) > 100 { Text("Only the first 100 integration cards are shown.").font(.caption).foregroundColor(NativeChatColors.muted) }
                 if interactive, model.botActionsPending.contains(post.id) { ProgressView("Sending or checking action…").font(.caption) }
-                if interactive, let recoveryError = model.botActionRecoveryError { Text(recoveryError).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+                if interactive, let recoveryError = model.botActionRecoveryError { Text(recoveryError).font(.callout).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
                 if interactive, let status = model.botActionStatus[post.id] { Text(status).font(.caption).foregroundColor(NativeChatColors.muted) }
-                if let error { Text(error).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+                if let error { Text(error).font(.callout).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
                 if interactive, !cards.isEmpty || model.uncertainBotActions[post.id] != nil || model.pendingBotActionReceipts[post.id] != nil {
                     Button("Check message") { run(nil) }.font(.caption).disabled(!model.canCheckBotActionMessage(post))
                 }

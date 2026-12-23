@@ -124,7 +124,7 @@ struct NativeGroupConversationTitle: View {
                     Label("More conversation members", systemImage: "ellipsis.circle")
                         .labelStyle(.iconOnly)
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 24)
+                .menuStyle(.borderlessButton).tint(NativeChatColors.muted).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 24)
                 .accessibilityLabel("More conversation members").help("More conversation members")
             }
         }.fixedSize(horizontal: !truncate, vertical: true)
@@ -143,7 +143,7 @@ struct NativeGroupConversationTitle: View {
                         titleNames(visibleCount: 1, truncate: true)
                     }
                     if channel.is_star == true {
-                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(NativeChatColors.accent).accessibilityLabel("Starred")
+                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(NativeChatColors.muted).accessibilityLabel("Starred")
                     }
                 }.font(.system(size: NativeChatMetrics.title, weight: .semibold)).foregroundColor(NativeChatColors.text)
                 NativePurposeText(text: ChatPurposeLinks.singleLine(subtitle)).font(.system(size: 11)).foregroundColor(NativeChatColors.muted).lineLimit(1)
@@ -199,19 +199,19 @@ struct NativeUserProfileView:View {
                 }.buttonStyle(NativeToolbarButtonStyle())
                 VStack(alignment:.leading,spacing:5) {
                     let names = model.nameFormat.profileNames(user)
-                    Text(verbatim: names.primary).font(.system(size:22,weight:.bold)).textSelection(.enabled)
+                    Text(verbatim: names.primary).font(.nativeTitle).textSelection(.enabled)
                     if let secondary = names.secondary {
                         Text(verbatim: secondary).foregroundColor(NativeChatColors.muted).textSelection(.enabled)
                     }
-                    if user.human_type == "guest" { Text("Guest").font(.caption).foregroundColor(NativeChatColors.muted) }
+                    if user.human_type == "guest" { Text("Guest").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 }
                 Divider().overlay(NativeChatColors.separator)
-                if let email = user.user_props?.email,!email.isEmpty { Label { Text(email).textSelection(.enabled) } icon: { Image(systemName:"envelope") }.font(.callout) }
+                if let email = user.user_props?.email,!email.isEmpty { Label { Text(email).textSelection(.enabled) } icon: { Image(systemName:"envelope") }.font(.nativeInterface) }
                 if let timezone = user.profileTimeZone {
                     TimelineView(.periodic(from:Date(),by:60)) { context in
-                        Label { Text(model.formattedDate(context.date,timeOnly:true,zone:timezone)+" local time").font(.callout) } icon: { Image(systemName:"clock") }
+                        Label { Text(model.formattedDate(context.date,timeOnly:true,zone:timezone)+" local time").font(.nativeInterface) } icon: { Image(systemName:"clock") }
                     }
-                    Text(timezone.identifier).font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(timezone.identifier).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 if let description = user.user_props?.description,!description.isEmpty {
                     ScrollView { Text(description).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading) }.frame(maxHeight:130)
@@ -231,8 +231,8 @@ struct NativeUserProfileView:View {
                     }.buttonStyle(NativeSendButtonStyle()).disabled(refreshing || !model.canInteract || model.isEditingMessage)
                 }
             } else { Text("This profile is no longer available.").foregroundColor(NativeChatColors.muted) }
-            if let failure { Text(failure).font(.caption).foregroundColor(.orange) }
-        }.padding(24).frame(width:340,alignment:.leading).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+            if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+        }.padding(20).frame(width:340,alignment:.leading).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .task { refresh() }
             .onDisappear { task?.cancel() }
             .onChange(of:model.connected) { if !$0 { dismiss() } }
@@ -260,5 +260,5 @@ struct NativeUserProfileView:View {
 private struct NativeAvatarRetry:View {
     @ObservedObject var avatars:NativeAvatarStore
     let user:ChatUser
-    var body:some View { if avatars.failed(user,size:.large) { Button("Retry profile image") { avatars.load(user,size:.large,retry:true) }.font(.caption).buttonStyle(NativeToolbarButtonStyle()) } }
+    var body:some View { if avatars.failed(user,size:.large) { Button("Retry profile image") { avatars.load(user,size:.large,retry:true) }.font(.nativeDetail).buttonStyle(NativeToolbarButtonStyle()) } }
 }

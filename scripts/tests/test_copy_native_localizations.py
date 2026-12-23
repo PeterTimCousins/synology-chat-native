@@ -33,11 +33,15 @@ class NativeLocalizationPackagingTests(unittest.TestCase):
     def copy(self):
         return MODULE.copy_resources(self.build, self.resources, self.info)
 
-    def test_copies_module_and_main_catalogs_byte_exact_and_preserves_identity(self):
-        english = self.catalog("en", {"Settings": "Settings", "Done": "Done"})
-        german = self.catalog("de", {"Settings": "Einstellungen", "Done": "Fertig"})
+    def test_ships_translations_whole_and_english_without_repeated_keys(self):
+        english = self.catalog("en", {"Settings": "Settings", "Done": "Done", "app.name": "Synthetic"})
+        german = self.catalog("de", {"Settings": "Einstellungen", "Done": "Fertig", "app.name": "Synthetic"})
+        reference = english.read_bytes()
         self.assertEqual(set(self.copy()), {"en", "de"})
-        for locale, source in [("en", english), ("de", german)]:
+        self.assertEqual(english.read_bytes(), reference)
+        for folder in (self.resources, self.resources / MODULE.BUNDLE_NAME / "Contents" / "Resources"):
+            self.assertEqual(plistlib.loads((folder / "en.lproj" / english.name).read_bytes()), {"app.name": "Synthetic"})
+        for locale, source in [("de", german)]:
             self.assertEqual((self.resources / (locale + ".lproj") / source.name).read_bytes(), source.read_bytes())
             self.assertEqual((self.resources / MODULE.BUNDLE_NAME / "Contents" / "Resources" / (locale + ".lproj") / source.name).read_bytes(), source.read_bytes())
         info = plistlib.loads(self.info.read_bytes())

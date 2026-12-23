@@ -28,10 +28,10 @@ struct NativeImageViewer: View {
                 Image(systemName: "photo").foregroundColor(NativeChatColors.muted)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.imageViewerPost.map(model.attachmentName) ?? "Image")
-                        .font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                    Text(positionLabel).font(.caption).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeHeading).lineLimit(1).truncationMode(.middle)
+                    Text(positionLabel).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     if model.searchImageOwner != nil,let post = model.imageViewerPost,let channel = model.channels.first(where:{ $0.id == post.channel_id }) {
-                        Text(sourceContextLabel + " · " + model.title(channel)).font(.caption).foregroundColor(NativeChatColors.muted)
+                        Text(sourceContextLabel + " · " + model.title(channel)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     }
                 }
                 Spacer(minLength: 8)
@@ -82,21 +82,21 @@ struct NativeImageViewer: View {
                 if model.imageViewerImage != nil && model.imageViewerLoading {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("Loading original…").font(.caption)
+                        Text("Loading original…").font(.nativeDetail)
                     }.accessibilityElement(children: .combine)
                 } else if model.imageViewerImage != nil, let error = model.imageViewerError {
-                    Text(error).font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else if model.imageViewerQuality == .limitedPreview {
                     Text("Showing a limited preview. Save the original to open it in another app.")
-                        .font(.caption).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else if model.imageViewerImage != nil {
                     Text(model.imageViewerOriginal ? "Original image" : "Preview image")
-                        .font(.caption).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
             }.id(model.attachmentViewerSelectionID)
             if model.imageHistoryLoading { ProgressView("Finding more images…").controlSize(.small).padding(8) }
             if let error = model.imageHistoryError {
-                HStack { Text(error).font(.caption).foregroundColor(.orange);Button("Try loading images again") { model.retryImageHistory() } }.padding(8)
+                HStack { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning);Button("Try loading images again") { model.retryImageHistory() } }.padding(8)
             }
             if let post = model.imageViewerPost {
                 if !model.messageText(post).isEmpty {
@@ -118,8 +118,8 @@ struct NativeImageViewer: View {
                         Button("Cancel save") { model.cancelDownload(postID: post.id) }
                     } else {
                         Group {
-                            Button("Save original…") { Task { await model.saveAttachment(post) } }
-                            Button("Save & open…") {
+                            Button("Save original") { Task { await model.saveAttachment(post) } }
+                            Button("Save & open") {
                                 Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) }
                             }.help("Save the original file, then open it in its default app")
                         }.disabled(!model.canStartSavingAttachment(post))
@@ -148,7 +148,7 @@ struct NativeGalleryCaption<Content: View>: View {
         }
         .frame(maxHeight: 88, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .font(.callout)
+        .font(.nativeInterface)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

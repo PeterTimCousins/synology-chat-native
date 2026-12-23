@@ -36,7 +36,7 @@ struct NativeCalendarRecurrenceEditor: View {
                     Picker("Week starts on",selection:$value.weekStart) {
                         ForEach([ChatCalendarRecurrence.Weekday.sunday,.monday,.saturday]) { Text($0.rawValue).tag($0) }
                     }
-                    if value.weekdays.isEmpty { Text("Choose at least one weekday.").font(.caption).foregroundColor(.orange) }
+                    if value.weekdays.isEmpty { Text("Choose at least one weekday.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 }
                 if value.frequency == .month {
                     Picker("Monthly pattern",selection:$value.monthOption) {
@@ -53,10 +53,10 @@ struct NativeCalendarRecurrenceEditor: View {
                 }
                 if value.ending == .date {
                     DatePicker("Last recurrence cutoff",selection:$value.until,displayedComponents:[.date,.hourAndMinute])
-                    if value.until < cutoffStart { Text("The recurrence cutoff must not be before the event starts.").font(.caption).foregroundColor(.orange) }
+                    if value.until < cutoffStart { Text("The recurrence cutoff must not be before the event starts.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 }
                 if value.interval <= 0 || (value.ending == .count && value.count <= 0) {
-                    Text("Use a positive interval and occurrence count.").font(.caption).foregroundColor(.orange)
+                    Text("Use a positive interval and occurrence count.").font(.nativeDetail).foregroundColor(NativeChatColors.warning)
                 }
             }
         }

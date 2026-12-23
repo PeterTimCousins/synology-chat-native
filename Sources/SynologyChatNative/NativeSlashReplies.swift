@@ -58,7 +58,7 @@ struct NativeSlashReplies: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(verbatim: NativeLocalizedStrings.object("Running %@…", "/" + running.command.name))
-                    .font(.callout).foregroundColor(NativeChatColors.muted)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             }
             .padding(.horizontal, 24).padding(.vertical, 8)
             .accessibilityElement(children: .combine)
@@ -88,17 +88,17 @@ struct NativeSlashReplies: View {
     private func row(_ reply: NativeSlashReply) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: reply.failed ? "exclamationmark.circle" : "terminal")
-                .foregroundColor(reply.failed ? .orange : NativeChatColors.accent).frame(width: 18).accessibilityHidden(true)
+                .foregroundColor(reply.failed ? NativeChatColors.warning : NativeChatColors.accent).frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     // As the composer showed it, with names instead of mention tokens.
                     Text(verbatim: NativeComposerTokens.display(reply.command, attributes: [:], mentionNames: model.mentionNames).string
                         .trimmingCharacters(in: .whitespacesAndNewlines))
                         .font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(3)
-                    Text("Only visible to you").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize()
+                    Text("Only visible to you").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize()
                 }
                 if reply.failed {
-                    Text(verbatim: reply.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: reply.text).font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
                 } else {
                     ForEach(Array(ChatMessageFormatting.blocks(reply.text).enumerated()), id: \.offset) { item in
                         NativeFormattedMessageBlock(block: item.element, mentions: model.mentionNames, hashtagLinks: false)

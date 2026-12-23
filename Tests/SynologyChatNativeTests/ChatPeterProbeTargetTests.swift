@@ -9,12 +9,12 @@ final class ChatPeterProbeTargetTests: XCTestCase {
         try JSONDecoder().decode(ChatChannel.self, from: JSONSerialization.data(withJSONObject: ["channel_id": id, "name": "Any renamed display", "type": "anonymous", "encrypted": encrypted, "is_joined": true, "unread": 0]))
     }
     func testBothVerifiedRolesResolveWithoutDependingOnDisplayName() throws {
-        let users = try [user(6, "Peter"), user(10, "PeterCousins")]
+        let users = try [user(6, "Peter"), user(10, "PeterCoulson")]
         XCTAssertEqual(try ChatPeterProbeTarget.resolve(username: "peter", users: users, channels: [channel()], members: [10, 6]), .init(ownerID: 6, peerID: 10))
-        XCTAssertEqual(try ChatPeterProbeTarget.resolve(username: "PeterCousins", users: users, channels: [channel()], members: [6, 10]), .init(ownerID: 10, peerID: 6))
+        XCTAssertEqual(try ChatPeterProbeTarget.resolve(username: "PeterCoulson", users: users, channels: [channel()], members: [6, 10]), .init(ownerID: 10, peerID: 6))
     }
     func testChangedAudienceDuplicateIdentityAndWrongConversationReject() throws {
-        let users = try [user(6, "Peter"), user(10, "PeterCousins"), user(11, "Unrelated")]
+        let users = try [user(6, "Peter"), user(10, "PeterCoulson"), user(11, "Unrelated")]
         for members: [Int64] in [[6, 11], [6, 10, 11], [6, 6], [], [10]] {
             XCTAssertThrowsError(try ChatPeterProbeTarget.resolve(username: "Peter", users: users, channels: [channel()], members: members))
         }

@@ -27,11 +27,11 @@ struct NativeEncryptionKeyOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Save your private key", systemImage: "key").font(.headline)
+            Label("Save your private key", systemImage: "key").font(.nativeHeading)
             Text("This file can open your encrypted conversations if you forget your encryption password. Without the password or this file, they cannot be opened again.")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
             Text("Keep the saved file somewhere private. Anyone with it can unlock your encrypted conversations.")
-                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Save private key…", action: save).buttonStyle(NativeSendButtonStyle()).disabled(busy)
                 Button("Not now", action: decline).buttonStyle(NativeDialogButtonStyle()).disabled(busy)

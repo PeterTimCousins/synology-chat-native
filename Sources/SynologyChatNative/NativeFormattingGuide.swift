@@ -26,12 +26,12 @@ struct NativeFormattingGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Formatting guide").font(.title2.bold())
+                Text("Formatting guide").nativeDialogTitle()
                 Spacer()
-                Button("Done") { dismiss() }
+                NativeCloseButton { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel("Close formatting guide")
-            }.padding(20)
+            }.nativeDialogBar()
             Divider()
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 18) {
@@ -42,7 +42,7 @@ struct NativeFormattingGuide: View {
                 ForEach(examples, id: \.title) { example in
                     Divider()
                     HStack(spacing: 18) {
-                        Text(LocalizedStringKey(example.title)).font(.callout.weight(.medium))
+                        Text(LocalizedStringKey(example.title)).font(.nativeHeading)
                             .frame(width: 100, alignment: .leading)
                         Button {
                             pasteboard.clearContents()
@@ -55,7 +55,7 @@ struct NativeFormattingGuide: View {
                                     .font(.system(.callout, design: .monospaced))
                                 Spacer(minLength: 0)
                                 Image(systemName: copiedExample == example.title ? "checkmark" : "doc.on.doc")
-                                    .font(.caption).foregroundColor(NativeChatColors.muted)
+                                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }.contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

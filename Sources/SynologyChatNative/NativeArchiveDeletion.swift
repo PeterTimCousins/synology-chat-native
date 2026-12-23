@@ -22,19 +22,19 @@ struct NativeArchiveDeletionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Delete archived history", systemImage: "trash").font(.title2.bold())
-            Text(model.title(archive.props.channel)).font(.headline)
+            Label("Delete archived history", systemImage: "trash").nativeDialogTitle()
+            Text(model.title(archive.props.channel)).font(.nativeHeading)
             Text(model.archivePeriodPresentation(archive).identifier).font(.caption.weight(.semibold)).foregroundColor(NativeChatColors.muted)
             Text(period).foregroundColor(NativeChatColors.muted).textSelection(.enabled).help(model.archivePeriodPresentation(archive).exactRange)
             Text("Permanently delete this archive period and its archived messages and files. Other archive periods and the live conversation remain available. This cannot be undone.")
                 .fixedSize(horizontal: false, vertical: true)
             if kind == .public {
                 Label("Only administrators can delete public archives.", systemImage: "lock")
-                    .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
             if loading { ProgressView("Checking archive…") }
             if let failure {
-                Text(failure).foregroundColor(.orange).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(failure).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(task != nil && deletions.busy)
@@ -43,7 +43,7 @@ struct NativeArchiveDeletionView: View {
                 Button("Delete archive", role: .destructive) { delete() }
                     .disabled(preparation == nil || loading || deletions.busy || failure != nil || !model.canReviewArchiveDeletion(kind:kind))
             }
-        }.padding(24).frame(width: 510).foregroundColor(NativeChatColors.text)
+        }.padding(20).frame(width: 510).foregroundColor(NativeChatColors.text)
             .background(NativeChatColors.canvas).nativeChatAppearance()
             .task { await prepare() }
             .onDisappear { task?.cancel() }
@@ -91,21 +91,21 @@ struct NativePendingArchiveDeletionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = deletions.recoveryError {
-                Text(error).foregroundColor(.orange)
+                Text(error).foregroundColor(NativeChatColors.warning)
                 Button("Retry saved-action recovery") { deletions.retryRecovery() }.disabled(deletions.busy)
             }
             if !deletions.pending.isEmpty {
-                Text("Archive deletions awaiting confirmation").font(.headline)
-                Text("Check the server result without repeating the deletion.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Archive deletions awaiting confirmation").font(.nativeHeading)
+                Text("Check the server result without repeating the deletion.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 ForEach(deletions.pending) { record in
                     HStack {
-                        Text("Archive \(record.id)").font(.callout)
+                        Text("Archive \(record.id)").font(.nativeInterface)
                         Spacer()
                         Button("Check status") { check(record) }.disabled(deletions.busy)
                     }
                 }
             }
-            if let message { Text(message).font(.callout).foregroundColor(NativeChatColors.muted) }
+            if let message { Text(message).font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
         }.textSelection(.enabled).onDisappear { task?.cancel() }
     }
     private func check(_ record: ChatArchiveDeletionRecord) {

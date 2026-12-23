@@ -66,15 +66,15 @@ struct NativeLibraryLink: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Button(action:openWebsite) {
-                        Text(title).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.leading).lineLimit(2)
+                        Text(title).font(.nativeHeading).multilineTextAlignment(.leading).lineLimit(2)
                     }.buttonStyle(.plain).foregroundColor(NativeChatColors.accent)
                         .accessibilityLabel("Open link: " + title).disabled(!model.canBrowseLibraryLink(entry) || website.busy)
                     if let description = entry.preview.description, !description.isEmpty {
-                        Text(description).font(.callout).lineLimit(3).textSelection(.enabled)
+                        Text(description).font(.nativeInterface).lineLimit(3).textSelection(.enabled)
                     }
-                    Text(entry.destination.host ?? "Website").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(entry.destination.host ?? "Website").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     if model.libraryLinkIsUnsafe(entry) {
-                        Label("Synology flagged this link as unsafe", systemImage: "exclamationmark.shield").font(.caption).foregroundColor(.orange)
+                        Label("Synology flagged this link as unsafe", systemImage: "exclamationmark.shield").font(.nativeDetail).foregroundColor(NativeChatColors.warning)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -83,7 +83,7 @@ struct NativeLibraryLink: View {
                 Text("· " + model.formattedDate(entry.post.date))
                 if entry.post.isReply { Text("· Thread reply") }
                 Spacer()
-            }.font(.caption).foregroundColor(NativeChatColors.muted)
+            }.font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             if youtube != nil {
                 HStack(spacing:12) {
                     Button(action:playVideo) { Label("Play video",systemImage:"play.fill") }
@@ -97,7 +97,7 @@ struct NativeLibraryLink: View {
                 Button("Copy link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(entry.rawURL, forType: .string) }
                     .disabled(!model.canBrowseLibraryLink(entry))
             }.font(.system(size: 12)).buttonStyle(NativeToolbarButtonStyle())
-        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 10))
+        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(NativeChatColors.separator))
             .accessibilityElement(children: .contain).accessibilityIdentifier("conversation-library-link-" + entry.id)
             .task(id: source) {

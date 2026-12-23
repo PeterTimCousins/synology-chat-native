@@ -16,7 +16,7 @@ struct NativeEncryptionUnlockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Unlock encrypted conversations", systemImage: "lock.open").labelStyle(NativeDialogTitleStyle()).font(.title2.weight(.semibold))
+            Label("Unlock encrypted conversations", systemImage: "lock.open").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
             Text("Enter the encryption password you set in Synology Chat. Unlocking happens on this Mac; the password and unlocked keys are kept only for this app session.")
                 .foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             SecureField("Encryption password", text: $password).textFieldStyle(.nativeDialog)
@@ -26,15 +26,15 @@ struct NativeEncryptionUnlockView: View {
                     do { keyScope = try model.encryptionUnlockScope();choosingKey = true;error = nil }
                     catch { self.error = "Could not unlock these conversations." }
                 }.disabled(importingKey)
-                if importingKey { ProgressView().controlSize(.small);Text("Reading private key…").font(.caption) }
+                if importingKey { ProgressView().controlSize(.small);Text("Reading private key…").font(.nativeDetail) }
             }
             Text("You can also use a private.key file previously saved from Synology Chat. The file stays on this Mac and is not uploaded.")
-                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             if let forgotPassword {
                 Button("Forgot password?") { cancelImport();password = "";dismiss();forgotPassword() }
                     .buttonStyle(NativeLinkButtonStyle()).disabled(importingKey)
             }
-            if let error { Text(error).foregroundColor(.orange).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Button("Cancel") { cancelImport();password = ""; dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
@@ -44,7 +44,7 @@ struct NativeEncryptionUnlockView: View {
                     catch { self.error = (error as? ChatCryptoError)?.errorDescription ?? NativeLocalizedStrings.text("Could not unlock these conversations.") }
                 }.keyboardShortcut(.defaultAction).buttonStyle(NativeSendButtonStyle()).disabled(password.isEmpty || importingKey)
             }
-        }.padding(26).frame(width: 460).background(NativeChatColors.canvas)
+        }.padding(20).frame(width: 460).background(NativeChatColors.canvas)
             .foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .fileImporter(isPresented:$choosingKey,allowedContentTypes:[.data,.plainText],allowsMultipleSelection:false) { result in
                 switch result {

@@ -22,9 +22,9 @@ struct NativeProfilePhotoEditor:View {
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Text("Profile photo").font(.title2.bold());Spacer()
-                Button("Refresh") { if candidate != nil { confirmDiscard = true } else { run() } }.disabled(busy)
-                Button("Done") { if candidate != nil { confirmDiscard = true } else { dismiss() } }.disabled(busy)
+                Text("Profile photo").nativeDialogTitle();Spacer()
+                NativeRefreshButton { if candidate != nil { confirmDiscard = true } else { run() } }.disabled(busy)
+                NativeCloseButton { if candidate != nil { confirmDiscard = true } else { dismiss() } }.disabled(busy)
             }
             NativeWaitingNotificationNotice(model:model).padding(.horizontal,-20)
             HStack(alignment:.top,spacing:24) {
@@ -40,20 +40,20 @@ struct NativeProfilePhotoEditor:View {
                     } else {
                         Button("Remove photo…") { confirmRemove = true }.disabled(busy || !allowed || snapshot?.profile.avatarVersion == 0)
                     }
-                }.font(.callout)
+                }.font(.nativeInterface)
             }
             if candidate != nil {
                 cropSlider("Zoom",value:$zoom,range:1...4)
                 cropSlider("Horizontal position",value:$x,range:0...1)
                 cropSlider("Vertical position",value:$y,range:0...1)
-                Text("Only the cropped image is uploaded; source photo metadata is excluded.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Only the cropped image is uploaded; source photo metadata is excluded.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 HStack { Spacer();Button("Save photo") { run(save:true) }.disabled(busy || !allowed || rendered == nil) }
             }
             if let snapshot,!snapshot.profile.policy.allows("avatar") { Text("Your administrator manages your profile photo.").foregroundColor(NativeChatColors.muted) }
             if busy { ProgressView("Checking profile photo…");Button("Stop waiting") { request = UUID();task?.cancel();busy = false;failure = "Stopped waiting. Refresh to check the server photo before continuing." } }
-            if let failure { Text(failure).foregroundColor(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
-            if model.profileEditingNeedsRefresh { Text("Refresh before changing your photo again.").foregroundColor(.orange) }
-        }.padding(24).frame(width:550).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
+            if model.profileEditingNeedsRefresh { Text("Refresh before changing your photo again.").foregroundColor(NativeChatColors.warning) }
+        }.padding(20).frame(width:550).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(busy || candidate != nil)
             .fileImporter(isPresented:$choose,allowedContentTypes:[.image]) { result in
                 do { let image = try NativeProfilePhoto.load(result.get());candidate = image;zoom = 1;x = 0.5;y = 0.5;renderCrop();failure = nil }
@@ -68,7 +68,7 @@ struct NativeProfilePhotoEditor:View {
             .onChange(of:model.connected) { if !$0 { dismiss() } }
     }
     private func cropSlider(_ label:String,value:Binding<Double>,range:ClosedRange<Double>)->some View {
-        HStack { Text(label).font(.caption).frame(width:130,alignment:.leading);Slider(value:value,in:range).accessibilityLabel(label).disabled(busy) }
+        HStack { Text(label).font(.nativeDetail).frame(width:130,alignment:.leading);Slider(value:value,in:range).accessibilityLabel(label).disabled(busy) }
     }
     private func renderCrop() {
         guard let candidate else { return }

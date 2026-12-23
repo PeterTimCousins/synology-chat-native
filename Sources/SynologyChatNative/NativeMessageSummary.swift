@@ -120,7 +120,7 @@ struct NativeMessageSummary: View {
                             .accessibilityLabel((model.documentKind(post)?.isMedia == true ? "Play " : "Preview ") + model.attachmentName(post))
                     }
                     if post.file_props?.name?.isEmpty == false {
-                        Button("Save…") { Task { await model.saveAttachment(post) } }.buttonStyle(NativeToolbarButtonStyle())
+                        Button("Save") { Task { await model.saveAttachment(post) } }.buttonStyle(NativeToolbarButtonStyle())
                             .accessibilityHint(Text(verbatim: model.attachmentName(post)))
                             .disabled(!model.canStartSavingAttachment(post))
                     }
@@ -177,6 +177,8 @@ struct NativeReadOnlyReactions: View {
                 ForEach(groups) { group in
                     let kind = ChatReactionKind(rawValue: group.id)
                     let people = group.userIDs.map { model.names[$0] ?? "User \($0)" }.joined(separator: ", ")
+                    let count = NativeLocalizedStrings.count("%lld reactions", Int64(group.userIDs.count))
+                    let label: String = [kind?.displayName ?? group.id, count, people].joined(separator: ", ")
                     HStack(spacing: 4) {
                         if let kind { Text(verbatim: kind.emoji) } else { NativeStickerImage(assets: model.stickers, name: group.id, size: 20) }
                         Text(verbatim: "\(group.userIDs.count)")
@@ -185,7 +187,7 @@ struct NativeReadOnlyReactions: View {
                     .background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius: 7))
                     .help(people)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel((kind?.displayName ?? group.id) + ", " + NativeLocalizedStrings.count("%lld reactions", Int64(group.userIDs.count)) + ", " + people)
+                    .accessibilityLabel(label)
                     .accessibilityAddTraits(.isStaticText)
                 }
             }

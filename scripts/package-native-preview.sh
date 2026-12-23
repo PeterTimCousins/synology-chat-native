@@ -27,6 +27,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$STAGING/Contents/MacOS" "$STAGING/Contents/Resources"
 cp "$ROOT/.build/$CONFIGURATION/SynologyChatNative" "$STAGING/Contents/MacOS/SynologyChatNative"
+# Names for debugging are most of the file. The full copy stays in the build folder.
+if [[ "$CONFIGURATION" == release ]] && file -b "$STAGING/Contents/MacOS/SynologyChatNative" | grep -q Mach-O; then strip -rSTx "$STAGING/Contents/MacOS/SynologyChatNative"; fi
 cp "$ROOT/packaging/Info.plist" "$STAGING/Contents/Info.plist"
 cp "$ROOT/packaging/PreviewAppIcon.icns" "$STAGING/Contents/Resources/PreviewAppIcon.icns"
 cp "$ROOT/packaging/ThirdPartyNotices.txt" "$STAGING/Contents/Resources/ThirdPartyNotices.txt"
@@ -34,9 +36,6 @@ cp "$ROOT/packaging/ThirdPartyNotices.txt" "$STAGING/Contents/Resources/ThirdPar
 /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName Chat Native Preview' "$STAGING/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleName Chat Native Preview' "$STAGING/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIconFile PreviewAppIcon' "$STAGING/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c 'Delete :NSAppTransportSecurity' "$STAGING/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c 'Delete :NSCameraUsageDescription' "$STAGING/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c 'Delete :NSMicrophoneUsageDescription' "$STAGING/Contents/Info.plist"
 python3 "$ROOT/scripts/copy-native-localizations.py" --build-directory "$ROOT/.build/$CONFIGURATION" --resources "$STAGING/Contents/Resources" --info-plist "$STAGING/Contents/Info.plist"
 # macOS ties saved sign-ins to the signature. An Apple Development certificate keeps them across rebuilds;
 # without one ("-") every rebuild counts as a different app.

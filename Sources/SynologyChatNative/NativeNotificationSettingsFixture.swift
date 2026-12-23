@@ -54,14 +54,14 @@ import SwiftUI
             }.padding(24).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
                 .background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text)
                 .environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark)
-                .sheet(isPresented:$showing) { NativeRegionalSettingsView(model:model).environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
+                .sheet(isPresented:$showing) { NativeSettingsPane { NativeRegionalSettingsView(model:model) }.environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
                 .sheet(isPresented:$profile) { NativeProfileEditorView(model:model).environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
-                .sheet(isPresented:$names) { NativeNameSettingsView(model:model).environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
+                .sheet(isPresented:$names) { NativeSettingsPane { NativeNameSettingsView(model:model) }.environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
                 .sheet(isPresented:$availability) { NativeManualPresenceView(model:model).environment(\.nativeChatStyle,light ? .light : .dark).preferredColorScheme(light ? .light : .dark) }
         }
     }
     private static var controller:NotificationSettingsFixtureWindow?
-    private static func reset() {
+    static func reset() {
         NotificationSettingsFixtureProtocol.launcherApps = NotificationSettingsFixtureProtocol.initialLauncherApps
         NotificationSettingsFixtureProtocol.personal = NotificationSettingsFixtureProtocol.initialPersonal
         NotificationSettingsFixtureProtocol.timezone = "def"; NotificationSettingsFixtureProtocol.devices = NotificationSettingsFixtureProtocol.initialDevices
@@ -70,7 +70,7 @@ import SwiftUI
         NotificationSettingsFixtureProtocol.away = false; NotificationSettingsFixtureProtocol.nickname = "Synthetic Peter"
         NotificationSettingsFixtureProtocol.description = "Local profile fixture"
     }
-    private static func makeModel() async throws -> NativeChatPreviewModel {
+    static func makeModel() async throws -> NativeChatPreviewModel {
         let model = NativeChatPreviewModel(restoreNotificationPreference:false,makeClient:{ session in
             guard session.baseURL.scheme == "https",session.baseURL.host == "notification-settings-ui.invalid" else { throw ChatAPIError.invalidResponse }
             let config = URLSessionConfiguration.ephemeral;config.protocolClasses = [NotificationSettingsFixtureProtocol.self]
@@ -95,7 +95,7 @@ import SwiftUI
                     let content:AnyView
                     switch kind {
                     case "profile": content = AnyView(NativeProfileEditorView(model:model))
-                    case "names": content = AnyView(NativeNameSettingsView(model:model))
+                    case "names": content = AnyView(NativeSettingsPane { NativeNameSettingsView(model:model) })
                     default: content = AnyView(NativeManualPresenceView(model:model))
                     }
                     let height:CGFloat = kind == "profile" ? 660 : kind == "names" ? 610 : 420
@@ -132,7 +132,7 @@ import SwiftUI
                 reset()
                 let model = try await makeModel();defer { model.signOutLocally() }
                 let baseline = NotificationSettingsFixtureProtocol.renderReads.snapshot
-                let content = NativeNotificationSettingsView(model:model).environment(\.nativeChatStyle,style).preferredColorScheme(style.colorScheme)
+                let content = NativeSettingsPane { NativeNotificationSettingsView(model:model) }.environment(\.nativeChatStyle,style).preferredColorScheme(style.colorScheme)
                 let view = NSHostingView(rootView:content);view.appearance = NSAppearance(named:style == .dark ? .darkAqua : .aqua)
                 let hostWindow = NSWindow(contentRect:NSRect(x:-10000,y:-10000,width:650,height:680),styleMask:[],backing:.buffered,defer:false)
                 hostWindow.isReleasedWhenClosed = false;hostWindow.contentView = view
@@ -230,7 +230,7 @@ import SwiftUI
                 guard let updatedData = updated.representation(using:.png,properties:[:]),updatedData != data else { throw ChatAPIError.invalidResponse }
                 try updatedData.write(to:directory.appendingPathComponent(style.rawValue+"-desktop-notifications-entry.png"),options:.withoutOverwriting)
                 try JSONSerialization.data(withJSONObject:["synthetic_only":true,"before_reset":beforeResetViewport,"after_reset":afterResetViewport,"images_differ":true],options:[.prettyPrinted,.sortedKeys]).write(to:directory.appendingPathComponent(style.rawValue+"-download-summary-scroll.json"),options:.withoutOverwriting)
-                let downloads = NSHostingView(rootView:NativeDownloadSettingsView(preferences:model.downloadPreferences)
+                let downloads = NSHostingView(rootView:NativeSettingsPane { NativeDownloadSettingsView(preferences:model.downloadPreferences) }
                     .environment(\.nativeChatStyle,style).preferredColorScheme(style.colorScheme))
                 downloads.appearance = NSAppearance(named:style == .dark ? .darkAqua : .aqua)
                 let downloadsWindow = NSWindow(contentRect:NSRect(x:-10000,y:-10000,width:600,height:360),styleMask:[],backing:.buffered,defer:false)
@@ -290,7 +290,7 @@ import SwiftUI
             if launcher {
                 window.contentViewController = NSHostingController(rootView:NativeApplicationLauncherView(model:model));window.setContentSize(NSSize(width:700,height:430))
             } else if regional {
-                window.contentViewController = NSHostingController(rootView:NativeRegionalSettingsView(model:model));window.setContentSize(NSSize(width:640,height:650))
+                window.contentViewController = NSHostingController(rootView:NativeSettingsPane { NativeRegionalSettingsView(model:model) });window.setContentSize(NSSize(width:640,height:650))
             } else if devices {
                 window.contentViewController = NSHostingController(rootView:NativePairedDevicesView(model:model));window.setContentSize(NSSize(width:600,height:390))
             } else if photo {
@@ -299,7 +299,7 @@ import SwiftUI
                 window.contentViewController = NSHostingController(rootView:NativeProfileEditorView(model:model));window.setContentSize(NSSize(width:550,height:430))
             } else if presence {
                 window.contentViewController = NSHostingController(rootView:NativeManualPresenceView(model:model));window.setContentSize(NSSize(width:550,height:280))
-            } else { window.contentViewController = NSHostingController(rootView:NativeNotificationSettingsView(model:model)) }
+            } else { window.contentViewController = NSHostingController(rootView:NativeSettingsPane { NativeNotificationSettingsView(model:model) }) }
             window.center()
             controller = NotificationSettingsFixtureWindow(window:window,model:model);controller?.showWindow(nil);window.makeKeyAndOrderFront(nil)
         }

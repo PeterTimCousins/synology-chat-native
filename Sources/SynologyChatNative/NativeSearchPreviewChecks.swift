@@ -127,7 +127,7 @@ import SwiftUI
                 .sheet(isPresented:Binding(get:{ model.searchDocumentOwner == owner && model.documentPreviewIsPresented },set:{ if !$0,model.searchDocumentOwner == owner { model.closeDocumentPreview() } })) { NativeDocumentPreview(model:model) }
                 .sheet(isPresented:$showSavedCollection) { NativeMessageCollection(model:model) }
                 .sheet(isPresented:$showPinnedCollection) { NativeMessageCollection(model:model,channelID:24) }
-                .sheet(isPresented:$showCalendarPreferences) { NativeCalendarPreferencesView(model:model) }
+                .sheet(isPresented:$showCalendarPreferences) { NativeSettingsPane { NativeCalendarPreferencesView(model:model) }.frame(width:560,height:300) }
                 .onDisappear { if model.searchDocumentOwner == owner { model.closeDocumentPreview() } }
         }
     }

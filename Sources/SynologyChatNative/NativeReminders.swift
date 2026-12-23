@@ -15,26 +15,26 @@ struct NativeReminderEditor:View {
     var body:some View {
         VStack(alignment:.leading,spacing:20) {
             HStack {
-                Label(original == nil || original == 0 ? "Remind me about this" : "Edit reminder",systemImage:"bell.badge").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold))
+                Label(original == nil || original == 0 ? "Remind me about this" : "Edit reminder",systemImage:"bell.badge").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close reminder editor").buttonStyle(NativeToolbarButtonStyle()).disabled(busy)
             }
             VStack(alignment:.leading,spacing:8) {
-                Text(model.names[post.creator_id] ?? "Message").font(.callout.weight(.semibold))
+                Text(model.names[post.creator_id] ?? "Message").font(.nativeHeading)
                 NativeCappedMessage(height:190) { NativeMessageSummary(post:post,model:model,hashtagAction:.inactive,offersFileActions:false,maximumImageWidth:220) }
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             if original != nil {
                 NativeFutureTimePicker(label: "Remind at", dateLabel: "Reminder time", date: $date, delay: $delay)
                 if delay != nil {
-                    Text("Only you receive this reminder. The delay starts when you save it.").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("Only you receive this reminder. The delay starts when you save it.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else {
-                    Text("Only you receive this reminder. Times use \(TimeZone.current.identifier).").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("Only you receive this reminder. Times use \(TimeZone.current.identifier).").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
             }
             if let failure {
                 Text(failure)
-                    .font(.callout)
-                    .foregroundColor(.orange)
+                    .font(.nativeInterface)
+                    .foregroundColor(NativeChatColors.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
@@ -47,7 +47,7 @@ struct NativeReminderEditor:View {
                 Button("Save reminder") { change(remove:false) }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.return,modifiers:.command)
                     .disabled(busy || uncertain || original == nil || (delay == nil && (try? ChatReminderTime.future(date, now: model.scheduleNow)) == nil) || !((original ?? 0) > 0 ? model.canChangeReminder(post) : model.canRemind(post)))
             }
-        }.padding(24).frame(width:530).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
+        }.padding(20).frame(width:530).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
             .onAppear { session = model.accountGeneration;load() }
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
             .onDisappear { task?.cancel();task = nil }
@@ -117,31 +117,31 @@ struct NativeRemindersView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label("Reminders",systemImage:"bell.badge").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold))
+                Label("Reminders",systemImage:"bell.badge").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 Button { load() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh reminders").disabled(busy || model.reminderBusy || channelID == 0)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close reminders").keyboardShortcut(.cancelAction).disabled(model.reminderBusy)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack {
                 Picker("Conversation",selection:$channelID) { ForEach(channels) { channel in Text(model.title(channel)).tag(channel.id) } }.accessibilityLabel("Reminder conversation").disabled(model.reminderBusy)
                 TextField("Filter reminders",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Filter reminders")
             }.padding(.horizontal,20).padding(.bottom,16)
             Divider().overlay(NativeChatColors.separator)
-            if let failure { Text(failure).foregroundColor(.orange).font(.callout).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).font(.nativeInterface).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if busy { ProgressView("Loading reminders…").frame(maxWidth:.infinity).padding(30) }
                     if loaded && !busy && filtered.isEmpty {
                         VStack(spacing:12) {
                             Image(systemName:"bell").font(.system(size:30))
-                            Text(query.isEmpty ? "No reminders in this conversation" : "No matching reminders").font(.headline)
-                            Text("Choose Remind me… from a message’s menu.").font(.callout)
+                            Text(query.isEmpty ? "No reminders in this conversation" : "No matching reminders").font(.nativeHeading)
+                            Text("Choose Remind me… from a message’s menu.").font(.nativeInterface)
                         }.foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,60)
                     }
                     ForEach(filtered) { reminder in row(reminder) }
                 }.padding(20)
             }
-            HStack { Text("Personal reminders · \(TimeZone.current.identifier)");Spacer();Text("\(rows.count) \(rows.count == 1 ? "reminder" : "reminders")") }.font(.caption).foregroundColor(NativeChatColors.muted).padding(20)
+            HStack { Text("Personal reminders · \(TimeZone.current.identifier)");Spacer();Text("\(rows.count) \(rows.count == 1 ? "reminder" : "reminders")") }.font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(20)
         }.frame(width:720,height:600).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(model.reminderBusy)
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
             .onAppear { session = model.accountGeneration;model.watchCollection(previewOwner,channelID:nil);model.setConversationSheet(previewOwner,presented:true);model.conversationLibraryVisible = true;channelID = channels.first(where:{ $0.id == model.selection })?.id ?? channels.first?.id ?? 0;load() }
@@ -162,9 +162,9 @@ struct NativeRemindersView:View {
     private func row(_ reminder:ChatReminder) -> some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Label(model.formattedDate(reminder.date),systemImage:"bell").font(.callout.weight(.semibold)).foregroundColor(NativeChatColors.accent)
+                Label(model.formattedDate(reminder.date),systemImage:"bell").font(.nativeHeading).foregroundColor(NativeChatColors.text)
                 Spacer()
-                if reminder.date <= model.scheduleNow { Text("Due").font(.caption).foregroundColor(NativeChatColors.muted) }
+                if reminder.date <= model.scheduleNow { Text("Due").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }
             HStack { NativeUserIdentity(model:model,userID:reminder.post.creator_id,size:26,showsName:true);Spacer() }
             if (reminder.post.delete_at ?? 0) > 0 { Text("Message deleted") }
@@ -179,7 +179,7 @@ struct NativeRemindersView:View {
                 Spacer()
                 Button("Edit") { editing = reminder }.disabled(!model.canChangeReminder(reminder.post) || busy || uncertainAction)
                 Button("Remove") { removing = reminder }.disabled(!model.canChangeReminder(reminder.post) || busy || uncertainAction)
-            }.font(.callout).buttonStyle(NativeToolbarButtonStyle())
+            }.font(.nativeInterface).buttonStyle(NativeToolbarButtonStyle())
         }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
     }
     private func show(_ reminder:ChatReminder) {

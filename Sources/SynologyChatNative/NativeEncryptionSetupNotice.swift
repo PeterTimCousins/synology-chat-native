@@ -7,7 +7,7 @@ struct NativeEncryptionSetupNotice: View {
 
     var body: some View {
         if model.hasEncryptionKeyPair {
-            Label("Encryption is set up", systemImage: "checkmark.shield").font(.callout).foregroundColor(NativeChatColors.success)
+            Label("Encryption is set up", systemImage: "checkmark.shield").font(.nativeInterface).foregroundColor(NativeChatColors.success)
         } else {
             Button("Set up encryption…") { model.requestEncryptionSetup() }.disabled(!model.canSetUpEncryptionFromNotice)
         }

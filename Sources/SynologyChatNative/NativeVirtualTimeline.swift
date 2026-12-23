@@ -67,9 +67,8 @@ import SwiftUI
         scroll.setAccessibilityLabel(inThread
             ? NativeLocalizedStrings.text("Thread replies")
             : NativeLocalizedStrings.text("Conversation messages"))
-        let help = NativeLocalizedStrings.text("Press Return to choose a visible message, then Right Arrow for its actions.")
-        scroll.setAccessibilityHelp(help)
-        scroll.toolTip = help
+        // For VoiceOver only. As a tool tip it would appear wherever the pointer rests on the messages.
+        scroll.setAccessibilityHelp(NativeLocalizedStrings.text("Press Return to choose a visible message, then Right Arrow for its actions."))
         let document = Document(frame:.zero);document.identifier = .init("native-virtual-timeline")
         scroll.documentView = document
         coordinator.attach(scroll:scroll,document:document);coordinator.update(self)
@@ -133,6 +132,10 @@ import SwiftUI
     }
     final class Host:NSHostingView<AnyView> {
         var invalidated:(()->Void)?
+        /// The message's menu, built once for each click. SwiftUI's own menu here is built again and again while it is
+        /// open in a thread, which keeps the processor busy and uses more and more memory.
+        var messageMenu:((NSEvent)->NSMenu?)?
+        override func menu(for event:NSEvent)->NSMenu? { messageMenu?(event) ?? super.menu(for:event) }
         private var lastHeight:CGFloat?
         override func invalidateIntrinsicContentSize() { super.invalidateIntrinsicContentSize();invalidated?() }
         override func layout() {
@@ -476,6 +479,25 @@ import SwiftUI
                 }
             }
             return menu.items.isEmpty ? nil : menu
+        }
+
+        /// The menu of the message under the pointer. A day heading above the message has none.
+        private func messageMenu(in container:Cell,at point:NSPoint)->NSMenu? {
+            func covers(_ view:NSView)->Bool {
+                if view is NativeMessageHoverTracking.TrackingView { return view.bounds.contains(view.convert(point,from:nil)) }
+                return view.subviews.contains(where:covers)
+            }
+            let postID:Int64
+            switch container.identity { case let .post(id),let .threadRoot(id): postID = id;default: return nil }
+            guard current(),let scope = state.scope,covers(container),let marker = bodyMarker(postID:postID,in:container),
+                  let commands = marker.commands?() else { return nil }
+            return commands.keyboardMenu { [weak self,weak marker] in
+                // A new reaction may arrive while the menu is open, but the message must still be there.
+                guard let self,let marker,self.current(),self.state.scope == scope,let source = self.parent?.source,
+                      source.root?.id == postID || source.items.contains(where:{ $0.id == postID }),
+                      marker.postID == postID,marker.window != nil else { return nil }
+                return marker.commands?()
+            }
         }
 
         private func messageMenuTitle(_ post: ChatPost, displayedReply: ChatPost?, model: NativeChatPreviewModel) -> String {
@@ -871,7 +893,7 @@ import SwiftUI
                 // The view observes the model itself, so an edited bot note resizes this row like any other content.
                 root = AnyView(NativeConversationIntroduction(model: parent.model).padding(.horizontal,24).padding(.bottom,8))
             case .empty:
-                if parent.inThread { root = AnyView(Text("No replies yet.").foregroundColor(.secondary).padding(.horizontal,16).padding(.bottom,8)) }
+                if parent.inThread { root = AnyView(Text("No replies yet.").foregroundColor(NativeChatColors.muted).padding(.horizontal,16).padding(.bottom,8)) }
                 else { root = AnyView(NativeEmptyConversationText(model: parent.model).padding(.horizontal,24).padding(.bottom,8)) }
             case .threadDivider:root = AnyView(NativeThreadReplyDivider(count: parent.model.openThreadReplyCount).padding(.horizontal,16).padding(.bottom,8))
             case .threadLatest:
@@ -931,6 +953,7 @@ import SwiftUI
                     container.needsMeasure = true
                     if !self.measuring { self.schedule() }
                 }
+                created.messageMenu = { [weak self,weak container] event in container.flatMap { self?.messageMenu(in:$0,at:event.locationInWindow) } }
 #if DEBUG
                 liveHosts.add(created)
 #endif

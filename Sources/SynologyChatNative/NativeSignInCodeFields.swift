@@ -15,16 +15,16 @@ struct NativeSignInCodeFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Verification code").font(.caption).foregroundColor(.secondary)
+            Text("Verification code").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             TextField("Verification code", text: $otp).textFieldStyle(.nativeDialog).accessibilityLabel("Verification code")
                 .focused($codeFocused)
             Toggle("Trust this Mac", isOn: $trustDevice).padding(.top, 4)
                 .accessibilityHint("Skips the verification code the next time you sign in to this account.")
             Text("Skips the verification code the next time you sign in to this account.")
-                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
             if let emergencyCode, let authentication {
                 Button(sendTask != nil ? "Sending emergency code…" : sentOnce ? "Email another emergency code…" : "Email an emergency code…") { confirming = true }
-                    .buttonStyle(NativeLinkButtonStyle()).font(.caption).disabled(sendTask != nil).padding(.top, 2)
+                    .buttonStyle(NativeLinkButtonStyle()).font(.nativeDetail).disabled(sendTask != nil).padding(.top, 2)
                     .help("Use this if you do not have your authenticator")
                     // Each email needs its own answer, so a double click cannot send two.
                     .confirmationDialog("Email an emergency code?", isPresented: $confirming, titleVisibility: .visible) {
@@ -32,7 +32,7 @@ struct NativeSignInCodeFields: View {
                         Button("Cancel", role: .cancel) { }
                     } message: { Text("Your NAS sends a code to the email address of this account.") }
                 if let notice {
-                    Text(notice).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(notice).font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

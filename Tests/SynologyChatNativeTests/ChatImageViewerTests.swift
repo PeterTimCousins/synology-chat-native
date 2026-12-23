@@ -4,10 +4,10 @@ import XCTest
 @testable import SynologyChatNative
 
 @MainActor final class ChatImageViewerTests: XCTestCase {
-    private func post(_ id: Int64, channel: Int64 = 93, image: Bool = true, deleted: Bool = false,name:String = "synthetic.png",size:Int = 100) throws -> ChatPost {
+    private func post(_ id: Int64, channel: Int64 = 93, image: Bool = true, deleted: Bool = false,name:String = "synthetic.png",size:Int = 100,thread:Int64 = 0) throws -> ChatPost {
         try JSONDecoder().decode(ChatPost.self, from: JSONSerialization.data(withJSONObject: [
             "post_id": id, "channel_id": channel, "creator_id": 10, "message": "Synthetic image caption",
-            "type": "file", "create_at": 1000, "delete_at": deleted ? 1001 : 0,
+            "type": "file", "create_at": 1000, "delete_at": deleted ? 1001 : 0, "thread_id": thread,
             "file_props": ["name": name, "is_image": image, "size": size]]))
     }
     private func network() -> URLSession {
@@ -513,8 +513,8 @@ import XCTest
         model.moveViewerImage(by: 1); await model.imageViewerTask?.value
         XCTAssertEqual(model.imageViewerPost?.id, 2); XCTAssertFalse(model.canViewNextImage)
         model.closeImageViewer(); XCTAssertNil(model.imageViewerImage)
-        model.threadRoot = try post(10, image: false); model.replies = [second]
-        model.openImage(second); await model.imageViewerTask?.value
+        model.threadRoot = try post(10, image: false); model.replies = [try post(11, thread: 10)]
+        model.openImage(model.replies[0]); await model.imageViewerTask?.value
         XCTAssertEqual(model.imageViewerCount, 1)
         model.closeThread(); XCTAssertNil(model.imageViewerPost)
         model.openImage(try post(99)); XCTAssertNil(model.imageViewerPost)
@@ -578,9 +578,7 @@ import XCTest
         model.moveViewerImage(by:1);await model.imageViewerTask?.value;XCTAssertEqual(model.imageViewerPost?.id,2)
         model.closeImageViewer()
         model.openLibraryImage(older,context:[next]);XCTAssertNil(model.imageViewerPost)
-        model.threadRoot = current
-        model.openLibraryImage(older,context:[older]);XCTAssertNil(model.imageViewerPost)
-        model.threadRoot = nil;model.selection = 94
+        model.selection = 94
         model.openLibraryImage(older,context:[older]);XCTAssertNil(model.imageViewerPost)
     }
 

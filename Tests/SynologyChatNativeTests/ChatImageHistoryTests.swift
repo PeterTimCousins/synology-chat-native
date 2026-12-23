@@ -470,6 +470,8 @@ import XCTest
             XCTAssertNil(fields["file_type"])
             request.respond(self.page([self.row(101)]))
         }
+        // The conversation has moved past the photo that started the thread.
+        model.posts = []
         model.threadRoot = root
         model.openImage(root)
         await deliverImageEvent("client.post.create", id: 101, to: model)
@@ -2397,7 +2399,7 @@ import XCTest
         var requests:[String:String] = [:];var count = 0
         GalleryProtocol.history = { request,fields in count += 1;requests = fields;request.respond(self.page([self.row(11,thread:10),self.row(12,thread:10)])) }
         let model = try await model(),root = try post(10),reply = try post(12,thread:10)
-        model.posts = [root];model.threadRoot = root;model.replies = [reply]
+        model.threadRoot = root;model.replies = [reply]
         model.openImage(root);await model.imageHistoryTask?.value;XCTAssertEqual(count,0);XCTAssertEqual(model.imageViewerCount,1)
         model.openImage(reply);await model.imageHistoryTask?.value
         XCTAssertEqual(requests["thread_id"],"10");XCTAssertEqual(model.imageViewerCount,2);XCTAssertEqual(model.imageViewerPost?.id,12)

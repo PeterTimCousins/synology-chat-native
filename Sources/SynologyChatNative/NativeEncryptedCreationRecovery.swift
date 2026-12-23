@@ -18,14 +18,14 @@ struct NativeEncryptedCreationRecoveryView:View {
     private var available:Bool { epoch == model.accountGeneration && model.pendingEncryptedCreations[intent.id] != nil && !busy && !model.channelManagementBusy && model.encryptedCreationRecoveryError == nil }
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            HStack { Label("Channel creation needs review",systemImage:"lock.square").labelStyle(NativeDialogTitleStyle()).font(.title2.bold());Spacer();Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
-            if let id = current.channelID { Text("Encrypted channel \(id)").font(.headline) }
+            HStack { Label("Channel creation needs review",systemImage:"lock.square").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction) }
+            if let id = current.channelID { Text("Encrypted channel \(id)").font(.nativeHeading) }
             Text("Started \(model.formattedDate(Date(timeIntervalSince1970:current.createdAt)))").foregroundColor(NativeChatColors.muted)
-            if let time = current.lastJoinAt { Text("Last join attempt \(model.formattedDate(Date(timeIntervalSince1970:time)))").font(.caption).foregroundColor(NativeChatColors.muted) }
+            if let time = current.lastJoinAt { Text("Last join attempt \(model.formattedDate(Date(timeIntervalSince1970:time)))").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             Text(current.channelID == nil ? "The server did not return a channel ID. Check your channels in the official app before clearing this warning. Matching a name cannot prove which channel was created." : "Check status reads the known channel and member list without changing it. If joining was interrupted, unlock encryption and review Finish joining to use the original saved key. It does not create another channel or invite anyone.")
                 .fixedSize(horizontal:false,vertical:true)
-            if let notice { Text(notice).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
-            if let error = model.encryptedCreationRecoveryError { Text(error).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if let notice { Text(notice).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
+            if let error = model.encryptedCreationRecoveryError { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 if busy { ProgressView().controlSize(.small) };Spacer()
                 Button("Check status") { checkStatus() }.buttonStyle(NativeDialogButtonStyle()).disabled(!available || current.channelID == nil)
@@ -33,9 +33,9 @@ struct NativeEncryptedCreationRecoveryView:View {
                     Button("Finish joining…") { prepareJoin() }.buttonStyle(NativeSendButtonStyle()).disabled(!available || !model.encryptionUnlocked || !model.canInteract)
                 }
             }
-            if current.channelID != nil,!model.encryptionUnlocked { Text("Unlock encryption to finish an interrupted join. Status checks remain available while locked.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            if current.channelID != nil,!model.encryptionUnlocked { Text("Unlock encryption to finish an interrupted join. Status checks remain available while locked.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
             Button("I checked my channels; clear this warning…") { clearReview = current;clearing = true }.buttonStyle(NativeDialogButtonStyle()).disabled(!available)
-        }.padding(24).frame(width:580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
+        }.padding(20).frame(width:580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
             .alert("Clear this creation warning?",isPresented:$clearing,presenting:clearReview) { record in
                 Button("Cancel",role:.cancel) { }
                 Button("Clear warning") { do { try model.acknowledgeEncryptedCreation(record,expectedGeneration:epoch);dismiss() } catch { notice = error.localizedDescription } }

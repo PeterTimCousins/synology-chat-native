@@ -4,7 +4,7 @@ import XCTest
 @testable import SynologyChatNative
 
 final class ChatSearchCompletionTests: XCTestCase {
-    private let users = [ChatSearchEntity(id:10,label:"Peter Cousins",aliases:["Peter Cousins"])]
+    private let users = [ChatSearchEntity(id:10,label:"Peter Coulson",aliases:["Peter Coulson"])]
     func testCapturedFilterCannotReplaceTextAfterCanonicalReorderingElsewhere() throws {
         let original = "has:f x\u{301}\u{323}"
         let reordered = "has:f x\u{323}\u{301}"
@@ -77,7 +77,7 @@ final class ChatSearchCompletionTests: XCTestCase {
         XCTAssertEqual(trigger.prefix,"from:Pe")
         let choice = try XCTUnwrap(ChatSearchQuery.suggestions(token:trigger.prefix,users:users,channels:[]).first)
         let result = try XCTUnwrap(ChatSearchCompletion.applying(choice,trigger:trigger,text:text,selection:caret))
-        XCTAssertEqual(result.text,"from:\"Peter Cousins\" has:file")
+        XCTAssertEqual(result.text,"from:\"Peter Coulson\" has:file")
     }
     func testSelectionsSplitGraphemesAndQuotedLiteralsDoNotComplete() {
         for (text,range) in [("has:fi",NSRange(location:0,length:6)),("😀 has:fi",NSRange(location:1,length:0)),("e\u{301} has:fi",NSRange(location:1,length:0)),("\"has:fi\"",NSRange(location:8,length:0))] {
@@ -104,7 +104,7 @@ final class ChatSearchCompletionTests: XCTestCase {
         let matches = ChatSearchQuery.suggestions(token:trigger.prefix,users:users,channels:[])
         XCTAssertEqual(matches.count,1)
         let result = try XCTUnwrap(ChatSearchCompletion.applying(matches[0],trigger:trigger,text:text,selection:caret))
-        XCTAssertEqual(result.text,"from:\"Peter Cousins\" has:file")
+        XCTAssertEqual(result.text,"from:\"Peter Coulson\" has:file")
     }
     func testGeneralEntityCompletionReplacesMiddleWordAndPreservesOtherFilters() throws {
         let text = "has:file Peter before:2026-10-31",caret = NSRange(location:14,length:0)
@@ -112,8 +112,8 @@ final class ChatSearchCompletionTests: XCTestCase {
         XCTAssertEqual(trigger.prefix,"Peter")
         let choice = try XCTUnwrap(ChatSearchQuery.suggestions(token:trigger.prefix,users:users,channels:[]).first)
         let changed = try XCTUnwrap(ChatSearchCompletion.applying(choice,trigger:trigger,text:text,selection:caret))
-        XCTAssertEqual(changed.text,"has:file from:\"Peter Cousins\" before:2026-10-31")
-        XCTAssertEqual(changed.selection.location,"has:file from:\"Peter Cousins\" ".utf16.count)
+        XCTAssertEqual(changed.text,"has:file from:\"Peter Coulson\" before:2026-10-31")
+        XCTAssertEqual(changed.selection.location,"has:file from:\"Peter Coulson\" ".utf16.count)
     }
     func testDateTriggersUseDedicatedChooserAndUnknownURLsDoNotSuggestModifiers() throws {
         for value in ["before:","after:"] {
