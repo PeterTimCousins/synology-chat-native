@@ -124,21 +124,19 @@ struct NativeMessageSearchView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing:12) {
                 if let backToHashtags { Button { backToHashtags() } label: { Label("Hashtags",systemImage:"chevron.left") }.buttonStyle(.plain) }
-                Image(systemName:"magnifyingglass").font(.system(size:21)).foregroundColor(NativeChatColors.muted)
-                Text(hashtag.map { "Messages tagged #" + $0 } ?? "Search messages").font(.system(size:20,weight:.bold))
+                Text(hashtag.map { "Messages tagged #" + $0 } ?? "Search messages").nativeDialogTitle()
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack(spacing:10) {
                 NativeSearchTextField(text: Binding(get: { query }, set: updateQuery),
                     selection: Binding(get: { selection }, set: { value in
                         if selection != value { highlightedSuggestion = nil; selection = value }
                     }), focused:$focused,placeholder:hashtag == nil ? "Words, phrases or search operators" : "Filter tagged messages",command:completionKey)
                     .frame(height:30)
+                    .overlay(RoundedRectangle(cornerRadius:NativeChatMetrics.controlRadius).stroke(focused ? NativeChatColors.accent.opacity(0.65) : Color.clear))
                 Button("Search") { search() }.buttonStyle(NativeSendButtonStyle()).disabled(hashtag == nil && filters.isEmpty && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }.padding(8).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
-                .overlay(RoundedRectangle(cornerRadius:10).stroke(focused ? NativeChatColors.accent.opacity(0.65) : NativeChatColors.separator))
-                .padding(.horizontal,20)
+            }.padding(.horizontal,20)
             if !visibleSuggestions.isEmpty,let displayedTrigger = trigger {
                 NativeSearchSuggestions(suggestions:visibleSuggestions,selected:highlightedSuggestion.flatMap { visibleSuggestions.firstIndex(of: $0) }) { choose($0,using:displayedTrigger) }
                     .padding(.horizontal,20).padding(.top,8)
@@ -157,24 +155,24 @@ struct NativeMessageSearchView: View {
                             }, cancel: { showDateCalendar = false })
                         }
                     Button("Use date") { chooseDate(dateTrigger) }
-                }.font(.caption).padding(.horizontal,20).padding(.top,8)
+                }.font(.nativeDetail).padding(.horizontal,20).padding(.top,8)
             }
             Text("Use from:, in:, has:, filetype:, before:, after:, @person or #tag.")
-                .font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,8)
+                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,8)
             if let fixedChannelID {
                 Label("In " + channelTitle(fixedChannelID),systemImage:"bubble.left.and.bubble.right")
-                    .font(.callout).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.vertical,14)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.vertical,14)
             } else {
                 Toggle("Search all conversations", isOn: Binding(get: { searchesEverywhere }, set: { value in
                     guard allConversations != value else { return }
                     allConversations = value
                     if searched { search() }
                 }))
-                    .toggleStyle(.switch).controlSize(.small).font(.callout).padding(.horizontal,20).padding(.vertical,12).disabled(!canSearchSelection)
+                    .toggleStyle(.switch).controlSize(.small).font(.nativeInterface).padding(.horizontal,20).padding(.vertical,12).disabled(!canSearchSelection)
                 if !canSearchSelection, let selected = model.selectedChannel {
                     Text(selected.encrypted ? "Encrypted messages cannot be searched, so this looks in your other conversations."
                          : "This conversation cannot be searched, so this looks in your other conversations.")
-                        .font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.bottom,12)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.bottom,12)
                 }
             }
             DisclosureGroup(isExpanded:$filtersExpanded) {
@@ -190,15 +188,15 @@ struct NativeMessageSearchView: View {
             if searched && (pages.position.offset > 0 || (!loading && failure == nil)) {
                 let total = checked ?? pages.position.readableTotal(visibleCount: visibleResults.count, hasReadableChannelScope: hasReadableChannelScope)
                 Text(NativeLocalizedStrings.count(total == nil ? "%lld messages shown" : "%lld results", Int64(total ?? visibleResults.count)))
-                    .font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,8)
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,8)
                     .accessibilityIdentifier("message-search-loaded-count")
             }
             if searched, fixedChannelID == nil, let activeChannelID, activeChannelID != model.selection,
                activeQuery?.filters.channelIDs.isEmpty == true {
                 Text(NativeLocalizedStrings.object("Results from %@", channelTitle(activeChannelID)))
-                    .font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,4)
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.top,4)
             }
-            if let failure = bookmarkFailure ?? failure { Label(failure,systemImage:"exclamationmark.triangle").font(.callout).foregroundColor(.orange).textSelection(.enabled).padding(16) }
+            if let failure = bookmarkFailure ?? failure { Label(failure,systemImage:"exclamationmark.triangle").font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled).padding(16) }
             ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
@@ -206,7 +204,7 @@ struct NativeMessageSearchView: View {
                         VStack(spacing:12) {
                             Image(systemName:"magnifyingglass").font(.system(size:30,weight:.light)).foregroundColor(NativeChatColors.muted)
                             Text("Find a message").font(.system(size:17,weight:.semibold))
-                            Text("Search words, phrases, people or files.").font(.callout).foregroundColor(NativeChatColors.muted)
+                            Text("Search words, phrases, people or files.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                         }.frame(maxWidth:.infinity).padding(.vertical,60)
                     }
                     if searched && visibleResults.isEmpty && !loading && !hasMore && failure == nil {
@@ -215,7 +213,7 @@ struct NativeMessageSearchView: View {
                     ForEach(visibleResults) { post in
                         VStack(alignment: .leading, spacing: 7) {
                             HStack {
-                                Label(channelTitle(post.channel_id),systemImage:"bubble.left.and.bubble.right").font(.caption).foregroundColor(NativeChatColors.muted)
+                                Label(channelTitle(post.channel_id),systemImage:"bubble.left.and.bubble.right").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 Spacer()
                                 let saved = confirmedBookmarks[post.id] ?? (post.is_star == true)
                                 Button {
@@ -227,7 +225,7 @@ struct NativeMessageSearchView: View {
                                 .buttonStyle(NativeToolbarButtonStyle())
                                 .help(saved ? "Remove from saved" : "Save message")
                                 .disabled(!model.canAct(on: post))
-                                Button("Open message") { openMessage(post) }.font(.caption).buttonStyle(NativeLinkButtonStyle())
+                                Button("Open message") { openMessage(post) }.font(.nativeDetail).buttonStyle(NativeLinkButtonStyle())
                                     .disabled(model.isEditingMessage || !model.canReadSearchResult(post))
                             }
                             HStack(spacing:10) {
@@ -236,14 +234,14 @@ struct NativeMessageSearchView: View {
                                                  user: model.directory.first { $0.user_id == post.creator_id },
                                                  name: authorName, size: 28, presence: model.presence(post.creator_id))
                                 VStack(alignment:.leading,spacing:3) {
-                                    NativeAuthorName(model: model, userID: post.creator_id).font(.system(size:14,weight:.semibold))
-                                    Text(model.formattedDate(post.date)).font(.caption).foregroundColor(NativeChatColors.muted)
+                                    NativeAuthorName(model: model, userID: post.creator_id).font(.nativeHeading)
+                                    Text(model.formattedDate(post.date)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 }
                             }
                             NativeMessageSummary(post:post,model:model,openImage:{ openImage(post) },openDocument:{ model.openSearchDocument(post,owner:previewOwner,playMedia:model.documentKind(post)?.isMedia == true) },
                                 expandExcerpt: expandedResults.contains(post.id) ? nil : { expandedResults.insert(post.id) }, hashtagAction: .summary(open: searchResultHashtag),
                                 showPollInConversation: { openMessage(post) }, closeList: { dismiss() })
-                            if post.isReply { Label("Thread reply",systemImage:"bubble.right").font(.caption).foregroundColor(NativeChatColors.muted) }
+                            if post.isReply { Label("Thread reply",systemImage:"bubble.right").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                             .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                             .overlay(RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.separator))

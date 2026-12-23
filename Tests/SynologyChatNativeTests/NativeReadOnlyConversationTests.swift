@@ -20,6 +20,8 @@ import XCTest
         try await server.wait("live") { model.liveStatus == .live }
         await model.historyTask?.value
         try await server.wait("directory") { model.directoryIsCurrent }
+        // The member lists come after the conversations, and sign-in does not wait for them.
+        if channel["type"] as? String == "anonymous", members != nil { try await server.wait("members") { model.channelMemberIDs[31] != nil } }
         return model
     }
     private var direct: [String: Any] { SessionTestServer.channel(31, type: "anonymous") }

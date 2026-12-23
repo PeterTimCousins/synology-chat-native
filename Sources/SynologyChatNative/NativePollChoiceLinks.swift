@@ -19,7 +19,7 @@ struct NativePollChoiceLinks: View {
                     Button { open(link) } label: {
                         Label { Text(verbatim: NativeLocalizedStrings.object("Open %@", link.host ?? "")).lineLimit(1) } icon: { Image(systemName: "arrow.up.right.square") }
                     }
-                    .buttonStyle(NativeLinkButtonStyle()).font(.caption).help(link.absoluteString)
+                    .buttonStyle(NativeLinkButtonStyle()).font(.nativeDetail).help(link.absoluteString)
                     .accessibilityLabel(NativeLocalizedStrings.object("Open website: %@", link.absoluteString))
                 }
             }

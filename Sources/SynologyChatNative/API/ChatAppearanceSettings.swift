@@ -47,8 +47,7 @@ struct ChatAppearanceSettingsPatch: Equatable {
 extension ChatAPIClient {
     func appearanceSettings() async throws -> ChatAppearanceSettings {
         struct Result: Decodable { let preferences: ChatAppearanceSettings }
-        let request = try requestForCall(api: "SYNO.Chat.User.Preference", method: "get", version: 4, parameters: [:])
-        let result: Result = try await perform(request)
+        let result: Result = try await sharedPreferences()
         return result.preferences
     }
     func setAppearanceSettings(_ patch: ChatAppearanceSettingsPatch) async throws {

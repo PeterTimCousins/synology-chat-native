@@ -25,7 +25,7 @@ import AppKit
         guard await model.signOutNativeSession(removeSavedAccount: removeSavedAccount) == .unconfirmed,
               model.accountGeneration == session else { return }
         guard confirm("The server did not confirm your sign-out",
-                      "You can sign out on this Mac only. This removes your saved sign-in and unsent drafts from this Mac. Your session on the server stays valid until it expires.",
+                      "You can sign out on this Mac only. This removes your session and unsent drafts from this Mac. Your session on the server stays valid until it expires.",
                       action: "Sign out on this Mac", present: present),
               model.accountGeneration == session else { return }
         await model.signOutOnThisMac(removeSavedAccount: removeSavedAccount)

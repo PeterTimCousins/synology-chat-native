@@ -26,7 +26,10 @@ let package = Package(
             name: "SynologyChatNative",
             dependencies: [.product(name: "Sodium", package: "swift-sodium")],
             path: "Sources/SynologyChatNative",
-            resources: [.process("Resources")]
+            resources: [.process("Resources")],
+            // Optimized builds are made for size. That is also what starts fastest: less code to load.
+            swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release))]
         ),
         .testTarget(
             name: "SynologyChatNativeTests",

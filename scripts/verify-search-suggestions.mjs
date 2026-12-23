@@ -11,7 +11,7 @@ const match = /fuzzyMatch:(function\(t,e,n\)\{[\s\S]*?\}),getBoldHTML:/.exec(sou
 assert.ok(match,'Reviewed vendor matcher not found');
 const score = vm.runInNewContext('('+match[1]+')',Object.create(null),{timeout:1000});
 const pairs = [
- ['Peter Cousins','pc'],['peter','pe'],['Other Peter','pe'],['pepper','per'],['blue','pe'],['',''],['name',''],['','x'],['123','13'],
+ ['Peter Coulson','pc'],['peter','pe'],['Other Peter','pe'],['pepper','per'],['blue','pe'],['',''],['name',''],['','x'],['123','13'],
  ['Alpha','AA'],['Alpha','AA',true],['Alpha','A',true],['Alpha','a',true],['😀 Peter','pe'],['🟢Blue','blue'],['😀','😀'],['😀','😁'],
  ['CAFÉ','café'],['e\u0301','é'],['é','e\u0301'],['İstanbul','ist'],['I','ı'],['Kelvin','kel'],['Straße','strasse'],['Straße','sße'],
  ['𝔄Alpha','al'],['A𐐀','a𐐨'],['ΟΣ','ος'],['ΟΣ','οσ'],['中文chat','中c'],['from:','fo'],['bookmark','bm']

@@ -41,6 +41,8 @@ enum ChatMessageFormatting {
         init(kind: Kind, text: String, children: [Block]? = nil) {
             self.kind = kind; self.text = text; self.children = children
         }
+        /// The line break before the closing fence ends the last line and does not start an empty one.
+        var displayedCode: String { text.last?.isNewline == true ? String(text.dropLast()) : text }
     }
     /// Escaping one backtick leaves the following backticks available to start a fence.
     static func firstCodeFence(in text: Substring) -> Range<String.Index>? {
@@ -169,6 +171,17 @@ enum ChatMessageFormatting {
         return fragments
     }
 
+    /// A message of a few emoji and nothing else is shown larger.
+    static func isOnlyEmoji(_ blocks: [Block]) -> Bool {
+        guard blocks.count == 1, let block = blocks.first, case .paragraph = block.kind, block.text.utf16.count < 400 else { return false }
+        // Written as a character or by name, such as ":smile:".
+        let shown = inline(block.text, hashtagLinks: false).characters.filter { !$0.isWhitespace }
+        return (1...12).contains(shown.count) && shown.allSatisfy { character in
+            let scalars = character.unicodeScalars
+            return scalars.first?.properties.isEmojiPresentation == true || (scalars.count > 1 && scalars.first?.properties.isEmoji == true && scalars.first?.isASCII == false)
+                || scalars.contains { $0.value == 0x20E3 }
+        }
+    }
     static func inline(_ text: String, mentions: [Int64: String] = [:], hashtagLinks: Bool = true, calendarLinks: Bool = false, highlightBroadcastMentions: Bool = true, profileIDs: Set<Int64> = []) -> AttributedString {
         let source = text as NSString
         var result = AttributedString()
@@ -336,7 +349,7 @@ struct NativeFormattedMessageBlock: View {
                     NativeCopyCodeButton(code: block.text).fixedSize()
                 }
                 ScrollView(.horizontal) {
-                    Text(verbatim: block.text).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                    Text(verbatim: block.displayedCode).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }.padding(12).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 7))

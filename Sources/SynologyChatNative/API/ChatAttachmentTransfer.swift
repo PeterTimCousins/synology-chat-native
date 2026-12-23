@@ -193,7 +193,7 @@ extension ChatAPIClient {
             upload.httpBody = nil
             // Keep operation routing in the query before the server parses the streamed multipart body.
             guard var routing = URLComponents(url: upload.url!, resolvingAgainstBaseURL: false) else { throw ChatAPIError.invalidResponse }
-            routing.queryItems = (routing.queryItems ?? []) + [URLQueryItem(name: "api", value: "SYNO.Chat.Post"),
+            routing.serverQueryItems = (routing.queryItems ?? []) + [URLQueryItem(name: "api", value: "SYNO.Chat.Post"),
                 URLQueryItem(name: "method", value: "create"), URLQueryItem(name: "version", value: "5")]
             guard let url = routing.url else { throw ChatAPIError.invalidResponse };upload.url = url
             try ChatAttachmentSelection.requireAvailable([prepared.body])
@@ -418,7 +418,7 @@ extension ChatAPIClient {
                 try file.requireUnchanged()
                 var upload = try requestForCall(api:"SYNO.Chat.Post.Vote",method:"create",version:1);upload.httpBody = nil
                 guard let original = upload.url,var routing = URLComponents(url:original,resolvingAgainstBaseURL:false) else { throw ChatAPIError.invalidResponse }
-                routing.queryItems = (routing.queryItems ?? []) + [URLQueryItem(name:"api",value:"SYNO.Chat.Post.Vote"),URLQueryItem(name:"method",value:"create"),URLQueryItem(name:"version",value:"1")]
+                routing.serverQueryItems = (routing.queryItems ?? []) + [URLQueryItem(name:"api",value:"SYNO.Chat.Post.Vote"),URLQueryItem(name:"method",value:"create"),URLQueryItem(name:"version",value:"1")]
                 guard let url = routing.url else { throw ChatAPIError.invalidResponse };upload.url = url
                 let size = try FileManager.default.attributesOfItem(atPath:prepared.path)[.size] as? NSNumber
                 guard let size,size.int64Value > 0 else { throw ChatAPIError.invalidResponse }

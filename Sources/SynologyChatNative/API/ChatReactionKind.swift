@@ -68,1790 +68,1811 @@ struct ChatReactionKind: Hashable, Identifiable, CaseIterable, RawRepresentable 
         guard let kind = byName[name.lowercased()], kind.category != "flags" else { return nil }
         return kind
     }
-    static let allCases: [Self] = [
-        .init("grinning", "😀", "people", 0, false),
-        .init("grimacing", "😬", "people", 0, false),
-        .init("grin", "😁", "people", 0, false),
-        .init("joy", "😂", "people", 0, false),
-        .init("smiley", "😃", "people", 0, false),
-        .init("smile", "😄", "people", 0, false),
-        .init("sweat_smile", "😅", "people", 0, false),
-        .init("laughing", "😆", "people", 0, false),
-        .init("innocent", "😇", "people", 0, false),
-        .init("wink", "😉", "people", 0, false),
-        .init("blush", "😊", "people", 0, false),
-        .init("slight_smile", "🙂", "people", 0, false),
-        .init("upside_down", "🙃", "people", 0, false),
-        .init("relaxed", "☺", "people", 0, false),
-        .init("yum", "😋", "people", 0, false),
-        .init("relieved", "😌", "people", 0, false),
-        .init("heart_eyes", "😍", "people", 0, false),
-        .init("kissing_heart", "😘", "people", 0, false),
-        .init("kissing", "😗", "people", 0, false),
-        .init("kissing_smiling_eyes", "😙", "people", 0, false),
-        .init("kissing_closed_eyes", "😚", "people", 0, false),
-        .init("stuck_out_tongue_winking_eye", "😜", "people", 0, false),
-        .init("stuck_out_tongue_closed_eyes", "😝", "people", 0, false),
-        .init("stuck_out_tongue", "😛", "people", 0, false),
-        .init("money_mouth", "🤑", "people", 0, false),
-        .init("nerd", "🤓", "people", 0, false),
-        .init("sunglasses", "😎", "people", 0, false),
-        .init("hugging", "🤗", "people", 0, false),
-        .init("smirk", "😏", "people", 0, false),
-        .init("no_mouth", "😶", "people", 0, false),
-        .init("neutral_face", "😐", "people", 0, false),
-        .init("expressionless", "😑", "people", 0, false),
-        .init("unamused", "😒", "people", 0, false),
-        .init("rolling_eyes", "🙄", "people", 0, false),
-        .init("thinking", "🤔", "people", 0, false),
-        .init("flushed", "😳", "people", 0, false),
-        .init("disappointed", "😞", "people", 0, false),
-        .init("worried", "😟", "people", 0, false),
-        .init("angry", "😠", "people", 0, false),
-        .init("rage", "😡", "people", 0, false),
-        .init("pensive", "😔", "people", 0, false),
-        .init("confused", "😕", "people", 0, false),
-        .init("slight_frown", "🙁", "people", 0, false),
-        .init("frowning2", "☹", "people", 0, false),
-        .init("persevere", "😣", "people", 0, false),
-        .init("confounded", "😖", "people", 0, false),
-        .init("tired_face", "😫", "people", 0, false),
-        .init("weary", "😩", "people", 0, false),
-        .init("triumph", "😤", "people", 0, false),
-        .init("open_mouth", "😮", "people", 0, false),
-        .init("scream", "😱", "people", 0, false),
-        .init("fearful", "😨", "people", 0, false),
-        .init("cold_sweat", "😰", "people", 0, false),
-        .init("hushed", "😯", "people", 0, false),
-        .init("frowning", "😦", "people", 0, false),
-        .init("anguished", "😧", "people", 0, false),
-        .init("cry", "😢", "people", 0, false),
-        .init("disappointed_relieved", "😥", "people", 0, false),
-        .init("sleepy", "😪", "people", 0, false),
-        .init("sweat", "😓", "people", 0, false),
-        .init("sob", "😭", "people", 0, false),
-        .init("dizzy_face", "😵", "people", 0, false),
-        .init("astonished", "😲", "people", 0, false),
-        .init("zipper_mouth", "🤐", "people", 0, false),
-        .init("mask", "😷", "people", 0, false),
-        .init("thermometer_face", "🤒", "people", 0, false),
-        .init("head_bandage", "🤕", "people", 0, false),
-        .init("sleeping", "😴", "people", 0, false),
-        .init("zzz", "💤", "people", 0, false),
-        .init("poop", "💩", "people", 0, false),
-        .init("smiling_imp", "😈", "people", 0, false),
-        .init("imp", "👿", "people", 0, false),
-        .init("japanese_ogre", "👹", "people", 0, false),
-        .init("japanese_goblin", "👺", "people", 0, false),
-        .init("skull", "💀", "people", 0, false),
-        .init("ghost", "👻", "people", 0, false),
-        .init("alien", "👽", "people", 0, false),
-        .init("robot", "🤖", "people", 0, false),
-        .init("smiley_cat", "😺", "people", 0, false),
-        .init("smile_cat", "😸", "people", 0, false),
-        .init("joy_cat", "😹", "people", 0, false),
-        .init("heart_eyes_cat", "😻", "people", 0, false),
-        .init("smirk_cat", "😼", "people", 0, false),
-        .init("kissing_cat", "😽", "people", 0, false),
-        .init("scream_cat", "🙀", "people", 0, false),
-        .init("crying_cat_face", "😿", "people", 0, false),
-        .init("pouting_cat", "😾", "people", 0, false),
-        .init("raised_hands", "🙌", "people", 0, true),
-        .init("clap", "👏", "people", 0, true),
-        .init("wave", "👋", "people", 0, true),
-        .init("thumbsup", "👍", "people", 0, true),
-        .init("thumbsdown", "👎", "people", 0, true),
-        .init("punch", "👊", "people", 0, true),
-        .init("fist", "✊", "people", 0, true),
-        .init("v", "✌", "people", 0, true),
-        .init("ok_hand", "👌", "people", 0, true),
-        .init("raised_hand", "✋", "people", 0, true),
-        .init("open_hands", "👐", "people", 0, true),
-        .init("muscle", "💪", "people", 0, true),
-        .init("pray", "🙏", "people", 0, true),
-        .init("point_up", "☝", "people", 0, true),
-        .init("point_up_2", "👆", "people", 0, true),
-        .init("point_down", "👇", "people", 0, true),
-        .init("point_left", "👈", "people", 0, true),
-        .init("point_right", "👉", "people", 0, true),
-        .init("middle_finger", "🖕", "people", 0, true),
-        .init("hand_splayed", "🖐", "people", 0, true),
-        .init("metal", "🤘", "people", 0, true),
-        .init("vulcan", "🖖", "people", 0, true),
-        .init("writing_hand", "✍", "people", 0, true),
-        .init("nail_care", "💅", "people", 0, true),
-        .init("lips", "👄", "people", 0, false),
-        .init("tongue", "👅", "people", 0, false),
-        .init("ear", "👂", "people", 0, true),
-        .init("nose", "👃", "people", 0, true),
-        .init("eye", "👁", "people", 0, false),
-        .init("eyes", "👀", "people", 0, false),
-        .init("bust_in_silhouette", "👤", "people", 0, false),
-        .init("busts_in_silhouette", "👥", "people", 0, false),
-        .init("speaking_head", "🗣", "people", 0, false),
-        .init("baby", "👶", "people", 0, true),
-        .init("boy", "👦", "people", 0, true),
-        .init("girl", "👧", "people", 0, true),
-        .init("man", "👨", "people", 0, true),
-        .init("woman", "👩", "people", 0, true),
-        .init("person_with_blond_hair", "👱", "people", 0, true),
-        .init("older_man", "👴", "people", 0, true),
-        .init("older_woman", "👵", "people", 0, true),
-        .init("man_with_gua_pi_mao", "👲", "people", 0, true),
-        .init("man_with_turban", "👳", "people", 0, true),
-        .init("cop", "👮", "people", 0, true),
-        .init("construction_worker", "👷", "people", 0, true),
-        .init("guardsman", "💂", "people", 0, true),
-        .init("spy", "🕵", "people", 0, true),
-        .init("santa", "🎅", "people", 0, true),
-        .init("angel", "👼", "people", 0, true),
-        .init("princess", "👸", "people", 0, true),
-        .init("bride_with_veil", "👰", "people", 0, true),
-        .init("walking", "🚶", "people", 0, true),
-        .init("runner", "🏃", "people", 0, true),
-        .init("dancer", "💃", "people", 0, true),
-        .init("dancers", "👯", "people", 0, false),
-        .init("couple", "👫", "people", 0, false),
-        .init("two_men_holding_hands", "👬", "people", 0, false),
-        .init("two_women_holding_hands", "👭", "people", 0, false),
-        .init("bow", "🙇", "people", 0, true),
-        .init("information_desk_person", "💁", "people", 0, true),
-        .init("no_good", "🙅", "people", 0, true),
-        .init("ok_woman", "🙆", "people", 0, true),
-        .init("raising_hand", "🙋", "people", 0, true),
-        .init("person_with_pouting_face", "🙎", "people", 0, true),
-        .init("person_frowning", "🙍", "people", 0, true),
-        .init("haircut", "💇", "people", 0, true),
-        .init("massage", "💆", "people", 0, true),
-        .init("couple_with_heart", "💑", "people", 0, false),
-        .init("couple_ww", "👩❤👩", "people", 0, false),
-        .init("couple_mm", "👨❤👨", "people", 0, false),
-        .init("couplekiss", "💏", "people", 0, false),
-        .init("kiss_ww", "👩❤💋👩", "people", 0, false),
-        .init("kiss_mm", "👨❤💋👨", "people", 0, false),
-        .init("family", "👪", "people", 0, false),
-        .init("family_mwg", "👨👩👧", "people", 0, false),
-        .init("family_mwgb", "👨👩👧👦", "people", 0, false),
-        .init("family_mwbb", "👨👩👦👦", "people", 0, false),
-        .init("family_mwgg", "👨👩👧👧", "people", 0, false),
-        .init("family_wwb", "👩👩👦", "people", 0, false),
-        .init("family_wwg", "👩👩👧", "people", 0, false),
-        .init("family_wwgb", "👩👩👧👦", "people", 0, false),
-        .init("family_wwbb", "👩👩👦👦", "people", 0, false),
-        .init("family_wwgg", "👩👩👧👧", "people", 0, false),
-        .init("family_mmb", "👨👨👦", "people", 0, false),
-        .init("family_mmg", "👨👨👧", "people", 0, false),
-        .init("family_mmgb", "👨👨👧👦", "people", 0, false),
-        .init("family_mmbb", "👨👨👦👦", "people", 0, false),
-        .init("family_mmgg", "👨👨👧👧", "people", 0, false),
-        .init("womans_clothes", "👚", "people", 0, false),
-        .init("shirt", "👕", "people", 0, false),
-        .init("jeans", "👖", "people", 0, false),
-        .init("necktie", "👔", "people", 0, false),
-        .init("dress", "👗", "people", 0, false),
-        .init("bikini", "👙", "people", 0, false),
-        .init("kimono", "👘", "people", 0, false),
-        .init("lipstick", "💄", "people", 0, false),
-        .init("kiss", "💋", "people", 0, false),
-        .init("footprints", "👣", "people", 0, false),
-        .init("high_heel", "👠", "people", 0, false),
-        .init("sandal", "👡", "people", 0, false),
-        .init("boot", "👢", "people", 0, false),
-        .init("mans_shoe", "👞", "people", 0, false),
-        .init("athletic_shoe", "👟", "people", 0, false),
-        .init("womans_hat", "👒", "people", 0, false),
-        .init("tophat", "🎩", "people", 0, false),
-        .init("helmet_with_cross", "⛑", "people", 0, false),
-        .init("mortar_board", "🎓", "people", 0, false),
-        .init("crown", "👑", "people", 0, false),
-        .init("school_satchel", "🎒", "people", 0, false),
-        .init("pouch", "👝", "people", 0, false),
-        .init("purse", "👛", "people", 0, false),
-        .init("handbag", "👜", "people", 0, false),
-        .init("briefcase", "💼", "people", 0, false),
-        .init("eyeglasses", "👓", "people", 0, false),
-        .init("dark_sunglasses", "🕶", "people", 0, false),
-        .init("ring", "💍", "people", 0, false),
-        .init("closed_umbrella", "🌂", "people", 0, false),
-        .init("raised_hands_tone1", "🙌🏻", "people", 1, false),
-        .init("raised_hands_tone2", "🙌🏼", "people", 2, false),
-        .init("raised_hands_tone3", "🙌🏽", "people", 3, false),
-        .init("raised_hands_tone4", "🙌🏾", "people", 4, false),
-        .init("raised_hands_tone5", "🙌🏿", "people", 5, false),
-        .init("clap_tone1", "👏🏻", "people", 1, false),
-        .init("clap_tone2", "👏🏼", "people", 2, false),
-        .init("clap_tone3", "👏🏽", "people", 3, false),
-        .init("clap_tone4", "👏🏾", "people", 4, false),
-        .init("clap_tone5", "👏🏿", "people", 5, false),
-        .init("wave_tone1", "👋🏻", "people", 1, false),
-        .init("wave_tone2", "👋🏼", "people", 2, false),
-        .init("wave_tone3", "👋🏽", "people", 3, false),
-        .init("wave_tone4", "👋🏾", "people", 4, false),
-        .init("wave_tone5", "👋🏿", "people", 5, false),
-        .init("thumbsup_tone1", "👍🏻", "people", 1, false),
-        .init("thumbsup_tone2", "👍🏼", "people", 2, false),
-        .init("thumbsup_tone3", "👍🏽", "people", 3, false),
-        .init("thumbsup_tone4", "👍🏾", "people", 4, false),
-        .init("thumbsup_tone5", "👍🏿", "people", 5, false),
-        .init("thumbsdown_tone1", "👎🏻", "people", 1, false),
-        .init("thumbsdown_tone2", "👎🏼", "people", 2, false),
-        .init("thumbsdown_tone3", "👎🏽", "people", 3, false),
-        .init("thumbsdown_tone4", "👎🏾", "people", 4, false),
-        .init("thumbsdown_tone5", "👎🏿", "people", 5, false),
-        .init("punch_tone1", "👊🏻", "people", 1, false),
-        .init("punch_tone2", "👊🏼", "people", 2, false),
-        .init("punch_tone3", "👊🏽", "people", 3, false),
-        .init("punch_tone4", "👊🏾", "people", 4, false),
-        .init("punch_tone5", "👊🏿", "people", 5, false),
-        .init("fist_tone1", "✊🏻", "people", 1, false),
-        .init("fist_tone2", "✊🏼", "people", 2, false),
-        .init("fist_tone3", "✊🏽", "people", 3, false),
-        .init("fist_tone4", "✊🏾", "people", 4, false),
-        .init("fist_tone5", "✊🏿", "people", 5, false),
-        .init("v_tone1", "✌🏻", "people", 1, false),
-        .init("v_tone2", "✌🏼", "people", 2, false),
-        .init("v_tone3", "✌🏽", "people", 3, false),
-        .init("v_tone4", "✌🏾", "people", 4, false),
-        .init("v_tone5", "✌🏿", "people", 5, false),
-        .init("ok_hand_tone1", "👌🏻", "people", 1, false),
-        .init("ok_hand_tone2", "👌🏼", "people", 2, false),
-        .init("ok_hand_tone3", "👌🏽", "people", 3, false),
-        .init("ok_hand_tone4", "👌🏾", "people", 4, false),
-        .init("ok_hand_tone5", "👌🏿", "people", 5, false),
-        .init("raised_hand_tone1", "✋🏻", "people", 1, false),
-        .init("raised_hand_tone2", "✋🏼", "people", 2, false),
-        .init("raised_hand_tone3", "✋🏽", "people", 3, false),
-        .init("raised_hand_tone4", "✋🏾", "people", 4, false),
-        .init("raised_hand_tone5", "✋🏿", "people", 5, false),
-        .init("open_hands_tone1", "👐🏻", "people", 1, false),
-        .init("open_hands_tone2", "👐🏼", "people", 2, false),
-        .init("open_hands_tone3", "👐🏽", "people", 3, false),
-        .init("open_hands_tone4", "👐🏾", "people", 4, false),
-        .init("open_hands_tone5", "👐🏿", "people", 5, false),
-        .init("muscle_tone1", "💪🏻", "people", 1, false),
-        .init("muscle_tone2", "💪🏼", "people", 2, false),
-        .init("muscle_tone3", "💪🏽", "people", 3, false),
-        .init("muscle_tone4", "💪🏾", "people", 4, false),
-        .init("muscle_tone5", "💪🏿", "people", 5, false),
-        .init("pray_tone1", "🙏🏻", "people", 1, false),
-        .init("pray_tone2", "🙏🏼", "people", 2, false),
-        .init("pray_tone3", "🙏🏽", "people", 3, false),
-        .init("pray_tone4", "🙏🏾", "people", 4, false),
-        .init("pray_tone5", "🙏🏿", "people", 5, false),
-        .init("point_up_tone1", "☝🏻", "people", 1, false),
-        .init("point_up_tone2", "☝🏼", "people", 2, false),
-        .init("point_up_tone3", "☝🏽", "people", 3, false),
-        .init("point_up_tone4", "☝🏾", "people", 4, false),
-        .init("point_up_tone5", "☝🏿", "people", 5, false),
-        .init("point_up_2_tone1", "👆🏻", "people", 1, false),
-        .init("point_up_2_tone2", "👆🏼", "people", 2, false),
-        .init("point_up_2_tone3", "👆🏽", "people", 3, false),
-        .init("point_up_2_tone4", "👆🏾", "people", 4, false),
-        .init("point_up_2_tone5", "👆🏿", "people", 5, false),
-        .init("point_down_tone1", "👇🏻", "people", 1, false),
-        .init("point_down_tone2", "👇🏼", "people", 2, false),
-        .init("point_down_tone3", "👇🏽", "people", 3, false),
-        .init("point_down_tone4", "👇🏾", "people", 4, false),
-        .init("point_down_tone5", "👇🏿", "people", 5, false),
-        .init("point_left_tone1", "👈🏻", "people", 1, false),
-        .init("point_left_tone2", "👈🏼", "people", 2, false),
-        .init("point_left_tone3", "👈🏽", "people", 3, false),
-        .init("point_left_tone4", "👈🏾", "people", 4, false),
-        .init("point_left_tone5", "👈🏿", "people", 5, false),
-        .init("point_right_tone1", "👉🏻", "people", 1, false),
-        .init("point_right_tone2", "👉🏼", "people", 2, false),
-        .init("point_right_tone3", "👉🏽", "people", 3, false),
-        .init("point_right_tone4", "👉🏾", "people", 4, false),
-        .init("point_right_tone5", "👉🏿", "people", 5, false),
-        .init("middle_finger_tone1", "🖕🏻", "people", 1, false),
-        .init("middle_finger_tone2", "🖕🏼", "people", 2, false),
-        .init("middle_finger_tone3", "🖕🏽", "people", 3, false),
-        .init("middle_finger_tone4", "🖕🏾", "people", 4, false),
-        .init("middle_finger_tone5", "🖕🏿", "people", 5, false),
-        .init("hand_splayed_tone1", "🖐🏻", "people", 1, false),
-        .init("hand_splayed_tone2", "🖐🏼", "people", 2, false),
-        .init("hand_splayed_tone3", "🖐🏽", "people", 3, false),
-        .init("hand_splayed_tone4", "🖐🏾", "people", 4, false),
-        .init("hand_splayed_tone5", "🖐🏿", "people", 5, false),
-        .init("metal_tone1", "🤘🏻", "people", 1, false),
-        .init("metal_tone2", "🤘🏼", "people", 2, false),
-        .init("metal_tone3", "🤘🏽", "people", 3, false),
-        .init("metal_tone4", "🤘🏾", "people", 4, false),
-        .init("metal_tone5", "🤘🏿", "people", 5, false),
-        .init("vulcan_tone1", "🖖🏻", "people", 1, false),
-        .init("vulcan_tone2", "🖖🏼", "people", 2, false),
-        .init("vulcan_tone3", "🖖🏽", "people", 3, false),
-        .init("vulcan_tone4", "🖖🏾", "people", 4, false),
-        .init("vulcan_tone5", "🖖🏿", "people", 5, false),
-        .init("writing_hand_tone1", "✍🏻", "people", 1, false),
-        .init("writing_hand_tone2", "✍🏼", "people", 2, false),
-        .init("writing_hand_tone3", "✍🏽", "people", 3, false),
-        .init("writing_hand_tone4", "✍🏾", "people", 4, false),
-        .init("writing_hand_tone5", "✍🏿", "people", 5, false),
-        .init("nail_care_tone1", "💅🏻", "people", 1, false),
-        .init("nail_care_tone2", "💅🏼", "people", 2, false),
-        .init("nail_care_tone3", "💅🏽", "people", 3, false),
-        .init("nail_care_tone4", "💅🏾", "people", 4, false),
-        .init("nail_care_tone5", "💅🏿", "people", 5, false),
-        .init("ear_tone1", "👂🏻", "people", 1, false),
-        .init("ear_tone2", "👂🏼", "people", 2, false),
-        .init("ear_tone3", "👂🏽", "people", 3, false),
-        .init("ear_tone4", "👂🏾", "people", 4, false),
-        .init("ear_tone5", "👂🏿", "people", 5, false),
-        .init("nose_tone1", "👃🏻", "people", 1, false),
-        .init("nose_tone2", "👃🏼", "people", 2, false),
-        .init("nose_tone3", "👃🏽", "people", 3, false),
-        .init("nose_tone4", "👃🏾", "people", 4, false),
-        .init("nose_tone5", "👃🏿", "people", 5, false),
-        .init("baby_tone1", "👶🏻", "people", 1, false),
-        .init("baby_tone2", "👶🏼", "people", 2, false),
-        .init("baby_tone3", "👶🏽", "people", 3, false),
-        .init("baby_tone4", "👶🏾", "people", 4, false),
-        .init("baby_tone5", "👶🏿", "people", 5, false),
-        .init("boy_tone1", "👦🏻", "people", 1, false),
-        .init("boy_tone2", "👦🏼", "people", 2, false),
-        .init("boy_tone3", "👦🏽", "people", 3, false),
-        .init("boy_tone4", "👦🏾", "people", 4, false),
-        .init("boy_tone5", "👦🏿", "people", 5, false),
-        .init("girl_tone1", "👧🏻", "people", 1, false),
-        .init("girl_tone2", "👧🏼", "people", 2, false),
-        .init("girl_tone3", "👧🏽", "people", 3, false),
-        .init("girl_tone4", "👧🏾", "people", 4, false),
-        .init("girl_tone5", "👧🏿", "people", 5, false),
-        .init("man_tone1", "👨🏻", "people", 1, false),
-        .init("man_tone2", "👨🏼", "people", 2, false),
-        .init("man_tone3", "👨🏽", "people", 3, false),
-        .init("man_tone4", "👨🏾", "people", 4, false),
-        .init("man_tone5", "👨🏿", "people", 5, false),
-        .init("woman_tone1", "👩🏻", "people", 1, false),
-        .init("woman_tone2", "👩🏼", "people", 2, false),
-        .init("woman_tone3", "👩🏽", "people", 3, false),
-        .init("woman_tone4", "👩🏾", "people", 4, false),
-        .init("woman_tone5", "👩🏿", "people", 5, false),
-        .init("person_with_blond_hair_tone1", "👱🏻", "people", 1, false),
-        .init("person_with_blond_hair_tone2", "👱🏼", "people", 2, false),
-        .init("person_with_blond_hair_tone3", "👱🏽", "people", 3, false),
-        .init("person_with_blond_hair_tone4", "👱🏾", "people", 4, false),
-        .init("person_with_blond_hair_tone5", "👱🏿", "people", 5, false),
-        .init("older_man_tone1", "👴🏻", "people", 1, false),
-        .init("older_man_tone2", "👴🏼", "people", 2, false),
-        .init("older_man_tone3", "👴🏽", "people", 3, false),
-        .init("older_man_tone4", "👴🏾", "people", 4, false),
-        .init("older_man_tone5", "👴🏿", "people", 5, false),
-        .init("older_woman_tone1", "👵🏻", "people", 1, false),
-        .init("older_woman_tone2", "👵🏼", "people", 2, false),
-        .init("older_woman_tone3", "👵🏽", "people", 3, false),
-        .init("older_woman_tone4", "👵🏾", "people", 4, false),
-        .init("older_woman_tone5", "👵🏿", "people", 5, false),
-        .init("man_with_gua_pi_mao_tone1", "👲🏻", "people", 1, false),
-        .init("man_with_gua_pi_mao_tone2", "👲🏼", "people", 2, false),
-        .init("man_with_gua_pi_mao_tone3", "👲🏽", "people", 3, false),
-        .init("man_with_gua_pi_mao_tone4", "👲🏾", "people", 4, false),
-        .init("man_with_gua_pi_mao_tone5", "👲🏿", "people", 5, false),
-        .init("man_with_turban_tone1", "👳🏻", "people", 1, false),
-        .init("man_with_turban_tone2", "👳🏼", "people", 2, false),
-        .init("man_with_turban_tone3", "👳🏽", "people", 3, false),
-        .init("man_with_turban_tone4", "👳🏾", "people", 4, false),
-        .init("man_with_turban_tone5", "👳🏿", "people", 5, false),
-        .init("cop_tone1", "👮🏻", "people", 1, false),
-        .init("cop_tone2", "👮🏼", "people", 2, false),
-        .init("cop_tone3", "👮🏽", "people", 3, false),
-        .init("cop_tone4", "👮🏾", "people", 4, false),
-        .init("cop_tone5", "👮🏿", "people", 5, false),
-        .init("construction_worker_tone1", "👷🏻", "people", 1, false),
-        .init("construction_worker_tone2", "👷🏼", "people", 2, false),
-        .init("construction_worker_tone3", "👷🏽", "people", 3, false),
-        .init("construction_worker_tone4", "👷🏾", "people", 4, false),
-        .init("construction_worker_tone5", "👷🏿", "people", 5, false),
-        .init("guardsman_tone1", "💂🏻", "people", 1, false),
-        .init("guardsman_tone2", "💂🏼", "people", 2, false),
-        .init("guardsman_tone3", "💂🏽", "people", 3, false),
-        .init("guardsman_tone4", "💂🏾", "people", 4, false),
-        .init("guardsman_tone5", "💂🏿", "people", 5, false),
-        .init("santa_tone1", "🎅🏻", "people", 1, false),
-        .init("santa_tone2", "🎅🏼", "people", 2, false),
-        .init("santa_tone3", "🎅🏽", "people", 3, false),
-        .init("santa_tone4", "🎅🏾", "people", 4, false),
-        .init("santa_tone5", "🎅🏿", "people", 5, false),
-        .init("angel_tone1", "👼🏻", "people", 1, false),
-        .init("angel_tone2", "👼🏼", "people", 2, false),
-        .init("angel_tone3", "👼🏽", "people", 3, false),
-        .init("angel_tone4", "👼🏾", "people", 4, false),
-        .init("angel_tone5", "👼🏿", "people", 5, false),
-        .init("princess_tone1", "👸🏻", "people", 1, false),
-        .init("princess_tone2", "👸🏼", "people", 2, false),
-        .init("princess_tone3", "👸🏽", "people", 3, false),
-        .init("princess_tone4", "👸🏾", "people", 4, false),
-        .init("princess_tone5", "👸🏿", "people", 5, false),
-        .init("bride_with_veil_tone1", "👰🏻", "people", 1, false),
-        .init("bride_with_veil_tone2", "👰🏼", "people", 2, false),
-        .init("bride_with_veil_tone3", "👰🏽", "people", 3, false),
-        .init("bride_with_veil_tone4", "👰🏾", "people", 4, false),
-        .init("bride_with_veil_tone5", "👰🏿", "people", 5, false),
-        .init("walking_tone1", "🚶🏻", "people", 1, false),
-        .init("walking_tone2", "🚶🏼", "people", 2, false),
-        .init("walking_tone3", "🚶🏽", "people", 3, false),
-        .init("walking_tone4", "🚶🏾", "people", 4, false),
-        .init("walking_tone5", "🚶🏿", "people", 5, false),
-        .init("runner_tone1", "🏃🏻", "people", 1, false),
-        .init("runner_tone2", "🏃🏼", "people", 2, false),
-        .init("runner_tone3", "🏃🏽", "people", 3, false),
-        .init("runner_tone4", "🏃🏾", "people", 4, false),
-        .init("runner_tone5", "🏃🏿", "people", 5, false),
-        .init("dancer_tone1", "💃🏻", "people", 1, false),
-        .init("dancer_tone2", "💃🏼", "people", 2, false),
-        .init("dancer_tone3", "💃🏽", "people", 3, false),
-        .init("dancer_tone4", "💃🏾", "people", 4, false),
-        .init("dancer_tone5", "💃🏿", "people", 5, false),
-        .init("bow_tone1", "🙇🏻", "people", 1, false),
-        .init("bow_tone2", "🙇🏼", "people", 2, false),
-        .init("bow_tone3", "🙇🏽", "people", 3, false),
-        .init("bow_tone4", "🙇🏾", "people", 4, false),
-        .init("bow_tone5", "🙇🏿", "people", 5, false),
-        .init("information_desk_person_tone1", "💁🏻", "people", 1, false),
-        .init("information_desk_person_tone2", "💁🏼", "people", 2, false),
-        .init("information_desk_person_tone3", "💁🏽", "people", 3, false),
-        .init("information_desk_person_tone4", "💁🏾", "people", 4, false),
-        .init("information_desk_person_tone5", "💁🏿", "people", 5, false),
-        .init("no_good_tone1", "🙅🏻", "people", 1, false),
-        .init("no_good_tone2", "🙅🏼", "people", 2, false),
-        .init("no_good_tone3", "🙅🏽", "people", 3, false),
-        .init("no_good_tone4", "🙅🏾", "people", 4, false),
-        .init("no_good_tone5", "🙅🏿", "people", 5, false),
-        .init("ok_woman_tone1", "🙆🏻", "people", 1, false),
-        .init("ok_woman_tone2", "🙆🏼", "people", 2, false),
-        .init("ok_woman_tone3", "🙆🏽", "people", 3, false),
-        .init("ok_woman_tone4", "🙆🏾", "people", 4, false),
-        .init("ok_woman_tone5", "🙆🏿", "people", 5, false),
-        .init("raising_hand_tone1", "🙋🏻", "people", 1, false),
-        .init("raising_hand_tone2", "🙋🏼", "people", 2, false),
-        .init("raising_hand_tone3", "🙋🏽", "people", 3, false),
-        .init("raising_hand_tone4", "🙋🏾", "people", 4, false),
-        .init("raising_hand_tone5", "🙋🏿", "people", 5, false),
-        .init("person_with_pouting_face_tone1", "🙎🏻", "people", 1, false),
-        .init("person_with_pouting_face_tone2", "🙎🏼", "people", 2, false),
-        .init("person_with_pouting_face_tone3", "🙎🏽", "people", 3, false),
-        .init("person_with_pouting_face_tone4", "🙎🏾", "people", 4, false),
-        .init("person_with_pouting_face_tone5", "🙎🏿", "people", 5, false),
-        .init("person_frowning_tone1", "🙍🏻", "people", 1, false),
-        .init("person_frowning_tone2", "🙍🏼", "people", 2, false),
-        .init("person_frowning_tone3", "🙍🏽", "people", 3, false),
-        .init("person_frowning_tone5", "🙍🏿", "people", 5, false),
-        .init("haircut_tone1", "💇🏻", "people", 1, false),
-        .init("haircut_tone2", "💇🏼", "people", 2, false),
-        .init("haircut_tone3", "💇🏽", "people", 3, false),
-        .init("haircut_tone4", "💇🏾", "people", 4, false),
-        .init("haircut_tone5", "💇🏿", "people", 5, false),
-        .init("massage_tone1", "💆🏻", "people", 1, false),
-        .init("massage_tone2", "💆🏼", "people", 2, false),
-        .init("massage_tone3", "💆🏽", "people", 3, false),
-        .init("massage_tone4", "💆🏾", "people", 4, false),
-        .init("massage_tone5", "💆🏿", "people", 5, false),
-        .init("spy_tone1", "🕵🏻", "people", 1, false),
-        .init("spy_tone2", "🕵🏼", "people", 2, false),
-        .init("spy_tone3", "🕵🏽", "people", 3, false),
-        .init("spy_tone4", "🕵🏾", "people", 4, false),
-        .init("spy_tone5", "🕵🏿", "people", 5, false),
-        .init("prince_tone1", "🤴🏻", "people", 1, false),
-        .init("prince_tone2", "🤴🏼", "people", 2, false),
-        .init("prince_tone3", "🤴🏽", "people", 3, false),
-        .init("prince_tone4", "🤴🏾", "people", 4, false),
-        .init("prince_tone5", "🤴🏿", "people", 5, false),
-        .init("mrs_claus_tone1", "🤶🏻", "people", 1, false),
-        .init("mrs_claus_tone2", "🤶🏼", "people", 2, false),
-        .init("mrs_claus_tone3", "🤶🏽", "people", 3, false),
-        .init("mrs_claus_tone4", "🤶🏾", "people", 4, false),
-        .init("mrs_claus_tone5", "🤶🏿", "people", 5, false),
-        .init("man_in_tuxedo_tone1", "🤵🏻", "people", 1, false),
-        .init("man_in_tuxedo_tone2", "🤵🏼", "people", 2, false),
-        .init("man_in_tuxedo_tone3", "🤵🏽", "people", 3, false),
-        .init("man_in_tuxedo_tone4", "🤵🏾", "people", 4, false),
-        .init("man_in_tuxedo_tone5", "🤵🏿", "people", 5, false),
-        .init("shrug_tone1", "🤷🏻", "people", 1, false),
-        .init("shrug_tone2", "🤷🏼", "people", 2, false),
-        .init("shrug_tone3", "🤷🏽", "people", 3, false),
-        .init("shrug_tone4", "🤷🏾", "people", 4, false),
-        .init("shrug_tone5", "🤷🏿", "people", 5, false),
-        .init("face_palm_tone1", "🤦🏻", "people", 1, false),
-        .init("face_palm_tone2", "🤦🏼", "people", 2, false),
-        .init("face_palm_tone3", "🤦🏽", "people", 3, false),
-        .init("face_palm_tone4", "🤦🏾", "people", 4, false),
-        .init("face_palm_tone5", "🤦🏿", "people", 5, false),
-        .init("pregnant_woman_tone1", "🤰🏻", "people", 1, false),
-        .init("pregnant_woman_tone2", "🤰🏼", "people", 2, false),
-        .init("pregnant_woman_tone3", "🤰🏽", "people", 3, false),
-        .init("pregnant_woman_tone4", "🤰🏾", "people", 4, false),
-        .init("pregnant_woman_tone5", "🤰🏿", "people", 5, false),
-        .init("selfie_tone1", "🤳🏻", "people", 1, false),
-        .init("selfie_tone2", "🤳🏼", "people", 2, false),
-        .init("selfie_tone3", "🤳🏽", "people", 3, false),
-        .init("selfie_tone4", "🤳🏾", "people", 4, false),
-        .init("selfie_tone5", "🤳🏿", "people", 5, false),
-        .init("fingers_crossed_tone1", "🤞🏻", "people", 1, false),
-        .init("fingers_crossed_tone2", "🤞🏼", "people", 2, false),
-        .init("fingers_crossed_tone3", "🤞🏽", "people", 3, false),
-        .init("fingers_crossed_tone4", "🤞🏾", "people", 4, false),
-        .init("fingers_crossed_tone5", "🤞🏿", "people", 5, false),
-        .init("call_me_tone1", "🤙🏻", "people", 1, false),
-        .init("call_me_tone2", "🤙🏼", "people", 2, false),
-        .init("call_me_tone3", "🤙🏽", "people", 3, false),
-        .init("call_me_tone4", "🤙🏾", "people", 4, false),
-        .init("call_me_tone5", "🤙🏿", "people", 5, false),
-        .init("left_facing_fist_tone1", "🤛🏻", "people", 1, false),
-        .init("left_facing_fist_tone2", "🤛🏼", "people", 2, false),
-        .init("left_facing_fist_tone3", "🤛🏽", "people", 3, false),
-        .init("left_facing_fist_tone4", "🤛🏾", "people", 4, false),
-        .init("left_facing_fist_tone5", "🤛🏿", "people", 5, false),
-        .init("right_facing_fist_tone1", "🤜🏻", "people", 1, false),
-        .init("right_facing_fist_tone2", "🤜🏼", "people", 2, false),
-        .init("right_facing_fist_tone3", "🤜🏽", "people", 3, false),
-        .init("right_facing_fist_tone4", "🤜🏾", "people", 4, false),
-        .init("right_facing_fist_tone5", "🤜🏿", "people", 5, false),
-        .init("raised_back_of_hand_tone1", "🤚🏻", "people", 1, false),
-        .init("raised_back_of_hand_tone2", "🤚🏼", "people", 2, false),
-        .init("raised_back_of_hand_tone3", "🤚🏽", "people", 3, false),
-        .init("raised_back_of_hand_tone4", "🤚🏾", "people", 4, false),
-        .init("raised_back_of_hand_tone5", "🤚🏿", "people", 5, false),
-        .init("handshake_tone1", "🤝🏻", "people", 1, false),
-        .init("handshake_tone2", "🤝🏼", "people", 2, false),
-        .init("handshake_tone3", "🤝🏽", "people", 3, false),
-        .init("handshake_tone4", "🤝🏾", "people", 4, false),
-        .init("handshake_tone5", "🤝🏿", "people", 5, false),
-        .init("cowboy", "🤠", "people", 0, false),
-        .init("clown", "🤡", "people", 0, false),
-        .init("nauseated_face", "🤢", "people", 0, false),
-        .init("rofl", "🤣", "people", 0, false),
-        .init("drooling_face", "🤤", "people", 0, false),
-        .init("lying_face", "🤥", "people", 0, false),
-        .init("sneezing_face", "🤧", "people", 0, false),
-        .init("prince", "🤴", "people", 0, true),
-        .init("man_in_tuxedo", "🤵", "people", 0, true),
-        .init("mrs_claus", "🤶", "people", 0, true),
-        .init("face_palm", "🤦", "people", 0, true),
-        .init("shrug", "🤷", "people", 0, true),
-        .init("pregnant_woman", "🤰", "people", 0, true),
-        .init("selfie", "🤳", "people", 0, true),
-        .init("man_dancing", "🕺", "people", 0, true),
-        .init("call_me", "🤙", "people", 0, true),
-        .init("raised_back_of_hand", "🤚", "people", 0, true),
-        .init("left_facing_fist", "🤛", "people", 0, true),
-        .init("right_facing_fist", "🤜", "people", 0, true),
-        .init("handshake", "🤝", "people", 0, true),
-        .init("fingers_crossed", "🤞", "people", 0, true),
-        .init("dog", "🐶", "nature", 0, false),
-        .init("cat", "🐱", "nature", 0, false),
-        .init("mouse", "🐭", "nature", 0, false),
-        .init("hamster", "🐹", "nature", 0, false),
-        .init("rabbit", "🐰", "nature", 0, false),
-        .init("bear", "🐻", "nature", 0, false),
-        .init("panda_face", "🐼", "nature", 0, false),
-        .init("koala", "🐨", "nature", 0, false),
-        .init("tiger", "🐯", "nature", 0, false),
-        .init("lion_face", "🦁", "nature", 0, false),
-        .init("cow", "🐮", "nature", 0, false),
-        .init("pig", "🐷", "nature", 0, false),
-        .init("pig_nose", "🐽", "nature", 0, false),
-        .init("frog", "🐸", "nature", 0, false),
-        .init("octopus", "🐙", "nature", 0, false),
-        .init("monkey_face", "🐵", "nature", 0, false),
-        .init("see_no_evil", "🙈", "nature", 0, false),
-        .init("hear_no_evil", "🙉", "nature", 0, false),
-        .init("speak_no_evil", "🙊", "nature", 0, false),
-        .init("monkey", "🐒", "nature", 0, false),
-        .init("chicken", "🐔", "nature", 0, false),
-        .init("penguin", "🐧", "nature", 0, false),
-        .init("bird", "🐦", "nature", 0, false),
-        .init("baby_chick", "🐤", "nature", 0, false),
-        .init("hatching_chick", "🐣", "nature", 0, false),
-        .init("hatched_chick", "🐥", "nature", 0, false),
-        .init("wolf", "🐺", "nature", 0, false),
-        .init("boar", "🐗", "nature", 0, false),
-        .init("horse", "🐴", "nature", 0, false),
-        .init("unicorn", "🦄", "nature", 0, false),
-        .init("bee", "🐝", "nature", 0, false),
-        .init("bug", "🐛", "nature", 0, false),
-        .init("snail", "🐌", "nature", 0, false),
-        .init("beetle", "🐞", "nature", 0, false),
-        .init("ant", "🐜", "nature", 0, false),
-        .init("spider", "🕷", "nature", 0, false),
-        .init("scorpion", "🦂", "nature", 0, false),
-        .init("crab", "🦀", "nature", 0, false),
-        .init("snake", "🐍", "nature", 0, false),
-        .init("turtle", "🐢", "nature", 0, false),
-        .init("tropical_fish", "🐠", "nature", 0, false),
-        .init("fish", "🐟", "nature", 0, false),
-        .init("blowfish", "🐡", "nature", 0, false),
-        .init("dolphin", "🐬", "nature", 0, false),
-        .init("whale", "🐳", "nature", 0, false),
-        .init("whale2", "🐋", "nature", 0, false),
-        .init("crocodile", "🐊", "nature", 0, false),
-        .init("leopard", "🐆", "nature", 0, false),
-        .init("tiger2", "🐅", "nature", 0, false),
-        .init("water_buffalo", "🐃", "nature", 0, false),
-        .init("ox", "🐂", "nature", 0, false),
-        .init("cow2", "🐄", "nature", 0, false),
-        .init("dromedary_camel", "🐪", "nature", 0, false),
-        .init("camel", "🐫", "nature", 0, false),
-        .init("elephant", "🐘", "nature", 0, false),
-        .init("goat", "🐐", "nature", 0, false),
-        .init("ram", "🐏", "nature", 0, false),
-        .init("sheep", "🐑", "nature", 0, false),
-        .init("racehorse", "🐎", "nature", 0, false),
-        .init("pig2", "🐖", "nature", 0, false),
-        .init("rat", "🐀", "nature", 0, false),
-        .init("mouse2", "🐁", "nature", 0, false),
-        .init("rooster", "🐓", "nature", 0, false),
-        .init("turkey", "🦃", "nature", 0, false),
-        .init("dove", "🕊", "nature", 0, false),
-        .init("dog2", "🐕", "nature", 0, false),
-        .init("poodle", "🐩", "nature", 0, false),
-        .init("cat2", "🐈", "nature", 0, false),
-        .init("rabbit2", "🐇", "nature", 0, false),
-        .init("chipmunk", "🐿", "nature", 0, false),
-        .init("feet", "🐾", "nature", 0, false),
-        .init("dragon", "🐉", "nature", 0, false),
-        .init("dragon_face", "🐲", "nature", 0, false),
-        .init("cactus", "🌵", "nature", 0, false),
-        .init("christmas_tree", "🎄", "nature", 0, false),
-        .init("evergreen_tree", "🌲", "nature", 0, false),
-        .init("deciduous_tree", "🌳", "nature", 0, false),
-        .init("palm_tree", "🌴", "nature", 0, false),
-        .init("seedling", "🌱", "nature", 0, false),
-        .init("herb", "🌿", "nature", 0, false),
-        .init("shamrock", "☘", "nature", 0, false),
-        .init("four_leaf_clover", "🍀", "nature", 0, false),
-        .init("bamboo", "🎍", "nature", 0, false),
-        .init("tanabata_tree", "🎋", "nature", 0, false),
-        .init("leaves", "🍃", "nature", 0, false),
-        .init("fallen_leaf", "🍂", "nature", 0, false),
-        .init("maple_leaf", "🍁", "nature", 0, false),
-        .init("ear_of_rice", "🌾", "nature", 0, false),
-        .init("hibiscus", "🌺", "nature", 0, false),
-        .init("sunflower", "🌻", "nature", 0, false),
-        .init("rose", "🌹", "nature", 0, false),
-        .init("tulip", "🌷", "nature", 0, false),
-        .init("blossom", "🌼", "nature", 0, false),
-        .init("cherry_blossom", "🌸", "nature", 0, false),
-        .init("bouquet", "💐", "nature", 0, false),
-        .init("mushroom", "🍄", "nature", 0, false),
-        .init("chestnut", "🌰", "nature", 0, false),
-        .init("jack_o_lantern", "🎃", "nature", 0, false),
-        .init("shell", "🐚", "nature", 0, false),
-        .init("spider_web", "🕸", "nature", 0, false),
-        .init("earth_americas", "🌎", "nature", 0, false),
-        .init("earth_africa", "🌍", "nature", 0, false),
-        .init("earth_asia", "🌏", "nature", 0, false),
-        .init("full_moon", "🌕", "nature", 0, false),
-        .init("waning_gibbous_moon", "🌖", "nature", 0, false),
-        .init("last_quarter_moon", "🌗", "nature", 0, false),
-        .init("waning_crescent_moon", "🌘", "nature", 0, false),
-        .init("new_moon", "🌑", "nature", 0, false),
-        .init("waxing_crescent_moon", "🌒", "nature", 0, false),
-        .init("first_quarter_moon", "🌓", "nature", 0, false),
-        .init("waxing_gibbous_moon", "🌔", "nature", 0, false),
-        .init("new_moon_with_face", "🌚", "nature", 0, false),
-        .init("full_moon_with_face", "🌝", "nature", 0, false),
-        .init("first_quarter_moon_with_face", "🌛", "nature", 0, false),
-        .init("last_quarter_moon_with_face", "🌜", "nature", 0, false),
-        .init("sun_with_face", "🌞", "nature", 0, false),
-        .init("crescent_moon", "🌙", "nature", 0, false),
-        .init("star", "⭐", "nature", 0, false),
-        .init("star2", "🌟", "nature", 0, false),
-        .init("dizzy", "💫", "nature", 0, false),
-        .init("sparkles", "✨", "nature", 0, false),
-        .init("comet", "☄", "nature", 0, false),
-        .init("sunny", "☀", "nature", 0, false),
-        .init("white_sun_small_cloud", "🌤", "nature", 0, false),
-        .init("partly_sunny", "⛅", "nature", 0, false),
-        .init("white_sun_cloud", "🌥", "nature", 0, false),
-        .init("white_sun_rain_cloud", "🌦", "nature", 0, false),
-        .init("cloud", "☁", "nature", 0, false),
-        .init("cloud_rain", "🌧", "nature", 0, false),
-        .init("thunder_cloud_rain", "⛈", "nature", 0, false),
-        .init("cloud_lightning", "🌩", "nature", 0, false),
-        .init("zap", "⚡", "nature", 0, false),
-        .init("fire", "🔥", "nature", 0, false),
-        .init("boom", "💥", "nature", 0, false),
-        .init("snowflake", "❄", "nature", 0, false),
-        .init("cloud_snow", "🌨", "nature", 0, false),
-        .init("snowman2", "☃", "nature", 0, false),
-        .init("snowman", "⛄", "nature", 0, false),
-        .init("wind_blowing_face", "🌬", "nature", 0, false),
-        .init("dash", "💨", "nature", 0, false),
-        .init("cloud_tornado", "🌪", "nature", 0, false),
-        .init("fog", "🌫", "nature", 0, false),
-        .init("umbrella2", "☂", "nature", 0, false),
-        .init("umbrella", "☔", "nature", 0, false),
-        .init("droplet", "💧", "nature", 0, false),
-        .init("sweat_drops", "💦", "nature", 0, false),
-        .init("ocean", "🌊", "nature", 0, false),
-        .init("eagle", "🦅", "nature", 0, false),
-        .init("duck", "🦆", "nature", 0, false),
-        .init("bat", "🦇", "nature", 0, false),
-        .init("shark", "🦈", "nature", 0, false),
-        .init("owl", "🦉", "nature", 0, false),
-        .init("fox", "🦊", "nature", 0, false),
-        .init("butterfly", "🦋", "nature", 0, false),
-        .init("deer", "🦌", "nature", 0, false),
-        .init("gorilla", "🦍", "nature", 0, false),
-        .init("lizard", "🦎", "nature", 0, false),
-        .init("rhino", "🦏", "nature", 0, false),
-        .init("wilted_rose", "🥀", "nature", 0, false),
-        .init("shrimp", "🦐", "nature", 0, false),
-        .init("squid", "🦑", "nature", 0, false),
-        .init("green_apple", "🍏", "food", 0, false),
-        .init("apple", "🍎", "food", 0, false),
-        .init("pear", "🍐", "food", 0, false),
-        .init("tangerine", "🍊", "food", 0, false),
-        .init("lemon", "🍋", "food", 0, false),
-        .init("banana", "🍌", "food", 0, false),
-        .init("watermelon", "🍉", "food", 0, false),
-        .init("grapes", "🍇", "food", 0, false),
-        .init("strawberry", "🍓", "food", 0, false),
-        .init("melon", "🍈", "food", 0, false),
-        .init("cherries", "🍒", "food", 0, false),
-        .init("peach", "🍑", "food", 0, false),
-        .init("pineapple", "🍍", "food", 0, false),
-        .init("tomato", "🍅", "food", 0, false),
-        .init("eggplant", "🍆", "food", 0, false),
-        .init("hot_pepper", "🌶", "food", 0, false),
-        .init("corn", "🌽", "food", 0, false),
-        .init("sweet_potato", "🍠", "food", 0, false),
-        .init("honey_pot", "🍯", "food", 0, false),
-        .init("bread", "🍞", "food", 0, false),
-        .init("cheese", "🧀", "food", 0, false),
-        .init("poultry_leg", "🍗", "food", 0, false),
-        .init("meat_on_bone", "🍖", "food", 0, false),
-        .init("fried_shrimp", "🍤", "food", 0, false),
-        .init("cooking", "🍳", "food", 0, false),
-        .init("hamburger", "🍔", "food", 0, false),
-        .init("fries", "🍟", "food", 0, false),
-        .init("hotdog", "🌭", "food", 0, false),
-        .init("pizza", "🍕", "food", 0, false),
-        .init("spaghetti", "🍝", "food", 0, false),
-        .init("taco", "🌮", "food", 0, false),
-        .init("burrito", "🌯", "food", 0, false),
-        .init("ramen", "🍜", "food", 0, false),
-        .init("stew", "🍲", "food", 0, false),
-        .init("fish_cake", "🍥", "food", 0, false),
-        .init("sushi", "🍣", "food", 0, false),
-        .init("bento", "🍱", "food", 0, false),
-        .init("curry", "🍛", "food", 0, false),
-        .init("rice_ball", "🍙", "food", 0, false),
-        .init("rice", "🍚", "food", 0, false),
-        .init("rice_cracker", "🍘", "food", 0, false),
-        .init("oden", "🍢", "food", 0, false),
-        .init("dango", "🍡", "food", 0, false),
-        .init("shaved_ice", "🍧", "food", 0, false),
-        .init("ice_cream", "🍨", "food", 0, false),
-        .init("icecream", "🍦", "food", 0, false),
-        .init("cake", "🍰", "food", 0, false),
-        .init("birthday", "🎂", "food", 0, false),
-        .init("custard", "🍮", "food", 0, false),
-        .init("candy", "🍬", "food", 0, false),
-        .init("lollipop", "🍭", "food", 0, false),
-        .init("chocolate_bar", "🍫", "food", 0, false),
-        .init("popcorn", "🍿", "food", 0, false),
-        .init("doughnut", "🍩", "food", 0, false),
-        .init("cookie", "🍪", "food", 0, false),
-        .init("beer", "🍺", "food", 0, false),
-        .init("beers", "🍻", "food", 0, false),
-        .init("wine_glass", "🍷", "food", 0, false),
-        .init("cocktail", "🍸", "food", 0, false),
-        .init("tropical_drink", "🍹", "food", 0, false),
-        .init("champagne", "🍾", "food", 0, false),
-        .init("sake", "🍶", "food", 0, false),
-        .init("tea", "🍵", "food", 0, false),
-        .init("coffee", "☕", "food", 0, false),
-        .init("baby_bottle", "🍼", "food", 0, false),
-        .init("fork_and_knife", "🍴", "food", 0, false),
-        .init("fork_knife_plate", "🍽", "food", 0, false),
-        .init("croissant", "🥐", "food", 0, false),
-        .init("avocado", "🥑", "food", 0, false),
-        .init("cucumber", "🥒", "food", 0, false),
-        .init("bacon", "🥓", "food", 0, false),
-        .init("potato", "🥔", "food", 0, false),
-        .init("carrot", "🥕", "food", 0, false),
-        .init("french_bread", "🥖", "food", 0, false),
-        .init("salad", "🥗", "food", 0, false),
-        .init("shallow_pan_of_food", "🥘", "food", 0, false),
-        .init("stuffed_flatbread", "🥙", "food", 0, false),
-        .init("champagne_glass", "🥂", "food", 0, false),
-        .init("tumbler_glass", "🥃", "food", 0, false),
-        .init("spoon", "🥄", "food", 0, false),
-        .init("egg", "🥚", "food", 0, false),
-        .init("milk", "🥛", "food", 0, false),
-        .init("peanuts", "🥜", "food", 0, false),
-        .init("kiwi", "🥝", "food", 0, false),
-        .init("pancakes", "🥞", "food", 0, false),
-        .init("soccer", "⚽", "activity", 0, false),
-        .init("basketball", "🏀", "activity", 0, false),
-        .init("football", "🏈", "activity", 0, false),
-        .init("baseball", "⚾", "activity", 0, false),
-        .init("tennis", "🎾", "activity", 0, false),
-        .init("volleyball", "🏐", "activity", 0, false),
-        .init("rugby_football", "🏉", "activity", 0, false),
-        .init("8ball", "🎱", "activity", 0, false),
-        .init("golf", "⛳", "activity", 0, false),
-        .init("golfer", "🏌", "activity", 0, false),
-        .init("ping_pong", "🏓", "activity", 0, false),
-        .init("badminton", "🏸", "activity", 0, false),
-        .init("hockey", "🏒", "activity", 0, false),
-        .init("field_hockey", "🏑", "activity", 0, false),
-        .init("cricket", "🏏", "activity", 0, false),
-        .init("ski", "🎿", "activity", 0, false),
-        .init("skier", "⛷", "activity", 0, false),
-        .init("snowboarder", "🏂", "activity", 0, false),
-        .init("ice_skate", "⛸", "activity", 0, false),
-        .init("bow_and_arrow", "🏹", "activity", 0, false),
-        .init("fishing_pole_and_fish", "🎣", "activity", 0, false),
-        .init("rowboat", "🚣", "activity", 0, true),
-        .init("swimmer", "🏊", "activity", 0, true),
-        .init("surfer", "🏄", "activity", 0, true),
-        .init("bath", "🛀", "activity", 0, true),
-        .init("basketball_player", "⛹", "activity", 0, true),
-        .init("lifter", "🏋", "activity", 0, true),
-        .init("bicyclist", "🚴", "activity", 0, true),
-        .init("mountain_bicyclist", "🚵", "activity", 0, true),
-        .init("horse_racing", "🏇", "activity", 0, true),
-        .init("levitate", "🕴", "activity", 0, false),
-        .init("trophy", "🏆", "activity", 0, false),
-        .init("running_shirt_with_sash", "🎽", "activity", 0, false),
-        .init("medal", "🏅", "activity", 0, false),
-        .init("military_medal", "🎖", "activity", 0, false),
-        .init("reminder_ribbon", "🎗", "activity", 0, false),
-        .init("rosette", "🏵", "activity", 0, false),
-        .init("ticket", "🎫", "activity", 0, false),
-        .init("tickets", "🎟", "activity", 0, false),
-        .init("performing_arts", "🎭", "activity", 0, false),
-        .init("art", "🎨", "activity", 0, false),
-        .init("circus_tent", "🎪", "activity", 0, false),
-        .init("microphone", "🎤", "activity", 0, false),
-        .init("headphones", "🎧", "activity", 0, false),
-        .init("musical_score", "🎼", "activity", 0, false),
-        .init("musical_keyboard", "🎹", "activity", 0, false),
-        .init("saxophone", "🎷", "activity", 0, false),
-        .init("trumpet", "🎺", "activity", 0, false),
-        .init("guitar", "🎸", "activity", 0, false),
-        .init("violin", "🎻", "activity", 0, false),
-        .init("clapper", "🎬", "activity", 0, false),
-        .init("video_game", "🎮", "activity", 0, false),
-        .init("space_invader", "👾", "activity", 0, false),
-        .init("dart", "🎯", "activity", 0, false),
-        .init("game_die", "🎲", "activity", 0, false),
-        .init("slot_machine", "🎰", "activity", 0, false),
-        .init("bowling", "🎳", "activity", 0, false),
-        .init("rowboat_tone1", "🚣🏻", "activity", 1, false),
-        .init("rowboat_tone2", "🚣🏼", "activity", 2, false),
-        .init("rowboat_tone3", "🚣🏽", "activity", 3, false),
-        .init("rowboat_tone4", "🚣🏾", "activity", 4, false),
-        .init("rowboat_tone5", "🚣🏿", "activity", 5, false),
-        .init("swimmer_tone1", "🏊🏻", "activity", 1, false),
-        .init("swimmer_tone2", "🏊🏼", "activity", 2, false),
-        .init("swimmer_tone3", "🏊🏽", "activity", 3, false),
-        .init("swimmer_tone4", "🏊🏾", "activity", 4, false),
-        .init("swimmer_tone5", "🏊🏿", "activity", 5, false),
-        .init("surfer_tone1", "🏄🏻", "activity", 1, false),
-        .init("surfer_tone2", "🏄🏼", "activity", 2, false),
-        .init("surfer_tone3", "🏄🏽", "activity", 3, false),
-        .init("surfer_tone4", "🏄🏾", "activity", 4, false),
-        .init("surfer_tone5", "🏄🏿", "activity", 5, false),
-        .init("bath_tone1", "🛀🏻", "activity", 1, false),
-        .init("bath_tone2", "🛀🏼", "activity", 2, false),
-        .init("bath_tone3", "🛀🏽", "activity", 3, false),
-        .init("bath_tone4", "🛀🏾", "activity", 4, false),
-        .init("bath_tone5", "🛀🏿", "activity", 5, false),
-        .init("basketball_player_tone1", "⛹🏻", "activity", 1, false),
-        .init("basketball_player_tone2", "⛹🏼", "activity", 2, false),
-        .init("basketball_player_tone3", "⛹🏽", "activity", 3, false),
-        .init("basketball_player_tone4", "⛹🏾", "activity", 4, false),
-        .init("basketball_player_tone5", "⛹🏿", "activity", 5, false),
-        .init("lifter_tone1", "🏋🏻", "activity", 1, false),
-        .init("lifter_tone2", "🏋🏼", "activity", 2, false),
-        .init("lifter_tone3", "🏋🏽", "activity", 3, false),
-        .init("lifter_tone4", "🏋🏾", "activity", 4, false),
-        .init("lifter_tone5", "🏋🏿", "activity", 5, false),
-        .init("bicyclist_tone1", "🚴🏻", "activity", 1, false),
-        .init("bicyclist_tone2", "🚴🏼", "activity", 2, false),
-        .init("bicyclist_tone3", "🚴🏽", "activity", 3, false),
-        .init("bicyclist_tone4", "🚴🏾", "activity", 4, false),
-        .init("bicyclist_tone5", "🚴🏿", "activity", 5, false),
-        .init("mountain_bicyclist_tone1", "🚵🏻", "activity", 1, false),
-        .init("mountain_bicyclist_tone2", "🚵🏼", "activity", 2, false),
-        .init("mountain_bicyclist_tone3", "🚵🏽", "activity", 3, false),
-        .init("mountain_bicyclist_tone4", "🚵🏾", "activity", 4, false),
-        .init("mountain_bicyclist_tone5", "🚵🏿", "activity", 5, false),
-        .init("horse_racing_tone1", "🏇🏻", "activity", 1, false),
-        .init("horse_racing_tone2", "🏇🏼", "activity", 2, false),
-        .init("horse_racing_tone3", "🏇🏽", "activity", 3, false),
-        .init("horse_racing_tone4", "🏇🏾", "activity", 4, false),
-        .init("horse_racing_tone5", "🏇🏿", "activity", 5, false),
-        .init("man_dancing_tone1", "🕺🏻", "activity", 1, false),
-        .init("man_dancing_tone2", "🕺🏼", "activity", 2, false),
-        .init("man_dancing_tone3", "🕺🏽", "activity", 3, false),
-        .init("man_dancing_tone4", "🕺🏾", "activity", 4, false),
-        .init("man_dancing_tone5", "🕺🏿", "activity", 5, false),
-        .init("cartwheel_tone1", "🤸🏻", "activity", 1, false),
-        .init("cartwheel_tone2", "🤸🏼", "activity", 2, false),
-        .init("cartwheel_tone3", "🤸🏽", "activity", 3, false),
-        .init("cartwheel_tone4", "🤸🏾", "activity", 4, false),
-        .init("cartwheel_tone5", "🤸🏿", "activity", 5, false),
-        .init("wrestlers_tone1", "🤼🏻", "activity", 1, false),
-        .init("wrestlers_tone2", "🤼🏼", "activity", 2, false),
-        .init("wrestlers_tone3", "🤼🏽", "activity", 3, false),
-        .init("wrestlers_tone4", "🤼🏾", "activity", 4, false),
-        .init("wrestlers_tone5", "🤼🏿", "activity", 5, false),
-        .init("water_polo_tone1", "🤽🏻", "activity", 1, false),
-        .init("water_polo_tone2", "🤽🏼", "activity", 2, false),
-        .init("water_polo_tone3", "🤽🏽", "activity", 3, false),
-        .init("water_polo_tone4", "🤽🏾", "activity", 4, false),
-        .init("water_polo_tone5", "🤽🏿", "activity", 5, false),
-        .init("handball_tone1", "🤾🏻", "activity", 1, false),
-        .init("handball_tone2", "🤾🏼", "activity", 2, false),
-        .init("handball_tone3", "🤾🏽", "activity", 3, false),
-        .init("handball_tone4", "🤾🏾", "activity", 4, false),
-        .init("handball_tone5", "🤾🏿", "activity", 5, false),
-        .init("juggling_tone1", "🤹🏻", "activity", 1, false),
-        .init("juggling_tone2", "🤹🏼", "activity", 2, false),
-        .init("juggling_tone3", "🤹🏽", "activity", 3, false),
-        .init("juggling_tone4", "🤹🏾", "activity", 4, false),
-        .init("juggling_tone5", "🤹🏿", "activity", 5, false),
-        .init("cartwheel", "🤸", "activity", 0, true),
-        .init("juggling", "🤹", "activity", 0, true),
-        .init("wrestlers", "🤼", "activity", 0, true),
-        .init("boxing_glove", "🥊", "activity", 0, false),
-        .init("martial_arts_uniform", "🥋", "activity", 0, false),
-        .init("water_polo", "🤽", "activity", 0, true),
-        .init("handball", "🤾", "activity", 0, true),
-        .init("goal", "🥅", "activity", 0, false),
-        .init("fencer", "🤺", "activity", 0, false),
-        .init("first_place", "🥇", "activity", 0, false),
-        .init("third_place", "🥉", "activity", 0, false),
-        .init("drum", "🥁", "activity", 0, false),
-        .init("red_car", "🚗", "travel", 0, false),
-        .init("taxi", "🚕", "travel", 0, false),
-        .init("blue_car", "🚙", "travel", 0, false),
-        .init("bus", "🚌", "travel", 0, false),
-        .init("trolleybus", "🚎", "travel", 0, false),
-        .init("race_car", "🏎", "travel", 0, false),
-        .init("police_car", "🚓", "travel", 0, false),
-        .init("ambulance", "🚑", "travel", 0, false),
-        .init("fire_engine", "🚒", "travel", 0, false),
-        .init("minibus", "🚐", "travel", 0, false),
-        .init("truck", "🚚", "travel", 0, false),
-        .init("articulated_lorry", "🚛", "travel", 0, false),
-        .init("tractor", "🚜", "travel", 0, false),
-        .init("motorcycle", "🏍", "travel", 0, false),
-        .init("bike", "🚲", "travel", 0, false),
-        .init("rotating_light", "🚨", "travel", 0, false),
-        .init("oncoming_police_car", "🚔", "travel", 0, false),
-        .init("oncoming_bus", "🚍", "travel", 0, false),
-        .init("oncoming_automobile", "🚘", "travel", 0, false),
-        .init("oncoming_taxi", "🚖", "travel", 0, false),
-        .init("aerial_tramway", "🚡", "travel", 0, false),
-        .init("mountain_cableway", "🚠", "travel", 0, false),
-        .init("suspension_railway", "🚟", "travel", 0, false),
-        .init("railway_car", "🚃", "travel", 0, false),
-        .init("train", "🚋", "travel", 0, false),
-        .init("monorail", "🚝", "travel", 0, false),
-        .init("bullettrain_side", "🚄", "travel", 0, false),
-        .init("bullettrain_front", "🚅", "travel", 0, false),
-        .init("light_rail", "🚈", "travel", 0, false),
-        .init("mountain_railway", "🚞", "travel", 0, false),
-        .init("steam_locomotive", "🚂", "travel", 0, false),
-        .init("train2", "🚆", "travel", 0, false),
-        .init("metro", "🚇", "travel", 0, false),
-        .init("tram", "🚊", "travel", 0, false),
-        .init("station", "🚉", "travel", 0, false),
-        .init("helicopter", "🚁", "travel", 0, false),
-        .init("airplane_small", "🛩", "travel", 0, false),
-        .init("airplane", "✈", "travel", 0, false),
-        .init("airplane_departure", "🛫", "travel", 0, false),
-        .init("airplane_arriving", "🛬", "travel", 0, false),
-        .init("sailboat", "⛵", "travel", 0, false),
-        .init("motorboat", "🛥", "travel", 0, false),
-        .init("speedboat", "🚤", "travel", 0, false),
-        .init("ferry", "⛴", "travel", 0, false),
-        .init("cruise_ship", "🛳", "travel", 0, false),
-        .init("rocket", "🚀", "travel", 0, false),
-        .init("satellite_orbital", "🛰", "travel", 0, false),
-        .init("seat", "💺", "travel", 0, false),
-        .init("anchor", "⚓", "travel", 0, false),
-        .init("construction", "🚧", "travel", 0, false),
-        .init("fuelpump", "⛽", "travel", 0, false),
-        .init("busstop", "🚏", "travel", 0, false),
-        .init("vertical_traffic_light", "🚦", "travel", 0, false),
-        .init("traffic_light", "🚥", "travel", 0, false),
-        .init("checkered_flag", "🏁", "travel", 0, false),
-        .init("ship", "🚢", "travel", 0, false),
-        .init("ferris_wheel", "🎡", "travel", 0, false),
-        .init("roller_coaster", "🎢", "travel", 0, false),
-        .init("carousel_horse", "🎠", "travel", 0, false),
-        .init("construction_site", "🏗", "travel", 0, false),
-        .init("foggy", "🌁", "travel", 0, false),
-        .init("tokyo_tower", "🗼", "travel", 0, false),
-        .init("factory", "🏭", "travel", 0, false),
-        .init("fountain", "⛲", "travel", 0, false),
-        .init("rice_scene", "🎑", "travel", 0, false),
-        .init("mountain", "⛰", "travel", 0, false),
-        .init("mountain_snow", "🏔", "travel", 0, false),
-        .init("mount_fuji", "🗻", "travel", 0, false),
-        .init("volcano", "🌋", "travel", 0, false),
-        .init("japan", "🗾", "travel", 0, false),
-        .init("camping", "🏕", "travel", 0, false),
-        .init("tent", "⛺", "travel", 0, false),
-        .init("park", "🏞", "travel", 0, false),
-        .init("motorway", "🛣", "travel", 0, false),
-        .init("railway_track", "🛤", "travel", 0, false),
-        .init("sunrise", "🌅", "travel", 0, false),
-        .init("sunrise_over_mountains", "🌄", "travel", 0, false),
-        .init("desert", "🏜", "travel", 0, false),
-        .init("beach", "🏖", "travel", 0, false),
-        .init("island", "🏝", "travel", 0, false),
-        .init("city_sunset", "🌇", "travel", 0, false),
-        .init("city_dusk", "🌆", "travel", 0, false),
-        .init("cityscape", "🏙", "travel", 0, false),
-        .init("night_with_stars", "🌃", "travel", 0, false),
-        .init("bridge_at_night", "🌉", "travel", 0, false),
-        .init("milky_way", "🌌", "travel", 0, false),
-        .init("stars", "🌠", "travel", 0, false),
-        .init("sparkler", "🎇", "travel", 0, false),
-        .init("fireworks", "🎆", "travel", 0, false),
-        .init("rainbow", "🌈", "travel", 0, false),
-        .init("homes", "🏘", "travel", 0, false),
-        .init("european_castle", "🏰", "travel", 0, false),
-        .init("japanese_castle", "🏯", "travel", 0, false),
-        .init("stadium", "🏟", "travel", 0, false),
-        .init("statue_of_liberty", "🗽", "travel", 0, false),
-        .init("house", "🏠", "travel", 0, false),
-        .init("house_with_garden", "🏡", "travel", 0, false),
-        .init("house_abandoned", "🏚", "travel", 0, false),
-        .init("office", "🏢", "travel", 0, false),
-        .init("department_store", "🏬", "travel", 0, false),
-        .init("post_office", "🏣", "travel", 0, false),
-        .init("european_post_office", "🏤", "travel", 0, false),
-        .init("hospital", "🏥", "travel", 0, false),
-        .init("bank", "🏦", "travel", 0, false),
-        .init("hotel", "🏨", "travel", 0, false),
-        .init("convenience_store", "🏪", "travel", 0, false),
-        .init("school", "🏫", "travel", 0, false),
-        .init("love_hotel", "🏩", "travel", 0, false),
-        .init("wedding", "💒", "travel", 0, false),
-        .init("classical_building", "🏛", "travel", 0, false),
-        .init("church", "⛪", "travel", 0, false),
-        .init("mosque", "🕌", "travel", 0, false),
-        .init("synagogue", "🕍", "travel", 0, false),
-        .init("kaaba", "🕋", "travel", 0, false),
-        .init("shinto_shrine", "⛩", "travel", 0, false),
-        .init("scooter", "🛴", "travel", 0, false),
-        .init("motor_scooter", "🛵", "travel", 0, false),
-        .init("canoe", "🛶", "travel", 0, false),
-        .init("watch", "⌚", "objects", 0, false),
-        .init("iphone", "📱", "objects", 0, false),
-        .init("calling", "📲", "objects", 0, false),
-        .init("computer", "💻", "objects", 0, false),
-        .init("keyboard", "⌨", "objects", 0, false),
-        .init("desktop", "🖥", "objects", 0, false),
-        .init("printer", "🖨", "objects", 0, false),
-        .init("mouse_three_button", "🖱", "objects", 0, false),
-        .init("trackball", "🖲", "objects", 0, false),
-        .init("joystick", "🕹", "objects", 0, false),
-        .init("compression", "🗜", "objects", 0, false),
-        .init("minidisc", "💽", "objects", 0, false),
-        .init("floppy_disk", "💾", "objects", 0, false),
-        .init("cd", "💿", "objects", 0, false),
-        .init("dvd", "📀", "objects", 0, false),
-        .init("vhs", "📼", "objects", 0, false),
-        .init("camera", "📷", "objects", 0, false),
-        .init("camera_with_flash", "📸", "objects", 0, false),
-        .init("video_camera", "📹", "objects", 0, false),
-        .init("movie_camera", "🎥", "objects", 0, false),
-        .init("projector", "📽", "objects", 0, false),
-        .init("film_frames", "🎞", "objects", 0, false),
-        .init("telephone_receiver", "📞", "objects", 0, false),
-        .init("telephone", "☎", "objects", 0, false),
-        .init("pager", "📟", "objects", 0, false),
-        .init("fax", "📠", "objects", 0, false),
-        .init("tv", "📺", "objects", 0, false),
-        .init("radio", "📻", "objects", 0, false),
-        .init("microphone2", "🎙", "objects", 0, false),
-        .init("level_slider", "🎚", "objects", 0, false),
-        .init("control_knobs", "🎛", "objects", 0, false),
-        .init("stopwatch", "⏱", "objects", 0, false),
-        .init("timer", "⏲", "objects", 0, false),
-        .init("alarm_clock", "⏰", "objects", 0, false),
-        .init("clock", "🕰", "objects", 0, false),
-        .init("hourglass_flowing_sand", "⏳", "objects", 0, false),
-        .init("hourglass", "⌛", "objects", 0, false),
-        .init("satellite", "📡", "objects", 0, false),
-        .init("battery", "🔋", "objects", 0, false),
-        .init("electric_plug", "🔌", "objects", 0, false),
-        .init("bulb", "💡", "objects", 0, false),
-        .init("flashlight", "🔦", "objects", 0, false),
-        .init("candle", "🕯", "objects", 0, false),
-        .init("wastebasket", "🗑", "objects", 0, false),
-        .init("oil", "🛢", "objects", 0, false),
-        .init("money_with_wings", "💸", "objects", 0, false),
-        .init("dollar", "💵", "objects", 0, false),
-        .init("yen", "💴", "objects", 0, false),
-        .init("euro", "💶", "objects", 0, false),
-        .init("pound", "💷", "objects", 0, false),
-        .init("moneybag", "💰", "objects", 0, false),
-        .init("credit_card", "💳", "objects", 0, false),
-        .init("gem", "💎", "objects", 0, false),
-        .init("scales", "⚖", "objects", 0, false),
-        .init("wrench", "🔧", "objects", 0, false),
-        .init("hammer", "🔨", "objects", 0, false),
-        .init("hammer_pick", "⚒", "objects", 0, false),
-        .init("tools", "🛠", "objects", 0, false),
-        .init("pick", "⛏", "objects", 0, false),
-        .init("nut_and_bolt", "🔩", "objects", 0, false),
-        .init("gear", "⚙", "objects", 0, false),
-        .init("chains", "⛓", "objects", 0, false),
-        .init("gun", "🔫", "objects", 0, false),
-        .init("bomb", "💣", "objects", 0, false),
-        .init("knife", "🔪", "objects", 0, false),
-        .init("dagger", "🗡", "objects", 0, false),
-        .init("crossed_swords", "⚔", "objects", 0, false),
-        .init("shield", "🛡", "objects", 0, false),
-        .init("smoking", "🚬", "objects", 0, false),
-        .init("skull_crossbones", "☠", "objects", 0, false),
-        .init("coffin", "⚰", "objects", 0, false),
-        .init("urn", "⚱", "objects", 0, false),
-        .init("amphora", "🏺", "objects", 0, false),
-        .init("crystal_ball", "🔮", "objects", 0, false),
-        .init("prayer_beads", "📿", "objects", 0, false),
-        .init("barber", "💈", "objects", 0, false),
-        .init("alembic", "⚗", "objects", 0, false),
-        .init("telescope", "🔭", "objects", 0, false),
-        .init("microscope", "🔬", "objects", 0, false),
-        .init("hole", "🕳", "objects", 0, false),
-        .init("pill", "💊", "objects", 0, false),
-        .init("syringe", "💉", "objects", 0, false),
-        .init("thermometer", "🌡", "objects", 0, false),
-        .init("label", "🏷", "objects", 0, false),
-        .init("bookmark", "🔖", "objects", 0, false),
-        .init("toilet", "🚽", "objects", 0, false),
-        .init("shower", "🚿", "objects", 0, false),
-        .init("bathtub", "🛁", "objects", 0, false),
-        .init("key", "🔑", "objects", 0, false),
-        .init("key2", "🗝", "objects", 0, false),
-        .init("couch", "🛋", "objects", 0, false),
-        .init("sleeping_accommodation", "🛌", "objects", 0, false),
-        .init("bed", "🛏", "objects", 0, false),
-        .init("door", "🚪", "objects", 0, false),
-        .init("bellhop", "🛎", "objects", 0, false),
-        .init("frame_photo", "🖼", "objects", 0, false),
-        .init("map", "🗺", "objects", 0, false),
-        .init("beach_umbrella", "⛱", "objects", 0, false),
-        .init("moyai", "🗿", "objects", 0, false),
-        .init("shopping_bags", "🛍", "objects", 0, false),
-        .init("balloon", "🎈", "objects", 0, false),
-        .init("flags", "🎏", "objects", 0, false),
-        .init("ribbon", "🎀", "objects", 0, false),
-        .init("gift", "🎁", "objects", 0, false),
-        .init("confetti_ball", "🎊", "objects", 0, false),
-        .init("tada", "🎉", "objects", 0, false),
-        .init("dolls", "🎎", "objects", 0, false),
-        .init("wind_chime", "🎐", "objects", 0, false),
-        .init("crossed_flags", "🎌", "objects", 0, false),
-        .init("izakaya_lantern", "🏮", "objects", 0, false),
-        .init("envelope", "✉", "objects", 0, false),
-        .init("envelope_with_arrow", "📩", "objects", 0, false),
-        .init("incoming_envelope", "📨", "objects", 0, false),
-        .init("e-mail", "📧", "objects", 0, false),
-        .init("love_letter", "💌", "objects", 0, false),
-        .init("postbox", "📮", "objects", 0, false),
-        .init("mailbox_closed", "📪", "objects", 0, false),
-        .init("mailbox", "📫", "objects", 0, false),
-        .init("mailbox_with_mail", "📬", "objects", 0, false),
-        .init("mailbox_with_no_mail", "📭", "objects", 0, false),
-        .init("package", "📦", "objects", 0, false),
-        .init("postal_horn", "📯", "objects", 0, false),
-        .init("inbox_tray", "📥", "objects", 0, false),
-        .init("outbox_tray", "📤", "objects", 0, false),
-        .init("scroll", "📜", "objects", 0, false),
-        .init("page_with_curl", "📃", "objects", 0, false),
-        .init("bookmark_tabs", "📑", "objects", 0, false),
-        .init("bar_chart", "📊", "objects", 0, false),
-        .init("chart_with_upwards_trend", "📈", "objects", 0, false),
-        .init("chart_with_downwards_trend", "📉", "objects", 0, false),
-        .init("page_facing_up", "📄", "objects", 0, false),
-        .init("date", "📅", "objects", 0, false),
-        .init("calendar", "📆", "objects", 0, false),
-        .init("calendar_spiral", "🗓", "objects", 0, false),
-        .init("card_index", "📇", "objects", 0, false),
-        .init("card_box", "🗃", "objects", 0, false),
-        .init("ballot_box", "🗳", "objects", 0, false),
-        .init("file_cabinet", "🗄", "objects", 0, false),
-        .init("clipboard", "📋", "objects", 0, false),
-        .init("notepad_spiral", "🗒", "objects", 0, false),
-        .init("file_folder", "📁", "objects", 0, false),
-        .init("open_file_folder", "📂", "objects", 0, false),
-        .init("dividers", "🗂", "objects", 0, false),
-        .init("newspaper2", "🗞", "objects", 0, false),
-        .init("newspaper", "📰", "objects", 0, false),
-        .init("notebook", "📓", "objects", 0, false),
-        .init("closed_book", "📕", "objects", 0, false),
-        .init("green_book", "📗", "objects", 0, false),
-        .init("blue_book", "📘", "objects", 0, false),
-        .init("orange_book", "📙", "objects", 0, false),
-        .init("notebook_with_decorative_cover", "📔", "objects", 0, false),
-        .init("ledger", "📒", "objects", 0, false),
-        .init("books", "📚", "objects", 0, false),
-        .init("book", "📖", "objects", 0, false),
-        .init("link", "🔗", "objects", 0, false),
-        .init("paperclip", "📎", "objects", 0, false),
-        .init("paperclips", "🖇", "objects", 0, false),
-        .init("scissors", "✂", "objects", 0, false),
-        .init("triangular_ruler", "📐", "objects", 0, false),
-        .init("straight_ruler", "📏", "objects", 0, false),
-        .init("pushpin", "📌", "objects", 0, false),
-        .init("round_pushpin", "📍", "objects", 0, false),
-        .init("triangular_flag_on_post", "🚩", "objects", 0, false),
-        .init("flag_white", "🏳", "objects", 0, false),
-        .init("flag_black", "🏴", "objects", 0, false),
-        .init("closed_lock_with_key", "🔐", "objects", 0, false),
-        .init("lock", "🔒", "objects", 0, false),
-        .init("unlock", "🔓", "objects", 0, false),
-        .init("lock_with_ink_pen", "🔏", "objects", 0, false),
-        .init("pen_ballpoint", "🖊", "objects", 0, false),
-        .init("pen_fountain", "🖋", "objects", 0, false),
-        .init("black_nib", "✒", "objects", 0, false),
-        .init("pencil", "📝", "objects", 0, false),
-        .init("pencil2", "✏", "objects", 0, false),
-        .init("crayon", "🖍", "objects", 0, false),
-        .init("paintbrush", "🖌", "objects", 0, false),
-        .init("mag", "🔍", "objects", 0, false),
-        .init("mag_right", "🔎", "objects", 0, false),
-        .init("shopping_cart", "🛒", "objects", 0, false),
-        .init("100", "💯", "symbols", 0, false),
-        .init("1234", "🔢", "symbols", 0, false),
-        .init("heart", "❤", "symbols", 0, false),
-        .init("yellow_heart", "💛", "symbols", 0, false),
-        .init("green_heart", "💚", "symbols", 0, false),
-        .init("blue_heart", "💙", "symbols", 0, false),
-        .init("purple_heart", "💜", "symbols", 0, false),
-        .init("broken_heart", "💔", "symbols", 0, false),
-        .init("heart_exclamation", "❣", "symbols", 0, false),
-        .init("two_hearts", "💕", "symbols", 0, false),
-        .init("revolving_hearts", "💞", "symbols", 0, false),
-        .init("heartbeat", "💓", "symbols", 0, false),
-        .init("heartpulse", "💗", "symbols", 0, false),
-        .init("sparkling_heart", "💖", "symbols", 0, false),
-        .init("cupid", "💘", "symbols", 0, false),
-        .init("gift_heart", "💝", "symbols", 0, false),
-        .init("heart_decoration", "💟", "symbols", 0, false),
-        .init("peace", "☮", "symbols", 0, false),
-        .init("cross", "✝", "symbols", 0, false),
-        .init("star_and_crescent", "☪", "symbols", 0, false),
-        .init("om_symbol", "🕉", "symbols", 0, false),
-        .init("wheel_of_dharma", "☸", "symbols", 0, false),
-        .init("star_of_david", "✡", "symbols", 0, false),
-        .init("six_pointed_star", "🔯", "symbols", 0, false),
-        .init("menorah", "🕎", "symbols", 0, false),
-        .init("yin_yang", "☯", "symbols", 0, false),
-        .init("orthodox_cross", "☦", "symbols", 0, false),
-        .init("place_of_worship", "🛐", "symbols", 0, false),
-        .init("ophiuchus", "⛎", "symbols", 0, false),
-        .init("aries", "♈", "symbols", 0, false),
-        .init("taurus", "♉", "symbols", 0, false),
-        .init("gemini", "♊", "symbols", 0, false),
-        .init("cancer", "♋", "symbols", 0, false),
-        .init("leo", "♌", "symbols", 0, false),
-        .init("virgo", "♍", "symbols", 0, false),
-        .init("libra", "♎", "symbols", 0, false),
-        .init("scorpius", "♏", "symbols", 0, false),
-        .init("sagittarius", "♐", "symbols", 0, false),
-        .init("capricorn", "♑", "symbols", 0, false),
-        .init("aquarius", "♒", "symbols", 0, false),
-        .init("pisces", "♓", "symbols", 0, false),
-        .init("id", "🆔", "symbols", 0, false),
-        .init("atom", "⚛", "symbols", 0, false),
-        .init("u7a7a", "🈳", "symbols", 0, false),
-        .init("u5272", "🈹", "symbols", 0, false),
-        .init("radioactive", "☢", "symbols", 0, false),
-        .init("biohazard", "☣", "symbols", 0, false),
-        .init("mobile_phone_off", "📴", "symbols", 0, false),
-        .init("vibration_mode", "📳", "symbols", 0, false),
-        .init("u6709", "🈶", "symbols", 0, false),
-        .init("u7121", "🈚", "symbols", 0, false),
-        .init("u7533", "🈸", "symbols", 0, false),
-        .init("u55b6", "🈺", "symbols", 0, false),
-        .init("u6708", "🈷", "symbols", 0, false),
-        .init("eight_pointed_black_star", "✴", "symbols", 0, false),
-        .init("vs", "🆚", "symbols", 0, false),
-        .init("accept", "🉑", "symbols", 0, false),
-        .init("white_flower", "💮", "symbols", 0, false),
-        .init("ideograph_advantage", "🉐", "symbols", 0, false),
-        .init("secret", "㊙", "symbols", 0, false),
-        .init("congratulations", "㊗", "symbols", 0, false),
-        .init("u5408", "🈴", "symbols", 0, false),
-        .init("u6e80", "🈵", "symbols", 0, false),
-        .init("u7981", "🈲", "symbols", 0, false),
-        .init("a", "🅰", "symbols", 0, false),
-        .init("b", "🅱", "symbols", 0, false),
-        .init("ab", "🆎", "symbols", 0, false),
-        .init("cl", "🆑", "symbols", 0, false),
-        .init("o2", "🅾", "symbols", 0, false),
-        .init("sos", "🆘", "symbols", 0, false),
-        .init("no_entry", "⛔", "symbols", 0, false),
-        .init("name_badge", "📛", "symbols", 0, false),
-        .init("no_entry_sign", "🚫", "symbols", 0, false),
-        .init("x", "❌", "symbols", 0, false),
-        .init("o", "⭕", "symbols", 0, false),
-        .init("anger", "💢", "symbols", 0, false),
-        .init("hotsprings", "♨", "symbols", 0, false),
-        .init("no_pedestrians", "🚷", "symbols", 0, false),
-        .init("do_not_litter", "🚯", "symbols", 0, false),
-        .init("no_bicycles", "🚳", "symbols", 0, false),
-        .init("non-potable_water", "🚱", "symbols", 0, false),
-        .init("underage", "🔞", "symbols", 0, false),
-        .init("no_mobile_phones", "📵", "symbols", 0, false),
-        .init("exclamation", "❗", "symbols", 0, false),
-        .init("grey_exclamation", "❕", "symbols", 0, false),
-        .init("question", "❓", "symbols", 0, false),
-        .init("grey_question", "❔", "symbols", 0, false),
-        .init("bangbang", "‼", "symbols", 0, false),
-        .init("interrobang", "⁉", "symbols", 0, false),
-        .init("low_brightness", "🔅", "symbols", 0, false),
-        .init("high_brightness", "🔆", "symbols", 0, false),
-        .init("trident", "🔱", "symbols", 0, false),
-        .init("fleur-de-lis", "⚜", "symbols", 0, false),
-        .init("part_alternation_mark", "〽", "symbols", 0, false),
-        .init("warning", "⚠", "symbols", 0, false),
-        .init("children_crossing", "🚸", "symbols", 0, false),
-        .init("beginner", "🔰", "symbols", 0, false),
-        .init("recycle", "♻", "symbols", 0, false),
-        .init("u6307", "🈯", "symbols", 0, false),
-        .init("chart", "💹", "symbols", 0, false),
-        .init("sparkle", "❇", "symbols", 0, false),
-        .init("eight_spoked_asterisk", "✳", "symbols", 0, false),
-        .init("negative_squared_cross_mark", "❎", "symbols", 0, false),
-        .init("white_check_mark", "✅", "symbols", 0, false),
-        .init("diamond_shape_with_a_dot_inside", "💠", "symbols", 0, false),
-        .init("cyclone", "🌀", "symbols", 0, false),
-        .init("loop", "➿", "symbols", 0, false),
-        .init("globe_with_meridians", "🌐", "symbols", 0, false),
-        .init("m", "Ⓜ", "symbols", 0, false),
-        .init("atm", "🏧", "symbols", 0, false),
-        .init("sa", "🈂", "symbols", 0, false),
-        .init("passport_control", "🛂", "symbols", 0, false),
-        .init("customs", "🛃", "symbols", 0, false),
-        .init("baggage_claim", "🛄", "symbols", 0, false),
-        .init("left_luggage", "🛅", "symbols", 0, false),
-        .init("wheelchair", "♿", "symbols", 0, false),
-        .init("no_smoking", "🚭", "symbols", 0, false),
-        .init("wc", "🚾", "symbols", 0, false),
-        .init("parking", "🅿", "symbols", 0, false),
-        .init("potable_water", "🚰", "symbols", 0, false),
-        .init("mens", "🚹", "symbols", 0, false),
-        .init("womens", "🚺", "symbols", 0, false),
-        .init("baby_symbol", "🚼", "symbols", 0, false),
-        .init("restroom", "🚻", "symbols", 0, false),
-        .init("put_litter_in_its_place", "🚮", "symbols", 0, false),
-        .init("cinema", "🎦", "symbols", 0, false),
-        .init("signal_strength", "📶", "symbols", 0, false),
-        .init("koko", "🈁", "symbols", 0, false),
-        .init("ng", "🆖", "symbols", 0, false),
-        .init("ok", "🆗", "symbols", 0, false),
-        .init("up", "🆙", "symbols", 0, false),
-        .init("cool", "🆒", "symbols", 0, false),
-        .init("new", "🆕", "symbols", 0, false),
-        .init("free", "🆓", "symbols", 0, false),
-        .init("zero", "0⃣", "symbols", 0, false),
-        .init("one", "1⃣", "symbols", 0, false),
-        .init("two", "2⃣", "symbols", 0, false),
-        .init("three", "3⃣", "symbols", 0, false),
-        .init("four", "4⃣", "symbols", 0, false),
-        .init("five", "5⃣", "symbols", 0, false),
-        .init("six", "6⃣", "symbols", 0, false),
-        .init("seven", "7⃣", "symbols", 0, false),
-        .init("eight", "8⃣", "symbols", 0, false),
-        .init("nine", "9⃣", "symbols", 0, false),
-        .init("keycap_ten", "🔟", "symbols", 0, false),
-        .init("arrow_forward", "▶", "symbols", 0, false),
-        .init("pause_button", "⏸", "symbols", 0, false),
-        .init("play_pause", "⏯", "symbols", 0, false),
-        .init("stop_button", "⏹", "symbols", 0, false),
-        .init("record_button", "⏺", "symbols", 0, false),
-        .init("track_next", "⏭", "symbols", 0, false),
-        .init("track_previous", "⏮", "symbols", 0, false),
-        .init("fast_forward", "⏩", "symbols", 0, false),
-        .init("rewind", "⏪", "symbols", 0, false),
-        .init("twisted_rightwards_arrows", "🔀", "symbols", 0, false),
-        .init("repeat", "🔁", "symbols", 0, false),
-        .init("repeat_one", "🔂", "symbols", 0, false),
-        .init("arrow_backward", "◀", "symbols", 0, false),
-        .init("arrow_up_small", "🔼", "symbols", 0, false),
-        .init("arrow_down_small", "🔽", "symbols", 0, false),
-        .init("arrow_double_up", "⏫", "symbols", 0, false),
-        .init("arrow_double_down", "⏬", "symbols", 0, false),
-        .init("arrow_right", "➡", "symbols", 0, false),
-        .init("arrow_left", "⬅", "symbols", 0, false),
-        .init("arrow_up", "⬆", "symbols", 0, false),
-        .init("arrow_down", "⬇", "symbols", 0, false),
-        .init("arrow_upper_right", "↗", "symbols", 0, false),
-        .init("arrow_lower_right", "↘", "symbols", 0, false),
-        .init("arrow_lower_left", "↙", "symbols", 0, false),
-        .init("arrow_upper_left", "↖", "symbols", 0, false),
-        .init("arrow_up_down", "↕", "symbols", 0, false),
-        .init("left_right_arrow", "↔", "symbols", 0, false),
-        .init("arrows_counterclockwise", "🔄", "symbols", 0, false),
-        .init("arrow_right_hook", "↪", "symbols", 0, false),
-        .init("leftwards_arrow_with_hook", "↩", "symbols", 0, false),
-        .init("arrow_heading_up", "⤴", "symbols", 0, false),
-        .init("arrow_heading_down", "⤵", "symbols", 0, false),
-        .init("hash", "#⃣", "symbols", 0, false),
-        .init("asterisk", "*⃣", "symbols", 0, false),
-        .init("information_source", "ℹ", "symbols", 0, false),
-        .init("abc", "🔤", "symbols", 0, false),
-        .init("abcd", "🔡", "symbols", 0, false),
-        .init("capital_abcd", "🔠", "symbols", 0, false),
-        .init("symbols", "🔣", "symbols", 0, false),
-        .init("musical_note", "🎵", "symbols", 0, false),
-        .init("notes", "🎶", "symbols", 0, false),
-        .init("wavy_dash", "〰", "symbols", 0, false),
-        .init("curly_loop", "➰", "symbols", 0, false),
-        .init("heavy_check_mark", "✔", "symbols", 0, false),
-        .init("arrows_clockwise", "🔃", "symbols", 0, false),
-        .init("heavy_plus_sign", "➕", "symbols", 0, false),
-        .init("heavy_minus_sign", "➖", "symbols", 0, false),
-        .init("heavy_division_sign", "➗", "symbols", 0, false),
-        .init("heavy_multiplication_x", "✖", "symbols", 0, false),
-        .init("heavy_dollar_sign", "💲", "symbols", 0, false),
-        .init("currency_exchange", "💱", "symbols", 0, false),
-        .init("copyright", "©", "symbols", 0, false),
-        .init("registered", "®", "symbols", 0, false),
-        .init("tm", "™", "symbols", 0, false),
-        .init("end", "🔚", "symbols", 0, false),
-        .init("back", "🔙", "symbols", 0, false),
-        .init("on", "🔛", "symbols", 0, false),
-        .init("top", "🔝", "symbols", 0, false),
-        .init("soon", "🔜", "symbols", 0, false),
-        .init("ballot_box_with_check", "☑", "symbols", 0, false),
-        .init("radio_button", "🔘", "symbols", 0, false),
-        .init("white_circle", "⚪", "symbols", 0, false),
-        .init("black_circle", "⚫", "symbols", 0, false),
-        .init("red_circle", "🔴", "symbols", 0, false),
-        .init("large_blue_circle", "🔵", "symbols", 0, false),
-        .init("small_orange_diamond", "🔸", "symbols", 0, false),
-        .init("small_blue_diamond", "🔹", "symbols", 0, false),
-        .init("large_orange_diamond", "🔶", "symbols", 0, false),
-        .init("large_blue_diamond", "🔷", "symbols", 0, false),
-        .init("small_red_triangle", "🔺", "symbols", 0, false),
-        .init("black_small_square", "▪", "symbols", 0, false),
-        .init("white_small_square", "▫", "symbols", 0, false),
-        .init("white_large_square", "⬜", "symbols", 0, false),
-        .init("small_red_triangle_down", "🔻", "symbols", 0, false),
-        .init("black_medium_square", "◼", "symbols", 0, false),
-        .init("white_medium_square", "◻", "symbols", 0, false),
-        .init("black_medium_small_square", "◾", "symbols", 0, false),
-        .init("white_medium_small_square", "◽", "symbols", 0, false),
-        .init("black_square_button", "🔲", "symbols", 0, false),
-        .init("white_square_button", "🔳", "symbols", 0, false),
-        .init("speaker", "🔈", "symbols", 0, false),
-        .init("sound", "🔉", "symbols", 0, false),
-        .init("loud_sound", "🔊", "symbols", 0, false),
-        .init("mute", "🔇", "symbols", 0, false),
-        .init("mega", "📣", "symbols", 0, false),
-        .init("loudspeaker", "📢", "symbols", 0, false),
-        .init("bell", "🔔", "symbols", 0, false),
-        .init("no_bell", "🔕", "symbols", 0, false),
-        .init("black_joker", "🃏", "symbols", 0, false),
-        .init("mahjong", "🀄", "symbols", 0, false),
-        .init("spades", "♠", "symbols", 0, false),
-        .init("clubs", "♣", "symbols", 0, false),
-        .init("hearts", "♥", "symbols", 0, false),
-        .init("diamonds", "♦", "symbols", 0, false),
-        .init("flower_playing_cards", "🎴", "symbols", 0, false),
-        .init("thought_balloon", "💭", "symbols", 0, false),
-        .init("anger_right", "🗯", "symbols", 0, false),
-        .init("speech_balloon", "💬", "symbols", 0, false),
-        .init("clock1", "🕐", "symbols", 0, false),
-        .init("clock2", "🕑", "symbols", 0, false),
-        .init("clock3", "🕒", "symbols", 0, false),
-        .init("clock4", "🕓", "symbols", 0, false),
-        .init("clock5", "🕔", "symbols", 0, false),
-        .init("clock6", "🕕", "symbols", 0, false),
-        .init("clock7", "🕖", "symbols", 0, false),
-        .init("clock8", "🕗", "symbols", 0, false),
-        .init("clock9", "🕘", "symbols", 0, false),
-        .init("clock10", "🕙", "symbols", 0, false),
-        .init("clock11", "🕚", "symbols", 0, false),
-        .init("clock12", "🕛", "symbols", 0, false),
-        .init("clock130", "🕜", "symbols", 0, false),
-        .init("clock230", "🕝", "symbols", 0, false),
-        .init("clock330", "🕞", "symbols", 0, false),
-        .init("clock430", "🕟", "symbols", 0, false),
-        .init("clock530", "🕠", "symbols", 0, false),
-        .init("clock630", "🕡", "symbols", 0, false),
-        .init("clock730", "🕢", "symbols", 0, false),
-        .init("clock830", "🕣", "symbols", 0, false),
-        .init("clock930", "🕤", "symbols", 0, false),
-        .init("clock1030", "🕥", "symbols", 0, false),
-        .init("clock1130", "🕦", "symbols", 0, false),
-        .init("clock1230", "🕧", "symbols", 0, false),
-        .init("eye_in_speech_bubble", "👁🗨", "symbols", 0, false),
-        .init("speech_left", "🗨", "symbols", 0, false),
-        .init("eject", "⏏", "symbols", 0, false),
-        .init("black_heart", "🖤", "symbols", 0, false),
-        .init("octagonal_sign", "🛑", "symbols", 0, false),
-        .init("flag_ac", "🇦🇨", "flags", 0, false),
-        .init("flag_af", "🇦🇫", "flags", 0, false),
-        .init("flag_al", "🇦🇱", "flags", 0, false),
-        .init("flag_dz", "🇩🇿", "flags", 0, false),
-        .init("flag_ad", "🇦🇩", "flags", 0, false),
-        .init("flag_ao", "🇦🇴", "flags", 0, false),
-        .init("flag_ai", "🇦🇮", "flags", 0, false),
-        .init("flag_ag", "🇦🇬", "flags", 0, false),
-        .init("flag_ar", "🇦🇷", "flags", 0, false),
-        .init("flag_am", "🇦🇲", "flags", 0, false),
-        .init("flag_aw", "🇦🇼", "flags", 0, false),
-        .init("flag_au", "🇦🇺", "flags", 0, false),
-        .init("flag_at", "🇦🇹", "flags", 0, false),
-        .init("flag_az", "🇦🇿", "flags", 0, false),
-        .init("flag_bs", "🇧🇸", "flags", 0, false),
-        .init("flag_bh", "🇧🇭", "flags", 0, false),
-        .init("flag_bd", "🇧🇩", "flags", 0, false),
-        .init("flag_bb", "🇧🇧", "flags", 0, false),
-        .init("flag_by", "🇧🇾", "flags", 0, false),
-        .init("flag_be", "🇧🇪", "flags", 0, false),
-        .init("flag_bz", "🇧🇿", "flags", 0, false),
-        .init("flag_bj", "🇧🇯", "flags", 0, false),
-        .init("flag_bm", "🇧🇲", "flags", 0, false),
-        .init("flag_bt", "🇧🇹", "flags", 0, false),
-        .init("flag_bo", "🇧🇴", "flags", 0, false),
-        .init("flag_ba", "🇧🇦", "flags", 0, false),
-        .init("flag_bw", "🇧🇼", "flags", 0, false),
-        .init("flag_br", "🇧🇷", "flags", 0, false),
-        .init("flag_bn", "🇧🇳", "flags", 0, false),
-        .init("flag_bg", "🇧🇬", "flags", 0, false),
-        .init("flag_bf", "🇧🇫", "flags", 0, false),
-        .init("flag_bi", "🇧🇮", "flags", 0, false),
-        .init("flag_cv", "🇨🇻", "flags", 0, false),
-        .init("flag_kh", "🇰🇭", "flags", 0, false),
-        .init("flag_cm", "🇨🇲", "flags", 0, false),
-        .init("flag_ca", "🇨🇦", "flags", 0, false),
-        .init("flag_ky", "🇰🇾", "flags", 0, false),
-        .init("flag_cf", "🇨🇫", "flags", 0, false),
-        .init("flag_td", "🇹🇩", "flags", 0, false),
-        .init("flag_cl", "🇨🇱", "flags", 0, false),
-        .init("flag_co", "🇨🇴", "flags", 0, false),
-        .init("flag_km", "🇰🇲", "flags", 0, false),
-        .init("flag_cg", "🇨🇬", "flags", 0, false),
-        .init("flag_cd", "🇨🇩", "flags", 0, false),
-        .init("flag_cr", "🇨🇷", "flags", 0, false),
-        .init("flag_hr", "🇭🇷", "flags", 0, false),
-        .init("flag_cu", "🇨🇺", "flags", 0, false),
-        .init("flag_cy", "🇨🇾", "flags", 0, false),
-        .init("flag_cz", "🇨🇿", "flags", 0, false),
-        .init("flag_dk", "🇩🇰", "flags", 0, false),
-        .init("flag_dj", "🇩🇯", "flags", 0, false),
-        .init("flag_dm", "🇩🇲", "flags", 0, false),
-        .init("flag_do", "🇩🇴", "flags", 0, false),
-        .init("flag_ec", "🇪🇨", "flags", 0, false),
-        .init("flag_eg", "🇪🇬", "flags", 0, false),
-        .init("flag_sv", "🇸🇻", "flags", 0, false),
-        .init("flag_gq", "🇬🇶", "flags", 0, false),
-        .init("flag_er", "🇪🇷", "flags", 0, false),
-        .init("flag_ee", "🇪🇪", "flags", 0, false),
-        .init("flag_et", "🇪🇹", "flags", 0, false),
-        .init("flag_fk", "🇫🇰", "flags", 0, false),
-        .init("flag_fo", "🇫🇴", "flags", 0, false),
-        .init("flag_fj", "🇫🇯", "flags", 0, false),
-        .init("flag_fi", "🇫🇮", "flags", 0, false),
-        .init("flag_fr", "🇫🇷", "flags", 0, false),
-        .init("flag_pf", "🇵🇫", "flags", 0, false),
-        .init("flag_ga", "🇬🇦", "flags", 0, false),
-        .init("flag_gm", "🇬🇲", "flags", 0, false),
-        .init("flag_ge", "🇬🇪", "flags", 0, false),
-        .init("flag_de", "🇩🇪", "flags", 0, false),
-        .init("flag_gh", "🇬🇭", "flags", 0, false),
-        .init("flag_gi", "🇬🇮", "flags", 0, false),
-        .init("flag_gr", "🇬🇷", "flags", 0, false),
-        .init("flag_gl", "🇬🇱", "flags", 0, false),
-        .init("flag_gd", "🇬🇩", "flags", 0, false),
-        .init("flag_gu", "🇬🇺", "flags", 0, false),
-        .init("flag_gt", "🇬🇹", "flags", 0, false),
-        .init("flag_gn", "🇬🇳", "flags", 0, false),
-        .init("flag_gw", "🇬🇼", "flags", 0, false),
-        .init("flag_gy", "🇬🇾", "flags", 0, false),
-        .init("flag_ht", "🇭🇹", "flags", 0, false),
-        .init("flag_hn", "🇭🇳", "flags", 0, false),
-        .init("flag_hk", "🇭🇰", "flags", 0, false),
-        .init("flag_hu", "🇭🇺", "flags", 0, false),
-        .init("flag_is", "🇮🇸", "flags", 0, false),
-        .init("flag_in", "🇮🇳", "flags", 0, false),
-        .init("flag_id", "🇮🇩", "flags", 0, false),
-        .init("flag_ir", "🇮🇷", "flags", 0, false),
-        .init("flag_iq", "🇮🇶", "flags", 0, false),
-        .init("flag_ie", "🇮🇪", "flags", 0, false),
-        .init("flag_il", "🇮🇱", "flags", 0, false),
-        .init("flag_it", "🇮🇹", "flags", 0, false),
-        .init("flag_ci", "🇨🇮", "flags", 0, false),
-        .init("flag_jm", "🇯🇲", "flags", 0, false),
-        .init("flag_jp", "🇯🇵", "flags", 0, false),
-        .init("flag_je", "🇯🇪", "flags", 0, false),
-        .init("flag_jo", "🇯🇴", "flags", 0, false),
-        .init("flag_kz", "🇰🇿", "flags", 0, false),
-        .init("flag_ke", "🇰🇪", "flags", 0, false),
-        .init("flag_ki", "🇰🇮", "flags", 0, false),
-        .init("flag_xk", "🇽🇰", "flags", 0, false),
-        .init("flag_kw", "🇰🇼", "flags", 0, false),
-        .init("flag_kg", "🇰🇬", "flags", 0, false),
-        .init("flag_la", "🇱🇦", "flags", 0, false),
-        .init("flag_lv", "🇱🇻", "flags", 0, false),
-        .init("flag_lb", "🇱🇧", "flags", 0, false),
-        .init("flag_ls", "🇱🇸", "flags", 0, false),
-        .init("flag_lr", "🇱🇷", "flags", 0, false),
-        .init("flag_ly", "🇱🇾", "flags", 0, false),
-        .init("flag_li", "🇱🇮", "flags", 0, false),
-        .init("flag_lt", "🇱🇹", "flags", 0, false),
-        .init("flag_lu", "🇱🇺", "flags", 0, false),
-        .init("flag_mo", "🇲🇴", "flags", 0, false),
-        .init("flag_mk", "🇲🇰", "flags", 0, false),
-        .init("flag_mg", "🇲🇬", "flags", 0, false),
-        .init("flag_mw", "🇲🇼", "flags", 0, false),
-        .init("flag_my", "🇲🇾", "flags", 0, false),
-        .init("flag_mv", "🇲🇻", "flags", 0, false),
-        .init("flag_ml", "🇲🇱", "flags", 0, false),
-        .init("flag_mt", "🇲🇹", "flags", 0, false),
-        .init("flag_mh", "🇲🇭", "flags", 0, false),
-        .init("flag_mr", "🇲🇷", "flags", 0, false),
-        .init("flag_mu", "🇲🇺", "flags", 0, false),
-        .init("flag_mx", "🇲🇽", "flags", 0, false),
-        .init("flag_fm", "🇫🇲", "flags", 0, false),
-        .init("flag_md", "🇲🇩", "flags", 0, false),
-        .init("flag_mc", "🇲🇨", "flags", 0, false),
-        .init("flag_mn", "🇲🇳", "flags", 0, false),
-        .init("flag_me", "🇲🇪", "flags", 0, false),
-        .init("flag_ms", "🇲🇸", "flags", 0, false),
-        .init("flag_ma", "🇲🇦", "flags", 0, false),
-        .init("flag_mz", "🇲🇿", "flags", 0, false),
-        .init("flag_mm", "🇲🇲", "flags", 0, false),
-        .init("flag_na", "🇳🇦", "flags", 0, false),
-        .init("flag_nr", "🇳🇷", "flags", 0, false),
-        .init("flag_np", "🇳🇵", "flags", 0, false),
-        .init("flag_nl", "🇳🇱", "flags", 0, false),
-        .init("flag_nc", "🇳🇨", "flags", 0, false),
-        .init("flag_nz", "🇳🇿", "flags", 0, false),
-        .init("flag_ni", "🇳🇮", "flags", 0, false),
-        .init("flag_ne", "🇳🇪", "flags", 0, false),
-        .init("flag_ng", "🇳🇬", "flags", 0, false),
-        .init("flag_nu", "🇳🇺", "flags", 0, false),
-        .init("flag_kp", "🇰🇵", "flags", 0, false),
-        .init("flag_no", "🇳🇴", "flags", 0, false),
-        .init("flag_om", "🇴🇲", "flags", 0, false),
-        .init("flag_pk", "🇵🇰", "flags", 0, false),
-        .init("flag_pw", "🇵🇼", "flags", 0, false),
-        .init("flag_ps", "🇵🇸", "flags", 0, false),
-        .init("flag_pa", "🇵🇦", "flags", 0, false),
-        .init("flag_pg", "🇵🇬", "flags", 0, false),
-        .init("flag_py", "🇵🇾", "flags", 0, false),
-        .init("flag_pe", "🇵🇪", "flags", 0, false),
-        .init("flag_ph", "🇵🇭", "flags", 0, false),
-        .init("flag_pl", "🇵🇱", "flags", 0, false),
-        .init("flag_pt", "🇵🇹", "flags", 0, false),
-        .init("flag_pr", "🇵🇷", "flags", 0, false),
-        .init("flag_qa", "🇶🇦", "flags", 0, false),
-        .init("flag_ro", "🇷🇴", "flags", 0, false),
-        .init("flag_ru", "🇷🇺", "flags", 0, false),
-        .init("flag_rw", "🇷🇼", "flags", 0, false),
-        .init("flag_sh", "🇸🇭", "flags", 0, false),
-        .init("flag_kn", "🇰🇳", "flags", 0, false),
-        .init("flag_lc", "🇱🇨", "flags", 0, false),
-        .init("flag_vc", "🇻🇨", "flags", 0, false),
-        .init("flag_ws", "🇼🇸", "flags", 0, false),
-        .init("flag_sm", "🇸🇲", "flags", 0, false),
-        .init("flag_st", "🇸🇹", "flags", 0, false),
-        .init("flag_sa", "🇸🇦", "flags", 0, false),
-        .init("flag_sn", "🇸🇳", "flags", 0, false),
-        .init("flag_rs", "🇷🇸", "flags", 0, false),
-        .init("flag_sc", "🇸🇨", "flags", 0, false),
-        .init("flag_sl", "🇸🇱", "flags", 0, false),
-        .init("flag_sg", "🇸🇬", "flags", 0, false),
-        .init("flag_sk", "🇸🇰", "flags", 0, false),
-        .init("flag_si", "🇸🇮", "flags", 0, false),
-        .init("flag_sb", "🇸🇧", "flags", 0, false),
-        .init("flag_so", "🇸🇴", "flags", 0, false),
-        .init("flag_za", "🇿🇦", "flags", 0, false),
-        .init("flag_kr", "🇰🇷", "flags", 0, false),
-        .init("flag_es", "🇪🇸", "flags", 0, false),
-        .init("flag_lk", "🇱🇰", "flags", 0, false),
-        .init("flag_sd", "🇸🇩", "flags", 0, false),
-        .init("flag_sr", "🇸🇷", "flags", 0, false),
-        .init("flag_sz", "🇸🇿", "flags", 0, false),
-        .init("flag_se", "🇸🇪", "flags", 0, false),
-        .init("flag_ch", "🇨🇭", "flags", 0, false),
-        .init("flag_sy", "🇸🇾", "flags", 0, false),
-        .init("flag_tw", "🇹🇼", "flags", 0, false),
-        .init("flag_tj", "🇹🇯", "flags", 0, false),
-        .init("flag_tz", "🇹🇿", "flags", 0, false),
-        .init("flag_th", "🇹🇭", "flags", 0, false),
-        .init("flag_tl", "🇹🇱", "flags", 0, false),
-        .init("flag_tg", "🇹🇬", "flags", 0, false),
-        .init("flag_to", "🇹🇴", "flags", 0, false),
-        .init("flag_tt", "🇹🇹", "flags", 0, false),
-        .init("flag_tn", "🇹🇳", "flags", 0, false),
-        .init("flag_tr", "🇹🇷", "flags", 0, false),
-        .init("flag_tm", "🇹🇲", "flags", 0, false),
-        .init("flag_tv", "🇹🇻", "flags", 0, false),
-        .init("flag_ug", "🇺🇬", "flags", 0, false),
-        .init("flag_ua", "🇺🇦", "flags", 0, false),
-        .init("flag_ae", "🇦🇪", "flags", 0, false),
-        .init("flag_gb", "🇬🇧", "flags", 0, false),
-        .init("flag_us", "🇺🇸", "flags", 0, false),
-        .init("flag_vi", "🇻🇮", "flags", 0, false),
-        .init("flag_uy", "🇺🇾", "flags", 0, false),
-        .init("flag_uz", "🇺🇿", "flags", 0, false),
-        .init("flag_vu", "🇻🇺", "flags", 0, false),
-        .init("flag_va", "🇻🇦", "flags", 0, false),
-        .init("flag_ve", "🇻🇪", "flags", 0, false),
-        .init("flag_vn", "🇻🇳", "flags", 0, false),
-        .init("flag_wf", "🇼🇫", "flags", 0, false),
-        .init("flag_eh", "🇪🇭", "flags", 0, false),
-        .init("flag_ye", "🇾🇪", "flags", 0, false),
-        .init("flag_zm", "🇿🇲", "flags", 0, false),
-        .init("flag_zw", "🇿🇼", "flags", 0, false),
-        .init("flag_re", "🇷🇪", "flags", 0, false),
-        .init("flag_ax", "🇦🇽", "flags", 0, false),
-        .init("flag_ta", "🇹🇦", "flags", 0, false),
-        .init("flag_io", "🇮🇴", "flags", 0, false),
-        .init("flag_bq", "🇧🇶", "flags", 0, false),
-        .init("flag_cx", "🇨🇽", "flags", 0, false),
-        .init("flag_cc", "🇨🇨", "flags", 0, false),
-        .init("flag_gg", "🇬🇬", "flags", 0, false),
-        .init("flag_im", "🇮🇲", "flags", 0, false),
-        .init("flag_yt", "🇾🇹", "flags", 0, false),
-        .init("flag_nf", "🇳🇫", "flags", 0, false),
-        .init("flag_pn", "🇵🇳", "flags", 0, false),
-        .init("flag_bl", "🇧🇱", "flags", 0, false),
-        .init("flag_pm", "🇵🇲", "flags", 0, false),
-        .init("flag_gs", "🇬🇸", "flags", 0, false),
-        .init("flag_tk", "🇹🇰", "flags", 0, false),
-        .init("flag_bv", "🇧🇻", "flags", 0, false),
-        .init("flag_hm", "🇭🇲", "flags", 0, false),
-        .init("flag_sj", "🇸🇯", "flags", 0, false),
-        .init("flag_um", "🇺🇲", "flags", 0, false),
-        .init("flag_ic", "🇮🇨", "flags", 0, false),
-        .init("flag_ea", "🇪🇦", "flags", 0, false),
-        .init("flag_cp", "🇨🇵", "flags", 0, false),
-        .init("flag_dg", "🇩🇬", "flags", 0, false),
-        .init("flag_as", "🇦🇸", "flags", 0, false),
-        .init("flag_aq", "🇦🇶", "flags", 0, false),
-        .init("flag_vg", "🇻🇬", "flags", 0, false),
-        .init("flag_ck", "🇨🇰", "flags", 0, false),
-        .init("flag_cw", "🇨🇼", "flags", 0, false),
-        .init("flag_eu", "🇪🇺", "flags", 0, false),
-        .init("flag_gf", "🇬🇫", "flags", 0, false),
-        .init("flag_tf", "🇹🇫", "flags", 0, false),
-        .init("flag_gp", "🇬🇵", "flags", 0, false),
-        .init("flag_mq", "🇲🇶", "flags", 0, false),
-        .init("flag_mp", "🇲🇵", "flags", 0, false),
-        .init("flag_sx", "🇸🇽", "flags", 0, false),
-        .init("flag_ss", "🇸🇸", "flags", 0, false),
-        .init("flag_tc", "🇹🇨", "flags", 0, false),
-        .init("flag_mf", "🇲🇫", "flags", 0, false),
-    ]
+    /// One line each: name, emoji, then its skin tone from 1 to 5, or `*` when it can take one. `#` starts a category.
+    /// Kept as text because the same table as code was the largest function of the app.
+    static let allCases: [Self] = {
+        var category = "", cases: [Self] = []
+        cases.reserveCapacity(1800)
+        for line in table.utf8.split(separator: UInt8(ascii: "\n")) {
+            let parts = line.split(separator: UInt8(ascii: " ")).map { String(Substring($0)) }
+            if parts[0] == "#" { category = parts[1]; continue }
+            let mark = parts.count > 2 ? parts[2] : ""
+            cases.append(.init(parts[0], parts[1], category, Int(mark) ?? 0, mark == "*"))
+        }
+        return cases
+    }()
+    private static let table = """
+    # people
+    grinning 😀
+    grimacing 😬
+    grin 😁
+    joy 😂
+    smiley 😃
+    smile 😄
+    sweat_smile 😅
+    laughing 😆
+    innocent 😇
+    wink 😉
+    blush 😊
+    slight_smile 🙂
+    upside_down 🙃
+    relaxed ☺
+    yum 😋
+    relieved 😌
+    heart_eyes 😍
+    kissing_heart 😘
+    kissing 😗
+    kissing_smiling_eyes 😙
+    kissing_closed_eyes 😚
+    stuck_out_tongue_winking_eye 😜
+    stuck_out_tongue_closed_eyes 😝
+    stuck_out_tongue 😛
+    money_mouth 🤑
+    nerd 🤓
+    sunglasses 😎
+    hugging 🤗
+    smirk 😏
+    no_mouth 😶
+    neutral_face 😐
+    expressionless 😑
+    unamused 😒
+    rolling_eyes 🙄
+    thinking 🤔
+    flushed 😳
+    disappointed 😞
+    worried 😟
+    angry 😠
+    rage 😡
+    pensive 😔
+    confused 😕
+    slight_frown 🙁
+    frowning2 ☹
+    persevere 😣
+    confounded 😖
+    tired_face 😫
+    weary 😩
+    triumph 😤
+    open_mouth 😮
+    scream 😱
+    fearful 😨
+    cold_sweat 😰
+    hushed 😯
+    frowning 😦
+    anguished 😧
+    cry 😢
+    disappointed_relieved 😥
+    sleepy 😪
+    sweat 😓
+    sob 😭
+    dizzy_face 😵
+    astonished 😲
+    zipper_mouth 🤐
+    mask 😷
+    thermometer_face 🤒
+    head_bandage 🤕
+    sleeping 😴
+    zzz 💤
+    poop 💩
+    smiling_imp 😈
+    imp 👿
+    japanese_ogre 👹
+    japanese_goblin 👺
+    skull 💀
+    ghost 👻
+    alien 👽
+    robot 🤖
+    smiley_cat 😺
+    smile_cat 😸
+    joy_cat 😹
+    heart_eyes_cat 😻
+    smirk_cat 😼
+    kissing_cat 😽
+    scream_cat 🙀
+    crying_cat_face 😿
+    pouting_cat 😾
+    raised_hands 🙌 *
+    clap 👏 *
+    wave 👋 *
+    thumbsup 👍 *
+    thumbsdown 👎 *
+    punch 👊 *
+    fist ✊ *
+    v ✌ *
+    ok_hand 👌 *
+    raised_hand ✋ *
+    open_hands 👐 *
+    muscle 💪 *
+    pray 🙏 *
+    point_up ☝ *
+    point_up_2 👆 *
+    point_down 👇 *
+    point_left 👈 *
+    point_right 👉 *
+    middle_finger 🖕 *
+    hand_splayed 🖐 *
+    metal 🤘 *
+    vulcan 🖖 *
+    writing_hand ✍ *
+    nail_care 💅 *
+    lips 👄
+    tongue 👅
+    ear 👂 *
+    nose 👃 *
+    eye 👁
+    eyes 👀
+    bust_in_silhouette 👤
+    busts_in_silhouette 👥
+    speaking_head 🗣
+    baby 👶 *
+    boy 👦 *
+    girl 👧 *
+    man 👨 *
+    woman 👩 *
+    person_with_blond_hair 👱 *
+    older_man 👴 *
+    older_woman 👵 *
+    man_with_gua_pi_mao 👲 *
+    man_with_turban 👳 *
+    cop 👮 *
+    construction_worker 👷 *
+    guardsman 💂 *
+    spy 🕵 *
+    santa 🎅 *
+    angel 👼 *
+    princess 👸 *
+    bride_with_veil 👰 *
+    walking 🚶 *
+    runner 🏃 *
+    dancer 💃 *
+    dancers 👯
+    couple 👫
+    two_men_holding_hands 👬
+    two_women_holding_hands 👭
+    bow 🙇 *
+    information_desk_person 💁 *
+    no_good 🙅 *
+    ok_woman 🙆 *
+    raising_hand 🙋 *
+    person_with_pouting_face 🙎 *
+    person_frowning 🙍 *
+    haircut 💇 *
+    massage 💆 *
+    couple_with_heart 💑
+    couple_ww 👩❤👩
+    couple_mm 👨❤👨
+    couplekiss 💏
+    kiss_ww 👩❤💋👩
+    kiss_mm 👨❤💋👨
+    family 👪
+    family_mwg 👨👩👧
+    family_mwgb 👨👩👧👦
+    family_mwbb 👨👩👦👦
+    family_mwgg 👨👩👧👧
+    family_wwb 👩👩👦
+    family_wwg 👩👩👧
+    family_wwgb 👩👩👧👦
+    family_wwbb 👩👩👦👦
+    family_wwgg 👩👩👧👧
+    family_mmb 👨👨👦
+    family_mmg 👨👨👧
+    family_mmgb 👨👨👧👦
+    family_mmbb 👨👨👦👦
+    family_mmgg 👨👨👧👧
+    womans_clothes 👚
+    shirt 👕
+    jeans 👖
+    necktie 👔
+    dress 👗
+    bikini 👙
+    kimono 👘
+    lipstick 💄
+    kiss 💋
+    footprints 👣
+    high_heel 👠
+    sandal 👡
+    boot 👢
+    mans_shoe 👞
+    athletic_shoe 👟
+    womans_hat 👒
+    tophat 🎩
+    helmet_with_cross ⛑
+    mortar_board 🎓
+    crown 👑
+    school_satchel 🎒
+    pouch 👝
+    purse 👛
+    handbag 👜
+    briefcase 💼
+    eyeglasses 👓
+    dark_sunglasses 🕶
+    ring 💍
+    closed_umbrella 🌂
+    raised_hands_tone1 🙌🏻 1
+    raised_hands_tone2 🙌🏼 2
+    raised_hands_tone3 🙌🏽 3
+    raised_hands_tone4 🙌🏾 4
+    raised_hands_tone5 🙌🏿 5
+    clap_tone1 👏🏻 1
+    clap_tone2 👏🏼 2
+    clap_tone3 👏🏽 3
+    clap_tone4 👏🏾 4
+    clap_tone5 👏🏿 5
+    wave_tone1 👋🏻 1
+    wave_tone2 👋🏼 2
+    wave_tone3 👋🏽 3
+    wave_tone4 👋🏾 4
+    wave_tone5 👋🏿 5
+    thumbsup_tone1 👍🏻 1
+    thumbsup_tone2 👍🏼 2
+    thumbsup_tone3 👍🏽 3
+    thumbsup_tone4 👍🏾 4
+    thumbsup_tone5 👍🏿 5
+    thumbsdown_tone1 👎🏻 1
+    thumbsdown_tone2 👎🏼 2
+    thumbsdown_tone3 👎🏽 3
+    thumbsdown_tone4 👎🏾 4
+    thumbsdown_tone5 👎🏿 5
+    punch_tone1 👊🏻 1
+    punch_tone2 👊🏼 2
+    punch_tone3 👊🏽 3
+    punch_tone4 👊🏾 4
+    punch_tone5 👊🏿 5
+    fist_tone1 ✊🏻 1
+    fist_tone2 ✊🏼 2
+    fist_tone3 ✊🏽 3
+    fist_tone4 ✊🏾 4
+    fist_tone5 ✊🏿 5
+    v_tone1 ✌🏻 1
+    v_tone2 ✌🏼 2
+    v_tone3 ✌🏽 3
+    v_tone4 ✌🏾 4
+    v_tone5 ✌🏿 5
+    ok_hand_tone1 👌🏻 1
+    ok_hand_tone2 👌🏼 2
+    ok_hand_tone3 👌🏽 3
+    ok_hand_tone4 👌🏾 4
+    ok_hand_tone5 👌🏿 5
+    raised_hand_tone1 ✋🏻 1
+    raised_hand_tone2 ✋🏼 2
+    raised_hand_tone3 ✋🏽 3
+    raised_hand_tone4 ✋🏾 4
+    raised_hand_tone5 ✋🏿 5
+    open_hands_tone1 👐🏻 1
+    open_hands_tone2 👐🏼 2
+    open_hands_tone3 👐🏽 3
+    open_hands_tone4 👐🏾 4
+    open_hands_tone5 👐🏿 5
+    muscle_tone1 💪🏻 1
+    muscle_tone2 💪🏼 2
+    muscle_tone3 💪🏽 3
+    muscle_tone4 💪🏾 4
+    muscle_tone5 💪🏿 5
+    pray_tone1 🙏🏻 1
+    pray_tone2 🙏🏼 2
+    pray_tone3 🙏🏽 3
+    pray_tone4 🙏🏾 4
+    pray_tone5 🙏🏿 5
+    point_up_tone1 ☝🏻 1
+    point_up_tone2 ☝🏼 2
+    point_up_tone3 ☝🏽 3
+    point_up_tone4 ☝🏾 4
+    point_up_tone5 ☝🏿 5
+    point_up_2_tone1 👆🏻 1
+    point_up_2_tone2 👆🏼 2
+    point_up_2_tone3 👆🏽 3
+    point_up_2_tone4 👆🏾 4
+    point_up_2_tone5 👆🏿 5
+    point_down_tone1 👇🏻 1
+    point_down_tone2 👇🏼 2
+    point_down_tone3 👇🏽 3
+    point_down_tone4 👇🏾 4
+    point_down_tone5 👇🏿 5
+    point_left_tone1 👈🏻 1
+    point_left_tone2 👈🏼 2
+    point_left_tone3 👈🏽 3
+    point_left_tone4 👈🏾 4
+    point_left_tone5 👈🏿 5
+    point_right_tone1 👉🏻 1
+    point_right_tone2 👉🏼 2
+    point_right_tone3 👉🏽 3
+    point_right_tone4 👉🏾 4
+    point_right_tone5 👉🏿 5
+    middle_finger_tone1 🖕🏻 1
+    middle_finger_tone2 🖕🏼 2
+    middle_finger_tone3 🖕🏽 3
+    middle_finger_tone4 🖕🏾 4
+    middle_finger_tone5 🖕🏿 5
+    hand_splayed_tone1 🖐🏻 1
+    hand_splayed_tone2 🖐🏼 2
+    hand_splayed_tone3 🖐🏽 3
+    hand_splayed_tone4 🖐🏾 4
+    hand_splayed_tone5 🖐🏿 5
+    metal_tone1 🤘🏻 1
+    metal_tone2 🤘🏼 2
+    metal_tone3 🤘🏽 3
+    metal_tone4 🤘🏾 4
+    metal_tone5 🤘🏿 5
+    vulcan_tone1 🖖🏻 1
+    vulcan_tone2 🖖🏼 2
+    vulcan_tone3 🖖🏽 3
+    vulcan_tone4 🖖🏾 4
+    vulcan_tone5 🖖🏿 5
+    writing_hand_tone1 ✍🏻 1
+    writing_hand_tone2 ✍🏼 2
+    writing_hand_tone3 ✍🏽 3
+    writing_hand_tone4 ✍🏾 4
+    writing_hand_tone5 ✍🏿 5
+    nail_care_tone1 💅🏻 1
+    nail_care_tone2 💅🏼 2
+    nail_care_tone3 💅🏽 3
+    nail_care_tone4 💅🏾 4
+    nail_care_tone5 💅🏿 5
+    ear_tone1 👂🏻 1
+    ear_tone2 👂🏼 2
+    ear_tone3 👂🏽 3
+    ear_tone4 👂🏾 4
+    ear_tone5 👂🏿 5
+    nose_tone1 👃🏻 1
+    nose_tone2 👃🏼 2
+    nose_tone3 👃🏽 3
+    nose_tone4 👃🏾 4
+    nose_tone5 👃🏿 5
+    baby_tone1 👶🏻 1
+    baby_tone2 👶🏼 2
+    baby_tone3 👶🏽 3
+    baby_tone4 👶🏾 4
+    baby_tone5 👶🏿 5
+    boy_tone1 👦🏻 1
+    boy_tone2 👦🏼 2
+    boy_tone3 👦🏽 3
+    boy_tone4 👦🏾 4
+    boy_tone5 👦🏿 5
+    girl_tone1 👧🏻 1
+    girl_tone2 👧🏼 2
+    girl_tone3 👧🏽 3
+    girl_tone4 👧🏾 4
+    girl_tone5 👧🏿 5
+    man_tone1 👨🏻 1
+    man_tone2 👨🏼 2
+    man_tone3 👨🏽 3
+    man_tone4 👨🏾 4
+    man_tone5 👨🏿 5
+    woman_tone1 👩🏻 1
+    woman_tone2 👩🏼 2
+    woman_tone3 👩🏽 3
+    woman_tone4 👩🏾 4
+    woman_tone5 👩🏿 5
+    person_with_blond_hair_tone1 👱🏻 1
+    person_with_blond_hair_tone2 👱🏼 2
+    person_with_blond_hair_tone3 👱🏽 3
+    person_with_blond_hair_tone4 👱🏾 4
+    person_with_blond_hair_tone5 👱🏿 5
+    older_man_tone1 👴🏻 1
+    older_man_tone2 👴🏼 2
+    older_man_tone3 👴🏽 3
+    older_man_tone4 👴🏾 4
+    older_man_tone5 👴🏿 5
+    older_woman_tone1 👵🏻 1
+    older_woman_tone2 👵🏼 2
+    older_woman_tone3 👵🏽 3
+    older_woman_tone4 👵🏾 4
+    older_woman_tone5 👵🏿 5
+    man_with_gua_pi_mao_tone1 👲🏻 1
+    man_with_gua_pi_mao_tone2 👲🏼 2
+    man_with_gua_pi_mao_tone3 👲🏽 3
+    man_with_gua_pi_mao_tone4 👲🏾 4
+    man_with_gua_pi_mao_tone5 👲🏿 5
+    man_with_turban_tone1 👳🏻 1
+    man_with_turban_tone2 👳🏼 2
+    man_with_turban_tone3 👳🏽 3
+    man_with_turban_tone4 👳🏾 4
+    man_with_turban_tone5 👳🏿 5
+    cop_tone1 👮🏻 1
+    cop_tone2 👮🏼 2
+    cop_tone3 👮🏽 3
+    cop_tone4 👮🏾 4
+    cop_tone5 👮🏿 5
+    construction_worker_tone1 👷🏻 1
+    construction_worker_tone2 👷🏼 2
+    construction_worker_tone3 👷🏽 3
+    construction_worker_tone4 👷🏾 4
+    construction_worker_tone5 👷🏿 5
+    guardsman_tone1 💂🏻 1
+    guardsman_tone2 💂🏼 2
+    guardsman_tone3 💂🏽 3
+    guardsman_tone4 💂🏾 4
+    guardsman_tone5 💂🏿 5
+    santa_tone1 🎅🏻 1
+    santa_tone2 🎅🏼 2
+    santa_tone3 🎅🏽 3
+    santa_tone4 🎅🏾 4
+    santa_tone5 🎅🏿 5
+    angel_tone1 👼🏻 1
+    angel_tone2 👼🏼 2
+    angel_tone3 👼🏽 3
+    angel_tone4 👼🏾 4
+    angel_tone5 👼🏿 5
+    princess_tone1 👸🏻 1
+    princess_tone2 👸🏼 2
+    princess_tone3 👸🏽 3
+    princess_tone4 👸🏾 4
+    princess_tone5 👸🏿 5
+    bride_with_veil_tone1 👰🏻 1
+    bride_with_veil_tone2 👰🏼 2
+    bride_with_veil_tone3 👰🏽 3
+    bride_with_veil_tone4 👰🏾 4
+    bride_with_veil_tone5 👰🏿 5
+    walking_tone1 🚶🏻 1
+    walking_tone2 🚶🏼 2
+    walking_tone3 🚶🏽 3
+    walking_tone4 🚶🏾 4
+    walking_tone5 🚶🏿 5
+    runner_tone1 🏃🏻 1
+    runner_tone2 🏃🏼 2
+    runner_tone3 🏃🏽 3
+    runner_tone4 🏃🏾 4
+    runner_tone5 🏃🏿 5
+    dancer_tone1 💃🏻 1
+    dancer_tone2 💃🏼 2
+    dancer_tone3 💃🏽 3
+    dancer_tone4 💃🏾 4
+    dancer_tone5 💃🏿 5
+    bow_tone1 🙇🏻 1
+    bow_tone2 🙇🏼 2
+    bow_tone3 🙇🏽 3
+    bow_tone4 🙇🏾 4
+    bow_tone5 🙇🏿 5
+    information_desk_person_tone1 💁🏻 1
+    information_desk_person_tone2 💁🏼 2
+    information_desk_person_tone3 💁🏽 3
+    information_desk_person_tone4 💁🏾 4
+    information_desk_person_tone5 💁🏿 5
+    no_good_tone1 🙅🏻 1
+    no_good_tone2 🙅🏼 2
+    no_good_tone3 🙅🏽 3
+    no_good_tone4 🙅🏾 4
+    no_good_tone5 🙅🏿 5
+    ok_woman_tone1 🙆🏻 1
+    ok_woman_tone2 🙆🏼 2
+    ok_woman_tone3 🙆🏽 3
+    ok_woman_tone4 🙆🏾 4
+    ok_woman_tone5 🙆🏿 5
+    raising_hand_tone1 🙋🏻 1
+    raising_hand_tone2 🙋🏼 2
+    raising_hand_tone3 🙋🏽 3
+    raising_hand_tone4 🙋🏾 4
+    raising_hand_tone5 🙋🏿 5
+    person_with_pouting_face_tone1 🙎🏻 1
+    person_with_pouting_face_tone2 🙎🏼 2
+    person_with_pouting_face_tone3 🙎🏽 3
+    person_with_pouting_face_tone4 🙎🏾 4
+    person_with_pouting_face_tone5 🙎🏿 5
+    person_frowning_tone1 🙍🏻 1
+    person_frowning_tone2 🙍🏼 2
+    person_frowning_tone3 🙍🏽 3
+    person_frowning_tone5 🙍🏿 5
+    haircut_tone1 💇🏻 1
+    haircut_tone2 💇🏼 2
+    haircut_tone3 💇🏽 3
+    haircut_tone4 💇🏾 4
+    haircut_tone5 💇🏿 5
+    massage_tone1 💆🏻 1
+    massage_tone2 💆🏼 2
+    massage_tone3 💆🏽 3
+    massage_tone4 💆🏾 4
+    massage_tone5 💆🏿 5
+    spy_tone1 🕵🏻 1
+    spy_tone2 🕵🏼 2
+    spy_tone3 🕵🏽 3
+    spy_tone4 🕵🏾 4
+    spy_tone5 🕵🏿 5
+    prince_tone1 🤴🏻 1
+    prince_tone2 🤴🏼 2
+    prince_tone3 🤴🏽 3
+    prince_tone4 🤴🏾 4
+    prince_tone5 🤴🏿 5
+    mrs_claus_tone1 🤶🏻 1
+    mrs_claus_tone2 🤶🏼 2
+    mrs_claus_tone3 🤶🏽 3
+    mrs_claus_tone4 🤶🏾 4
+    mrs_claus_tone5 🤶🏿 5
+    man_in_tuxedo_tone1 🤵🏻 1
+    man_in_tuxedo_tone2 🤵🏼 2
+    man_in_tuxedo_tone3 🤵🏽 3
+    man_in_tuxedo_tone4 🤵🏾 4
+    man_in_tuxedo_tone5 🤵🏿 5
+    shrug_tone1 🤷🏻 1
+    shrug_tone2 🤷🏼 2
+    shrug_tone3 🤷🏽 3
+    shrug_tone4 🤷🏾 4
+    shrug_tone5 🤷🏿 5
+    face_palm_tone1 🤦🏻 1
+    face_palm_tone2 🤦🏼 2
+    face_palm_tone3 🤦🏽 3
+    face_palm_tone4 🤦🏾 4
+    face_palm_tone5 🤦🏿 5
+    pregnant_woman_tone1 🤰🏻 1
+    pregnant_woman_tone2 🤰🏼 2
+    pregnant_woman_tone3 🤰🏽 3
+    pregnant_woman_tone4 🤰🏾 4
+    pregnant_woman_tone5 🤰🏿 5
+    selfie_tone1 🤳🏻 1
+    selfie_tone2 🤳🏼 2
+    selfie_tone3 🤳🏽 3
+    selfie_tone4 🤳🏾 4
+    selfie_tone5 🤳🏿 5
+    fingers_crossed_tone1 🤞🏻 1
+    fingers_crossed_tone2 🤞🏼 2
+    fingers_crossed_tone3 🤞🏽 3
+    fingers_crossed_tone4 🤞🏾 4
+    fingers_crossed_tone5 🤞🏿 5
+    call_me_tone1 🤙🏻 1
+    call_me_tone2 🤙🏼 2
+    call_me_tone3 🤙🏽 3
+    call_me_tone4 🤙🏾 4
+    call_me_tone5 🤙🏿 5
+    left_facing_fist_tone1 🤛🏻 1
+    left_facing_fist_tone2 🤛🏼 2
+    left_facing_fist_tone3 🤛🏽 3
+    left_facing_fist_tone4 🤛🏾 4
+    left_facing_fist_tone5 🤛🏿 5
+    right_facing_fist_tone1 🤜🏻 1
+    right_facing_fist_tone2 🤜🏼 2
+    right_facing_fist_tone3 🤜🏽 3
+    right_facing_fist_tone4 🤜🏾 4
+    right_facing_fist_tone5 🤜🏿 5
+    raised_back_of_hand_tone1 🤚🏻 1
+    raised_back_of_hand_tone2 🤚🏼 2
+    raised_back_of_hand_tone3 🤚🏽 3
+    raised_back_of_hand_tone4 🤚🏾 4
+    raised_back_of_hand_tone5 🤚🏿 5
+    handshake_tone1 🤝🏻 1
+    handshake_tone2 🤝🏼 2
+    handshake_tone3 🤝🏽 3
+    handshake_tone4 🤝🏾 4
+    handshake_tone5 🤝🏿 5
+    cowboy 🤠
+    clown 🤡
+    nauseated_face 🤢
+    rofl 🤣
+    drooling_face 🤤
+    lying_face 🤥
+    sneezing_face 🤧
+    prince 🤴 *
+    man_in_tuxedo 🤵 *
+    mrs_claus 🤶 *
+    face_palm 🤦 *
+    shrug 🤷 *
+    pregnant_woman 🤰 *
+    selfie 🤳 *
+    man_dancing 🕺 *
+    call_me 🤙 *
+    raised_back_of_hand 🤚 *
+    left_facing_fist 🤛 *
+    right_facing_fist 🤜 *
+    handshake 🤝 *
+    fingers_crossed 🤞 *
+    # nature
+    dog 🐶
+    cat 🐱
+    mouse 🐭
+    hamster 🐹
+    rabbit 🐰
+    bear 🐻
+    panda_face 🐼
+    koala 🐨
+    tiger 🐯
+    lion_face 🦁
+    cow 🐮
+    pig 🐷
+    pig_nose 🐽
+    frog 🐸
+    octopus 🐙
+    monkey_face 🐵
+    see_no_evil 🙈
+    hear_no_evil 🙉
+    speak_no_evil 🙊
+    monkey 🐒
+    chicken 🐔
+    penguin 🐧
+    bird 🐦
+    baby_chick 🐤
+    hatching_chick 🐣
+    hatched_chick 🐥
+    wolf 🐺
+    boar 🐗
+    horse 🐴
+    unicorn 🦄
+    bee 🐝
+    bug 🐛
+    snail 🐌
+    beetle 🐞
+    ant 🐜
+    spider 🕷
+    scorpion 🦂
+    crab 🦀
+    snake 🐍
+    turtle 🐢
+    tropical_fish 🐠
+    fish 🐟
+    blowfish 🐡
+    dolphin 🐬
+    whale 🐳
+    whale2 🐋
+    crocodile 🐊
+    leopard 🐆
+    tiger2 🐅
+    water_buffalo 🐃
+    ox 🐂
+    cow2 🐄
+    dromedary_camel 🐪
+    camel 🐫
+    elephant 🐘
+    goat 🐐
+    ram 🐏
+    sheep 🐑
+    racehorse 🐎
+    pig2 🐖
+    rat 🐀
+    mouse2 🐁
+    rooster 🐓
+    turkey 🦃
+    dove 🕊
+    dog2 🐕
+    poodle 🐩
+    cat2 🐈
+    rabbit2 🐇
+    chipmunk 🐿
+    feet 🐾
+    dragon 🐉
+    dragon_face 🐲
+    cactus 🌵
+    christmas_tree 🎄
+    evergreen_tree 🌲
+    deciduous_tree 🌳
+    palm_tree 🌴
+    seedling 🌱
+    herb 🌿
+    shamrock ☘
+    four_leaf_clover 🍀
+    bamboo 🎍
+    tanabata_tree 🎋
+    leaves 🍃
+    fallen_leaf 🍂
+    maple_leaf 🍁
+    ear_of_rice 🌾
+    hibiscus 🌺
+    sunflower 🌻
+    rose 🌹
+    tulip 🌷
+    blossom 🌼
+    cherry_blossom 🌸
+    bouquet 💐
+    mushroom 🍄
+    chestnut 🌰
+    jack_o_lantern 🎃
+    shell 🐚
+    spider_web 🕸
+    earth_americas 🌎
+    earth_africa 🌍
+    earth_asia 🌏
+    full_moon 🌕
+    waning_gibbous_moon 🌖
+    last_quarter_moon 🌗
+    waning_crescent_moon 🌘
+    new_moon 🌑
+    waxing_crescent_moon 🌒
+    first_quarter_moon 🌓
+    waxing_gibbous_moon 🌔
+    new_moon_with_face 🌚
+    full_moon_with_face 🌝
+    first_quarter_moon_with_face 🌛
+    last_quarter_moon_with_face 🌜
+    sun_with_face 🌞
+    crescent_moon 🌙
+    star ⭐
+    star2 🌟
+    dizzy 💫
+    sparkles ✨
+    comet ☄
+    sunny ☀
+    white_sun_small_cloud 🌤
+    partly_sunny ⛅
+    white_sun_cloud 🌥
+    white_sun_rain_cloud 🌦
+    cloud ☁
+    cloud_rain 🌧
+    thunder_cloud_rain ⛈
+    cloud_lightning 🌩
+    zap ⚡
+    fire 🔥
+    boom 💥
+    snowflake ❄
+    cloud_snow 🌨
+    snowman2 ☃
+    snowman ⛄
+    wind_blowing_face 🌬
+    dash 💨
+    cloud_tornado 🌪
+    fog 🌫
+    umbrella2 ☂
+    umbrella ☔
+    droplet 💧
+    sweat_drops 💦
+    ocean 🌊
+    eagle 🦅
+    duck 🦆
+    bat 🦇
+    shark 🦈
+    owl 🦉
+    fox 🦊
+    butterfly 🦋
+    deer 🦌
+    gorilla 🦍
+    lizard 🦎
+    rhino 🦏
+    wilted_rose 🥀
+    shrimp 🦐
+    squid 🦑
+    # food
+    green_apple 🍏
+    apple 🍎
+    pear 🍐
+    tangerine 🍊
+    lemon 🍋
+    banana 🍌
+    watermelon 🍉
+    grapes 🍇
+    strawberry 🍓
+    melon 🍈
+    cherries 🍒
+    peach 🍑
+    pineapple 🍍
+    tomato 🍅
+    eggplant 🍆
+    hot_pepper 🌶
+    corn 🌽
+    sweet_potato 🍠
+    honey_pot 🍯
+    bread 🍞
+    cheese 🧀
+    poultry_leg 🍗
+    meat_on_bone 🍖
+    fried_shrimp 🍤
+    cooking 🍳
+    hamburger 🍔
+    fries 🍟
+    hotdog 🌭
+    pizza 🍕
+    spaghetti 🍝
+    taco 🌮
+    burrito 🌯
+    ramen 🍜
+    stew 🍲
+    fish_cake 🍥
+    sushi 🍣
+    bento 🍱
+    curry 🍛
+    rice_ball 🍙
+    rice 🍚
+    rice_cracker 🍘
+    oden 🍢
+    dango 🍡
+    shaved_ice 🍧
+    ice_cream 🍨
+    icecream 🍦
+    cake 🍰
+    birthday 🎂
+    custard 🍮
+    candy 🍬
+    lollipop 🍭
+    chocolate_bar 🍫
+    popcorn 🍿
+    doughnut 🍩
+    cookie 🍪
+    beer 🍺
+    beers 🍻
+    wine_glass 🍷
+    cocktail 🍸
+    tropical_drink 🍹
+    champagne 🍾
+    sake 🍶
+    tea 🍵
+    coffee ☕
+    baby_bottle 🍼
+    fork_and_knife 🍴
+    fork_knife_plate 🍽
+    croissant 🥐
+    avocado 🥑
+    cucumber 🥒
+    bacon 🥓
+    potato 🥔
+    carrot 🥕
+    french_bread 🥖
+    salad 🥗
+    shallow_pan_of_food 🥘
+    stuffed_flatbread 🥙
+    champagne_glass 🥂
+    tumbler_glass 🥃
+    spoon 🥄
+    egg 🥚
+    milk 🥛
+    peanuts 🥜
+    kiwi 🥝
+    pancakes 🥞
+    # activity
+    soccer ⚽
+    basketball 🏀
+    football 🏈
+    baseball ⚾
+    tennis 🎾
+    volleyball 🏐
+    rugby_football 🏉
+    8ball 🎱
+    golf ⛳
+    golfer 🏌
+    ping_pong 🏓
+    badminton 🏸
+    hockey 🏒
+    field_hockey 🏑
+    cricket 🏏
+    ski 🎿
+    skier ⛷
+    snowboarder 🏂
+    ice_skate ⛸
+    bow_and_arrow 🏹
+    fishing_pole_and_fish 🎣
+    rowboat 🚣 *
+    swimmer 🏊 *
+    surfer 🏄 *
+    bath 🛀 *
+    basketball_player ⛹ *
+    lifter 🏋 *
+    bicyclist 🚴 *
+    mountain_bicyclist 🚵 *
+    horse_racing 🏇 *
+    levitate 🕴
+    trophy 🏆
+    running_shirt_with_sash 🎽
+    medal 🏅
+    military_medal 🎖
+    reminder_ribbon 🎗
+    rosette 🏵
+    ticket 🎫
+    tickets 🎟
+    performing_arts 🎭
+    art 🎨
+    circus_tent 🎪
+    microphone 🎤
+    headphones 🎧
+    musical_score 🎼
+    musical_keyboard 🎹
+    saxophone 🎷
+    trumpet 🎺
+    guitar 🎸
+    violin 🎻
+    clapper 🎬
+    video_game 🎮
+    space_invader 👾
+    dart 🎯
+    game_die 🎲
+    slot_machine 🎰
+    bowling 🎳
+    rowboat_tone1 🚣🏻 1
+    rowboat_tone2 🚣🏼 2
+    rowboat_tone3 🚣🏽 3
+    rowboat_tone4 🚣🏾 4
+    rowboat_tone5 🚣🏿 5
+    swimmer_tone1 🏊🏻 1
+    swimmer_tone2 🏊🏼 2
+    swimmer_tone3 🏊🏽 3
+    swimmer_tone4 🏊🏾 4
+    swimmer_tone5 🏊🏿 5
+    surfer_tone1 🏄🏻 1
+    surfer_tone2 🏄🏼 2
+    surfer_tone3 🏄🏽 3
+    surfer_tone4 🏄🏾 4
+    surfer_tone5 🏄🏿 5
+    bath_tone1 🛀🏻 1
+    bath_tone2 🛀🏼 2
+    bath_tone3 🛀🏽 3
+    bath_tone4 🛀🏾 4
+    bath_tone5 🛀🏿 5
+    basketball_player_tone1 ⛹🏻 1
+    basketball_player_tone2 ⛹🏼 2
+    basketball_player_tone3 ⛹🏽 3
+    basketball_player_tone4 ⛹🏾 4
+    basketball_player_tone5 ⛹🏿 5
+    lifter_tone1 🏋🏻 1
+    lifter_tone2 🏋🏼 2
+    lifter_tone3 🏋🏽 3
+    lifter_tone4 🏋🏾 4
+    lifter_tone5 🏋🏿 5
+    bicyclist_tone1 🚴🏻 1
+    bicyclist_tone2 🚴🏼 2
+    bicyclist_tone3 🚴🏽 3
+    bicyclist_tone4 🚴🏾 4
+    bicyclist_tone5 🚴🏿 5
+    mountain_bicyclist_tone1 🚵🏻 1
+    mountain_bicyclist_tone2 🚵🏼 2
+    mountain_bicyclist_tone3 🚵🏽 3
+    mountain_bicyclist_tone4 🚵🏾 4
+    mountain_bicyclist_tone5 🚵🏿 5
+    horse_racing_tone1 🏇🏻 1
+    horse_racing_tone2 🏇🏼 2
+    horse_racing_tone3 🏇🏽 3
+    horse_racing_tone4 🏇🏾 4
+    horse_racing_tone5 🏇🏿 5
+    man_dancing_tone1 🕺🏻 1
+    man_dancing_tone2 🕺🏼 2
+    man_dancing_tone3 🕺🏽 3
+    man_dancing_tone4 🕺🏾 4
+    man_dancing_tone5 🕺🏿 5
+    cartwheel_tone1 🤸🏻 1
+    cartwheel_tone2 🤸🏼 2
+    cartwheel_tone3 🤸🏽 3
+    cartwheel_tone4 🤸🏾 4
+    cartwheel_tone5 🤸🏿 5
+    wrestlers_tone1 🤼🏻 1
+    wrestlers_tone2 🤼🏼 2
+    wrestlers_tone3 🤼🏽 3
+    wrestlers_tone4 🤼🏾 4
+    wrestlers_tone5 🤼🏿 5
+    water_polo_tone1 🤽🏻 1
+    water_polo_tone2 🤽🏼 2
+    water_polo_tone3 🤽🏽 3
+    water_polo_tone4 🤽🏾 4
+    water_polo_tone5 🤽🏿 5
+    handball_tone1 🤾🏻 1
+    handball_tone2 🤾🏼 2
+    handball_tone3 🤾🏽 3
+    handball_tone4 🤾🏾 4
+    handball_tone5 🤾🏿 5
+    juggling_tone1 🤹🏻 1
+    juggling_tone2 🤹🏼 2
+    juggling_tone3 🤹🏽 3
+    juggling_tone4 🤹🏾 4
+    juggling_tone5 🤹🏿 5
+    cartwheel 🤸 *
+    juggling 🤹 *
+    wrestlers 🤼 *
+    boxing_glove 🥊
+    martial_arts_uniform 🥋
+    water_polo 🤽 *
+    handball 🤾 *
+    goal 🥅
+    fencer 🤺
+    first_place 🥇
+    third_place 🥉
+    drum 🥁
+    # travel
+    red_car 🚗
+    taxi 🚕
+    blue_car 🚙
+    bus 🚌
+    trolleybus 🚎
+    race_car 🏎
+    police_car 🚓
+    ambulance 🚑
+    fire_engine 🚒
+    minibus 🚐
+    truck 🚚
+    articulated_lorry 🚛
+    tractor 🚜
+    motorcycle 🏍
+    bike 🚲
+    rotating_light 🚨
+    oncoming_police_car 🚔
+    oncoming_bus 🚍
+    oncoming_automobile 🚘
+    oncoming_taxi 🚖
+    aerial_tramway 🚡
+    mountain_cableway 🚠
+    suspension_railway 🚟
+    railway_car 🚃
+    train 🚋
+    monorail 🚝
+    bullettrain_side 🚄
+    bullettrain_front 🚅
+    light_rail 🚈
+    mountain_railway 🚞
+    steam_locomotive 🚂
+    train2 🚆
+    metro 🚇
+    tram 🚊
+    station 🚉
+    helicopter 🚁
+    airplane_small 🛩
+    airplane ✈
+    airplane_departure 🛫
+    airplane_arriving 🛬
+    sailboat ⛵
+    motorboat 🛥
+    speedboat 🚤
+    ferry ⛴
+    cruise_ship 🛳
+    rocket 🚀
+    satellite_orbital 🛰
+    seat 💺
+    anchor ⚓
+    construction 🚧
+    fuelpump ⛽
+    busstop 🚏
+    vertical_traffic_light 🚦
+    traffic_light 🚥
+    checkered_flag 🏁
+    ship 🚢
+    ferris_wheel 🎡
+    roller_coaster 🎢
+    carousel_horse 🎠
+    construction_site 🏗
+    foggy 🌁
+    tokyo_tower 🗼
+    factory 🏭
+    fountain ⛲
+    rice_scene 🎑
+    mountain ⛰
+    mountain_snow 🏔
+    mount_fuji 🗻
+    volcano 🌋
+    japan 🗾
+    camping 🏕
+    tent ⛺
+    park 🏞
+    motorway 🛣
+    railway_track 🛤
+    sunrise 🌅
+    sunrise_over_mountains 🌄
+    desert 🏜
+    beach 🏖
+    island 🏝
+    city_sunset 🌇
+    city_dusk 🌆
+    cityscape 🏙
+    night_with_stars 🌃
+    bridge_at_night 🌉
+    milky_way 🌌
+    stars 🌠
+    sparkler 🎇
+    fireworks 🎆
+    rainbow 🌈
+    homes 🏘
+    european_castle 🏰
+    japanese_castle 🏯
+    stadium 🏟
+    statue_of_liberty 🗽
+    house 🏠
+    house_with_garden 🏡
+    house_abandoned 🏚
+    office 🏢
+    department_store 🏬
+    post_office 🏣
+    european_post_office 🏤
+    hospital 🏥
+    bank 🏦
+    hotel 🏨
+    convenience_store 🏪
+    school 🏫
+    love_hotel 🏩
+    wedding 💒
+    classical_building 🏛
+    church ⛪
+    mosque 🕌
+    synagogue 🕍
+    kaaba 🕋
+    shinto_shrine ⛩
+    scooter 🛴
+    motor_scooter 🛵
+    canoe 🛶
+    # objects
+    watch ⌚
+    iphone 📱
+    calling 📲
+    computer 💻
+    keyboard ⌨
+    desktop 🖥
+    printer 🖨
+    mouse_three_button 🖱
+    trackball 🖲
+    joystick 🕹
+    compression 🗜
+    minidisc 💽
+    floppy_disk 💾
+    cd 💿
+    dvd 📀
+    vhs 📼
+    camera 📷
+    camera_with_flash 📸
+    video_camera 📹
+    movie_camera 🎥
+    projector 📽
+    film_frames 🎞
+    telephone_receiver 📞
+    telephone ☎
+    pager 📟
+    fax 📠
+    tv 📺
+    radio 📻
+    microphone2 🎙
+    level_slider 🎚
+    control_knobs 🎛
+    stopwatch ⏱
+    timer ⏲
+    alarm_clock ⏰
+    clock 🕰
+    hourglass_flowing_sand ⏳
+    hourglass ⌛
+    satellite 📡
+    battery 🔋
+    electric_plug 🔌
+    bulb 💡
+    flashlight 🔦
+    candle 🕯
+    wastebasket 🗑
+    oil 🛢
+    money_with_wings 💸
+    dollar 💵
+    yen 💴
+    euro 💶
+    pound 💷
+    moneybag 💰
+    credit_card 💳
+    gem 💎
+    scales ⚖
+    wrench 🔧
+    hammer 🔨
+    hammer_pick ⚒
+    tools 🛠
+    pick ⛏
+    nut_and_bolt 🔩
+    gear ⚙
+    chains ⛓
+    gun 🔫
+    bomb 💣
+    knife 🔪
+    dagger 🗡
+    crossed_swords ⚔
+    shield 🛡
+    smoking 🚬
+    skull_crossbones ☠
+    coffin ⚰
+    urn ⚱
+    amphora 🏺
+    crystal_ball 🔮
+    prayer_beads 📿
+    barber 💈
+    alembic ⚗
+    telescope 🔭
+    microscope 🔬
+    hole 🕳
+    pill 💊
+    syringe 💉
+    thermometer 🌡
+    label 🏷
+    bookmark 🔖
+    toilet 🚽
+    shower 🚿
+    bathtub 🛁
+    key 🔑
+    key2 🗝
+    couch 🛋
+    sleeping_accommodation 🛌
+    bed 🛏
+    door 🚪
+    bellhop 🛎
+    frame_photo 🖼
+    map 🗺
+    beach_umbrella ⛱
+    moyai 🗿
+    shopping_bags 🛍
+    balloon 🎈
+    flags 🎏
+    ribbon 🎀
+    gift 🎁
+    confetti_ball 🎊
+    tada 🎉
+    dolls 🎎
+    wind_chime 🎐
+    crossed_flags 🎌
+    izakaya_lantern 🏮
+    envelope ✉
+    envelope_with_arrow 📩
+    incoming_envelope 📨
+    e-mail 📧
+    love_letter 💌
+    postbox 📮
+    mailbox_closed 📪
+    mailbox 📫
+    mailbox_with_mail 📬
+    mailbox_with_no_mail 📭
+    package 📦
+    postal_horn 📯
+    inbox_tray 📥
+    outbox_tray 📤
+    scroll 📜
+    page_with_curl 📃
+    bookmark_tabs 📑
+    bar_chart 📊
+    chart_with_upwards_trend 📈
+    chart_with_downwards_trend 📉
+    page_facing_up 📄
+    date 📅
+    calendar 📆
+    calendar_spiral 🗓
+    card_index 📇
+    card_box 🗃
+    ballot_box 🗳
+    file_cabinet 🗄
+    clipboard 📋
+    notepad_spiral 🗒
+    file_folder 📁
+    open_file_folder 📂
+    dividers 🗂
+    newspaper2 🗞
+    newspaper 📰
+    notebook 📓
+    closed_book 📕
+    green_book 📗
+    blue_book 📘
+    orange_book 📙
+    notebook_with_decorative_cover 📔
+    ledger 📒
+    books 📚
+    book 📖
+    link 🔗
+    paperclip 📎
+    paperclips 🖇
+    scissors ✂
+    triangular_ruler 📐
+    straight_ruler 📏
+    pushpin 📌
+    round_pushpin 📍
+    triangular_flag_on_post 🚩
+    flag_white 🏳
+    flag_black 🏴
+    closed_lock_with_key 🔐
+    lock 🔒
+    unlock 🔓
+    lock_with_ink_pen 🔏
+    pen_ballpoint 🖊
+    pen_fountain 🖋
+    black_nib ✒
+    pencil 📝
+    pencil2 ✏
+    crayon 🖍
+    paintbrush 🖌
+    mag 🔍
+    mag_right 🔎
+    shopping_cart 🛒
+    # symbols
+    100 💯
+    1234 🔢
+    heart ❤
+    yellow_heart 💛
+    green_heart 💚
+    blue_heart 💙
+    purple_heart 💜
+    broken_heart 💔
+    heart_exclamation ❣
+    two_hearts 💕
+    revolving_hearts 💞
+    heartbeat 💓
+    heartpulse 💗
+    sparkling_heart 💖
+    cupid 💘
+    gift_heart 💝
+    heart_decoration 💟
+    peace ☮
+    cross ✝
+    star_and_crescent ☪
+    om_symbol 🕉
+    wheel_of_dharma ☸
+    star_of_david ✡
+    six_pointed_star 🔯
+    menorah 🕎
+    yin_yang ☯
+    orthodox_cross ☦
+    place_of_worship 🛐
+    ophiuchus ⛎
+    aries ♈
+    taurus ♉
+    gemini ♊
+    cancer ♋
+    leo ♌
+    virgo ♍
+    libra ♎
+    scorpius ♏
+    sagittarius ♐
+    capricorn ♑
+    aquarius ♒
+    pisces ♓
+    id 🆔
+    atom ⚛
+    u7a7a 🈳
+    u5272 🈹
+    radioactive ☢
+    biohazard ☣
+    mobile_phone_off 📴
+    vibration_mode 📳
+    u6709 🈶
+    u7121 🈚
+    u7533 🈸
+    u55b6 🈺
+    u6708 🈷
+    eight_pointed_black_star ✴
+    vs 🆚
+    accept 🉑
+    white_flower 💮
+    ideograph_advantage 🉐
+    secret ㊙
+    congratulations ㊗
+    u5408 🈴
+    u6e80 🈵
+    u7981 🈲
+    a 🅰
+    b 🅱
+    ab 🆎
+    cl 🆑
+    o2 🅾
+    sos 🆘
+    no_entry ⛔
+    name_badge 📛
+    no_entry_sign 🚫
+    x ❌
+    o ⭕
+    anger 💢
+    hotsprings ♨
+    no_pedestrians 🚷
+    do_not_litter 🚯
+    no_bicycles 🚳
+    non-potable_water 🚱
+    underage 🔞
+    no_mobile_phones 📵
+    exclamation ❗
+    grey_exclamation ❕
+    question ❓
+    grey_question ❔
+    bangbang ‼
+    interrobang ⁉
+    low_brightness 🔅
+    high_brightness 🔆
+    trident 🔱
+    fleur-de-lis ⚜
+    part_alternation_mark 〽
+    warning ⚠
+    children_crossing 🚸
+    beginner 🔰
+    recycle ♻
+    u6307 🈯
+    chart 💹
+    sparkle ❇
+    eight_spoked_asterisk ✳
+    negative_squared_cross_mark ❎
+    white_check_mark ✅
+    diamond_shape_with_a_dot_inside 💠
+    cyclone 🌀
+    loop ➿
+    globe_with_meridians 🌐
+    m Ⓜ
+    atm 🏧
+    sa 🈂
+    passport_control 🛂
+    customs 🛃
+    baggage_claim 🛄
+    left_luggage 🛅
+    wheelchair ♿
+    no_smoking 🚭
+    wc 🚾
+    parking 🅿
+    potable_water 🚰
+    mens 🚹
+    womens 🚺
+    baby_symbol 🚼
+    restroom 🚻
+    put_litter_in_its_place 🚮
+    cinema 🎦
+    signal_strength 📶
+    koko 🈁
+    ng 🆖
+    ok 🆗
+    up 🆙
+    cool 🆒
+    new 🆕
+    free 🆓
+    zero 0⃣
+    one 1⃣
+    two 2⃣
+    three 3⃣
+    four 4⃣
+    five 5⃣
+    six 6⃣
+    seven 7⃣
+    eight 8⃣
+    nine 9⃣
+    keycap_ten 🔟
+    arrow_forward ▶
+    pause_button ⏸
+    play_pause ⏯
+    stop_button ⏹
+    record_button ⏺
+    track_next ⏭
+    track_previous ⏮
+    fast_forward ⏩
+    rewind ⏪
+    twisted_rightwards_arrows 🔀
+    repeat 🔁
+    repeat_one 🔂
+    arrow_backward ◀
+    arrow_up_small 🔼
+    arrow_down_small 🔽
+    arrow_double_up ⏫
+    arrow_double_down ⏬
+    arrow_right ➡
+    arrow_left ⬅
+    arrow_up ⬆
+    arrow_down ⬇
+    arrow_upper_right ↗
+    arrow_lower_right ↘
+    arrow_lower_left ↙
+    arrow_upper_left ↖
+    arrow_up_down ↕
+    left_right_arrow ↔
+    arrows_counterclockwise 🔄
+    arrow_right_hook ↪
+    leftwards_arrow_with_hook ↩
+    arrow_heading_up ⤴
+    arrow_heading_down ⤵
+    hash #⃣
+    asterisk *⃣
+    information_source ℹ
+    abc 🔤
+    abcd 🔡
+    capital_abcd 🔠
+    symbols 🔣
+    musical_note 🎵
+    notes 🎶
+    wavy_dash 〰
+    curly_loop ➰
+    heavy_check_mark ✔
+    arrows_clockwise 🔃
+    heavy_plus_sign ➕
+    heavy_minus_sign ➖
+    heavy_division_sign ➗
+    heavy_multiplication_x ✖
+    heavy_dollar_sign 💲
+    currency_exchange 💱
+    copyright ©
+    registered ®
+    tm ™
+    end 🔚
+    back 🔙
+    on 🔛
+    top 🔝
+    soon 🔜
+    ballot_box_with_check ☑
+    radio_button 🔘
+    white_circle ⚪
+    black_circle ⚫
+    red_circle 🔴
+    large_blue_circle 🔵
+    small_orange_diamond 🔸
+    small_blue_diamond 🔹
+    large_orange_diamond 🔶
+    large_blue_diamond 🔷
+    small_red_triangle 🔺
+    black_small_square ▪
+    white_small_square ▫
+    white_large_square ⬜
+    small_red_triangle_down 🔻
+    black_medium_square ◼
+    white_medium_square ◻
+    black_medium_small_square ◾
+    white_medium_small_square ◽
+    black_square_button 🔲
+    white_square_button 🔳
+    speaker 🔈
+    sound 🔉
+    loud_sound 🔊
+    mute 🔇
+    mega 📣
+    loudspeaker 📢
+    bell 🔔
+    no_bell 🔕
+    black_joker 🃏
+    mahjong 🀄
+    spades ♠
+    clubs ♣
+    hearts ♥
+    diamonds ♦
+    flower_playing_cards 🎴
+    thought_balloon 💭
+    anger_right 🗯
+    speech_balloon 💬
+    clock1 🕐
+    clock2 🕑
+    clock3 🕒
+    clock4 🕓
+    clock5 🕔
+    clock6 🕕
+    clock7 🕖
+    clock8 🕗
+    clock9 🕘
+    clock10 🕙
+    clock11 🕚
+    clock12 🕛
+    clock130 🕜
+    clock230 🕝
+    clock330 🕞
+    clock430 🕟
+    clock530 🕠
+    clock630 🕡
+    clock730 🕢
+    clock830 🕣
+    clock930 🕤
+    clock1030 🕥
+    clock1130 🕦
+    clock1230 🕧
+    eye_in_speech_bubble 👁🗨
+    speech_left 🗨
+    eject ⏏
+    black_heart 🖤
+    octagonal_sign 🛑
+    # flags
+    flag_ac 🇦🇨
+    flag_af 🇦🇫
+    flag_al 🇦🇱
+    flag_dz 🇩🇿
+    flag_ad 🇦🇩
+    flag_ao 🇦🇴
+    flag_ai 🇦🇮
+    flag_ag 🇦🇬
+    flag_ar 🇦🇷
+    flag_am 🇦🇲
+    flag_aw 🇦🇼
+    flag_au 🇦🇺
+    flag_at 🇦🇹
+    flag_az 🇦🇿
+    flag_bs 🇧🇸
+    flag_bh 🇧🇭
+    flag_bd 🇧🇩
+    flag_bb 🇧🇧
+    flag_by 🇧🇾
+    flag_be 🇧🇪
+    flag_bz 🇧🇿
+    flag_bj 🇧🇯
+    flag_bm 🇧🇲
+    flag_bt 🇧🇹
+    flag_bo 🇧🇴
+    flag_ba 🇧🇦
+    flag_bw 🇧🇼
+    flag_br 🇧🇷
+    flag_bn 🇧🇳
+    flag_bg 🇧🇬
+    flag_bf 🇧🇫
+    flag_bi 🇧🇮
+    flag_cv 🇨🇻
+    flag_kh 🇰🇭
+    flag_cm 🇨🇲
+    flag_ca 🇨🇦
+    flag_ky 🇰🇾
+    flag_cf 🇨🇫
+    flag_td 🇹🇩
+    flag_cl 🇨🇱
+    flag_co 🇨🇴
+    flag_km 🇰🇲
+    flag_cg 🇨🇬
+    flag_cd 🇨🇩
+    flag_cr 🇨🇷
+    flag_hr 🇭🇷
+    flag_cu 🇨🇺
+    flag_cy 🇨🇾
+    flag_cz 🇨🇿
+    flag_dk 🇩🇰
+    flag_dj 🇩🇯
+    flag_dm 🇩🇲
+    flag_do 🇩🇴
+    flag_ec 🇪🇨
+    flag_eg 🇪🇬
+    flag_sv 🇸🇻
+    flag_gq 🇬🇶
+    flag_er 🇪🇷
+    flag_ee 🇪🇪
+    flag_et 🇪🇹
+    flag_fk 🇫🇰
+    flag_fo 🇫🇴
+    flag_fj 🇫🇯
+    flag_fi 🇫🇮
+    flag_fr 🇫🇷
+    flag_pf 🇵🇫
+    flag_ga 🇬🇦
+    flag_gm 🇬🇲
+    flag_ge 🇬🇪
+    flag_de 🇩🇪
+    flag_gh 🇬🇭
+    flag_gi 🇬🇮
+    flag_gr 🇬🇷
+    flag_gl 🇬🇱
+    flag_gd 🇬🇩
+    flag_gu 🇬🇺
+    flag_gt 🇬🇹
+    flag_gn 🇬🇳
+    flag_gw 🇬🇼
+    flag_gy 🇬🇾
+    flag_ht 🇭🇹
+    flag_hn 🇭🇳
+    flag_hk 🇭🇰
+    flag_hu 🇭🇺
+    flag_is 🇮🇸
+    flag_in 🇮🇳
+    flag_id 🇮🇩
+    flag_ir 🇮🇷
+    flag_iq 🇮🇶
+    flag_ie 🇮🇪
+    flag_il 🇮🇱
+    flag_it 🇮🇹
+    flag_ci 🇨🇮
+    flag_jm 🇯🇲
+    flag_jp 🇯🇵
+    flag_je 🇯🇪
+    flag_jo 🇯🇴
+    flag_kz 🇰🇿
+    flag_ke 🇰🇪
+    flag_ki 🇰🇮
+    flag_xk 🇽🇰
+    flag_kw 🇰🇼
+    flag_kg 🇰🇬
+    flag_la 🇱🇦
+    flag_lv 🇱🇻
+    flag_lb 🇱🇧
+    flag_ls 🇱🇸
+    flag_lr 🇱🇷
+    flag_ly 🇱🇾
+    flag_li 🇱🇮
+    flag_lt 🇱🇹
+    flag_lu 🇱🇺
+    flag_mo 🇲🇴
+    flag_mk 🇲🇰
+    flag_mg 🇲🇬
+    flag_mw 🇲🇼
+    flag_my 🇲🇾
+    flag_mv 🇲🇻
+    flag_ml 🇲🇱
+    flag_mt 🇲🇹
+    flag_mh 🇲🇭
+    flag_mr 🇲🇷
+    flag_mu 🇲🇺
+    flag_mx 🇲🇽
+    flag_fm 🇫🇲
+    flag_md 🇲🇩
+    flag_mc 🇲🇨
+    flag_mn 🇲🇳
+    flag_me 🇲🇪
+    flag_ms 🇲🇸
+    flag_ma 🇲🇦
+    flag_mz 🇲🇿
+    flag_mm 🇲🇲
+    flag_na 🇳🇦
+    flag_nr 🇳🇷
+    flag_np 🇳🇵
+    flag_nl 🇳🇱
+    flag_nc 🇳🇨
+    flag_nz 🇳🇿
+    flag_ni 🇳🇮
+    flag_ne 🇳🇪
+    flag_ng 🇳🇬
+    flag_nu 🇳🇺
+    flag_kp 🇰🇵
+    flag_no 🇳🇴
+    flag_om 🇴🇲
+    flag_pk 🇵🇰
+    flag_pw 🇵🇼
+    flag_ps 🇵🇸
+    flag_pa 🇵🇦
+    flag_pg 🇵🇬
+    flag_py 🇵🇾
+    flag_pe 🇵🇪
+    flag_ph 🇵🇭
+    flag_pl 🇵🇱
+    flag_pt 🇵🇹
+    flag_pr 🇵🇷
+    flag_qa 🇶🇦
+    flag_ro 🇷🇴
+    flag_ru 🇷🇺
+    flag_rw 🇷🇼
+    flag_sh 🇸🇭
+    flag_kn 🇰🇳
+    flag_lc 🇱🇨
+    flag_vc 🇻🇨
+    flag_ws 🇼🇸
+    flag_sm 🇸🇲
+    flag_st 🇸🇹
+    flag_sa 🇸🇦
+    flag_sn 🇸🇳
+    flag_rs 🇷🇸
+    flag_sc 🇸🇨
+    flag_sl 🇸🇱
+    flag_sg 🇸🇬
+    flag_sk 🇸🇰
+    flag_si 🇸🇮
+    flag_sb 🇸🇧
+    flag_so 🇸🇴
+    flag_za 🇿🇦
+    flag_kr 🇰🇷
+    flag_es 🇪🇸
+    flag_lk 🇱🇰
+    flag_sd 🇸🇩
+    flag_sr 🇸🇷
+    flag_sz 🇸🇿
+    flag_se 🇸🇪
+    flag_ch 🇨🇭
+    flag_sy 🇸🇾
+    flag_tw 🇹🇼
+    flag_tj 🇹🇯
+    flag_tz 🇹🇿
+    flag_th 🇹🇭
+    flag_tl 🇹🇱
+    flag_tg 🇹🇬
+    flag_to 🇹🇴
+    flag_tt 🇹🇹
+    flag_tn 🇹🇳
+    flag_tr 🇹🇷
+    flag_tm 🇹🇲
+    flag_tv 🇹🇻
+    flag_ug 🇺🇬
+    flag_ua 🇺🇦
+    flag_ae 🇦🇪
+    flag_gb 🇬🇧
+    flag_us 🇺🇸
+    flag_vi 🇻🇮
+    flag_uy 🇺🇾
+    flag_uz 🇺🇿
+    flag_vu 🇻🇺
+    flag_va 🇻🇦
+    flag_ve 🇻🇪
+    flag_vn 🇻🇳
+    flag_wf 🇼🇫
+    flag_eh 🇪🇭
+    flag_ye 🇾🇪
+    flag_zm 🇿🇲
+    flag_zw 🇿🇼
+    flag_re 🇷🇪
+    flag_ax 🇦🇽
+    flag_ta 🇹🇦
+    flag_io 🇮🇴
+    flag_bq 🇧🇶
+    flag_cx 🇨🇽
+    flag_cc 🇨🇨
+    flag_gg 🇬🇬
+    flag_im 🇮🇲
+    flag_yt 🇾🇹
+    flag_nf 🇳🇫
+    flag_pn 🇵🇳
+    flag_bl 🇧🇱
+    flag_pm 🇵🇲
+    flag_gs 🇬🇸
+    flag_tk 🇹🇰
+    flag_bv 🇧🇻
+    flag_hm 🇭🇲
+    flag_sj 🇸🇯
+    flag_um 🇺🇲
+    flag_ic 🇮🇨
+    flag_ea 🇪🇦
+    flag_cp 🇨🇵
+    flag_dg 🇩🇬
+    flag_as 🇦🇸
+    flag_aq 🇦🇶
+    flag_vg 🇻🇬
+    flag_ck 🇨🇰
+    flag_cw 🇨🇼
+    flag_eu 🇪🇺
+    flag_gf 🇬🇫
+    flag_tf 🇹🇫
+    flag_gp 🇬🇵
+    flag_mq 🇲🇶
+    flag_mp 🇲🇵
+    flag_sx 🇸🇽
+    flag_ss 🇸🇸
+    flag_tc 🇹🇨
+    flag_mf 🇲🇫
+    """
 }

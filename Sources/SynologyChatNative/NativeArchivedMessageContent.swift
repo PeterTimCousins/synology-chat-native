@@ -39,7 +39,7 @@ struct NativeArchiveLinkOpening: ViewModifier {
     func body(content: Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             content
-            if let failure { Text(verbatim: failure).font(.caption).foregroundColor(.orange) }
+            if let failure { Text(verbatim: failure).font(.caption).foregroundColor(NativeChatColors.warning) }
         }
         .environment(\.openURL, OpenURLAction { destination in
             failure = nil

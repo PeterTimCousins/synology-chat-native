@@ -24,13 +24,13 @@ struct NativeEncryptedConversationRecoveryView:View {
     private var available:Bool { model.connected && epoch == model.accountGeneration && model.pendingEncryptedConversationStarts[intent.id] != nil && !busy && !model.channelManagementBusy }
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
-            HStack { Label("Encrypted conversation",systemImage:"lock.shield").labelStyle(NativeDialogTitleStyle()).font(.title2.bold());Spacer();Button("Done") { dismiss() }.disabled(busy) }
+            HStack { Label("Encrypted conversation",systemImage:"lock.shield").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.disabled(busy) }
             Text("An earlier start needs verification. Checking its status never creates another conversation or sends a message.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
-            Label("\(current.memberIDs.count) participants",systemImage:"person.2").font(.headline)
-            if current.candidateChannelID != nil { Text("The server returned a conversation to check.").font(.caption).foregroundColor(NativeChatColors.muted) }
-            if let status { Text(description(status.status)).fixedSize(horizontal:false,vertical:true).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10)) }
-            if let notice { Text(notice).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
-            if !model.encryptionUnlocked { Text("Unlock encryption from your account menu to verify the conversation key and open it.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            Label("\(current.memberIDs.count) participants",systemImage:"person.2").font(.nativeHeading)
+            if current.candidateChannelID != nil { Text("The server returned a conversation to check.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+            if let status { Text(description(status.status)).fixedSize(horizontal:false,vertical:true).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12)) }
+            if let notice { Text(notice).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
+            if !model.encryptionUnlocked { Text("Unlock encryption from your account menu to verify the conversation key and open it.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 if busy { ProgressView().controlSize(.small) };Spacer()
                 Button("Check status") { run() }.buttonStyle(NativeDialogButtonStyle()).disabled(!available)
@@ -38,7 +38,7 @@ struct NativeEncryptedConversationRecoveryView:View {
             }
             Divider()
             Button("Clear saved warning…") { clearReview = current;confirmingClear = true }.buttonStyle(NativeDialogButtonStyle()).help("Check the official app before clearing an unconfirmed start.").disabled(!available)
-        }.padding(24).frame(width:580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().interactiveDismissDisabled(busy)
+        }.padding(20).frame(width:580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().interactiveDismissDisabled(busy)
             .alert(openReview?.requiresExistingReview == true ? "Open this existing encrypted conversation?" : "Open the verified encrypted conversation?",isPresented:$confirmingOpen,presenting:openReview) { review in
                 Button("Cancel",role:.cancel) { }
                 Button("Open conversation") { open(review) }

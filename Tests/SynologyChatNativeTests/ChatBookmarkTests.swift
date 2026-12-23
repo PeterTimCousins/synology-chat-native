@@ -446,7 +446,7 @@ import XCTest
         defer { window.contentView = nil; window.close() }
         func showsSave() -> Bool {
             host.layoutSubtreeIfNeeded()
-            return button("Save…", in: host, window: window)?.isAccessibilityEnabled?() == true
+            return button("Save", in: host, window: window)?.isAccessibilityEnabled?() == true
         }
         XCTAssertTrue(model.canRead(23))
         XCTAssertFalse(model.canSearchConversation(23))

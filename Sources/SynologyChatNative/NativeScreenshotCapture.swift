@@ -75,7 +75,7 @@ struct NativeScreenshotReviewImage:View {
     var body:some View {
         ZStack {
             if let image {Image(nsImage:image).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:240).accessibilityLabel("Screenshot preview")}
-            else if failed {Text("Screenshot preview unavailable. Remove it and capture again.").font(.caption).foregroundColor(.orange)}
+            else if failed {Text("Screenshot preview unavailable. Remove it and capture again.").font(.nativeDetail).foregroundColor(NativeChatColors.warning)}
             else {ProgressView("Loading screenshot preview…").frame(height:100)}
         }
             .task(id:file) {

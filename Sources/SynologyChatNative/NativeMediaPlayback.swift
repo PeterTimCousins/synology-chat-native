@@ -259,7 +259,7 @@ struct NativeMediaPlayerView:View {
     var body:some View {
         VStack(spacing:18) {
             if let failure = playback.failure {
-                Image(systemName:"exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
+                Image(systemName:"exclamationmark.triangle").font(.largeTitle).foregroundColor(NativeChatColors.warning)
                 Text(failure).multilineTextAlignment(.center).foregroundColor(NativeChatColors.muted).padding(.horizontal,30)
                 Button("Try again",action:retry).buttonStyle(NativeSendButtonStyle())
             } else {
@@ -378,7 +378,7 @@ private struct NativeAudioControls:View {
             GeometryReader { space in
                 let side = min(140, space.size.width, space.size.height)
                 Image(systemName: "waveform").font(.system(size: max(1, side / 2), weight: .light))
-                    .foregroundColor(NativeChatColors.accent)
+                    .foregroundColor(NativeChatColors.muted)
                     .frame(width: side, height: side).background(NativeChatColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: side / 5)).frame(maxWidth: .infinity)
             }.frame(minHeight: 0, idealHeight: 140, maxHeight: 140).layoutPriority(-1).accessibilityHidden(true)
@@ -400,7 +400,7 @@ private struct NativeAudioControls:View {
                     NativeAudioSlider(playback: playback, parameter: .volume).frame(width: 120)
                     Spacer()
                     Menu { ForEach([Float(0.5),1,1.5,2],id:\.self) { value in Button(String(format:"%gx",value)) { playback.setRate(value) } } } label: { Text(speed).font(.callout.monospacedDigit())
-                            .accessibilityLabel(Text("Playback speed") + Text(verbatim: ", " + speed)) }.menuStyle(.borderlessButton).frame(width:60)
+                            .accessibilityLabel(Text("Playback speed") + Text(verbatim: ", " + speed)) }.menuStyle(.borderlessButton).tint(NativeChatColors.text).frame(width:60)
                 }
             }.padding(24).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:18))
         }.frame(maxWidth:480).frame(maxWidth:.infinity,maxHeight:.infinity).padding(20)

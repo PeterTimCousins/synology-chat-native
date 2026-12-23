@@ -360,7 +360,7 @@ import SwiftUI
         try await screen.press("Set up encryption")
         try await screen.wait("The key file was not offered") { screen.shows("Save your private key") }
         XCTAssertTrue(screen.shows("Encryption is set up and unlocked on this Mac.")); XCTAssertTrue(try screen.isEnabled("Save private key…"))
-        try await screen.press("Done")
+        try await screen.press("Close")
         try await screen.wait("Encryption did not turn on") { screen.window.attachedSheet == nil && (try? screen.isOn("Encrypt this channel")) == true }
         XCTAssertTrue(screen.shows("Project-planning")); XCTAssertTrue(screen.shows("1 selected"))
         XCTAssertEqual(server.writes.map(\.method), ["set"], "Only the setup the person confirmed was sent")
@@ -391,7 +391,7 @@ import SwiftUI
         defer { screen.close() }
         try await screen.settle()
         try await screen.press("Encrypted conversation"); _ = try await screen.sheet()
-        try await screen.press("Done")
+        try await screen.press("Close")
         try await screen.wait("The setup window stayed open") { screen.window.attachedSheet == nil }
         try await screen.settle()
         XCTAssertFalse(try screen.isOn("Encrypted conversation"))
@@ -410,7 +410,7 @@ import SwiftUI
         try await screen.type("Synthetic new password", into: "Confirm encryption password")
         try await screen.press("Set up encryption")
         try await screen.wait("Setup did not finish") { screen.shows("Save your private key") }
-        try await screen.press("Done")
+        try await screen.press("Close")
         try await screen.wait("Encryption did not turn on") { screen.window.attachedSheet == nil && (try? screen.isOn("Encrypted conversation")) == true }
         XCTAssertTrue(screen.shows("1 selected"), "The chosen person stays chosen")
         try await screen.press("Open conversation"); try await screen.sheet()
@@ -1077,7 +1077,7 @@ private struct SheetHost<Sheet: View>: View {
         try await screen.sheet(); XCTAssertFalse(model.conversationLibraryVisible)
         try await screen.press("Encrypt this channel")
         try await screen.wait("The keys were not found") { screen.shows("Encryption is set up") }
-        try await screen.press("Done")
+        try await screen.press("Close")
         try await screen.wait("The unlock window did not follow") { screen.shows("Unlock encrypted conversations") }
         for _ in 0..<4 { try await screen.settle() } // A closing sheet ends its view after its animation.
         try await screen.press("Cancel")
@@ -1098,7 +1098,7 @@ private struct SheetHost<Sheet: View>: View {
             defer { screen.close() }
             try await screen.sheet()
             try await screen.settle()
-            try screen.click(570, 125) // Invite guest…
+            try screen.click(570, 97) // Invite guest…
             try await screen.settle(); try await screen.settle()
             try await screen.type("new@example.invalid", into: "Guest email address")
             try await screen.press("Hide earlier messages from new members")

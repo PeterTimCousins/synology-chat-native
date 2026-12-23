@@ -40,54 +40,54 @@ struct NativeChannelPromotionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text(result != nil ? "Private channel verified" : pending != nil ? "Check channel status" : "Convert to private channel").font(.title2.bold())
+                Text(result != nil ? "Private channel verified" : pending != nil ? "Check channel status" : "Convert to private channel").nativeDialogTitle()
                 Spacer(); Button(result != nil ? "Done" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             NativeWaitingNotificationNotice(model: model).padding(.horizontal, -20)
             if let result {
-                Label(result.name, systemImage: "lock.fill").font(.headline).foregroundColor(NativeChatColors.accent)
+                Label(result.name, systemImage: "lock.fill").font(.nativeHeading).foregroundColor(NativeChatColors.text)
                 if let addFailure { NativeAddPeopleFailure(model: model, channel: result, failure: addFailure) }
                 else { Text("The channel details and members match your review.").foregroundColor(NativeChatColors.muted) }
                 if result.id != channelID { Button("Open channel") { model.selectConversation(result.id); dismiss() } }
             } else if let pending {
                 Text(pending.reviewedName.map { "A request was already sent for “" + $0 + "”. Checking status only reads the server; it never repeats creation or sends invitations." } ?? "An earlier conversion request needs checking. Status checking only reads the server; it never repeats creation or sends invitations.").fixedSize(horizontal:false,vertical:true)
-                Text("Started " + model.formattedDate(Date(timeIntervalSince1970:pending.intent.createdAt))).font(.caption).foregroundColor(NativeChatColors.muted)
-                if let id = pending.targetID { Text("Channel ID: \(id)").font(.caption).foregroundColor(NativeChatColors.muted) }
+                Text("Started " + model.formattedDate(Date(timeIntervalSince1970:pending.intent.createdAt))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                if let id = pending.targetID { Text("Channel ID: \(id)").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 Button("Check status") { run(checkOnly: true) }
                 Button("I checked the outcome; clear this warning…") { clearing = pending.intent }.disabled(model.promotionRecoveryError != nil)
             } else if let snapshot {
                 if reviewing {
-                    Text(draft.normalized.name).font(.headline)
+                    Text(draft.normalized.name).font(.nativeHeading)
                     if !draft.normalized.purpose.isEmpty { Text(draft.normalized.purpose).textSelection(.enabled) }
                     Text(draft.mode.detail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
                     TextField("Channel name", text: $draft.name).accessibilityLabel("Private channel name")
                     NativePurposeField(title: "Purpose (optional)", text: $draft.purpose, label: NativeLocalizedStrings.text("Private channel purpose"))
                     Picker("Message history", selection: $draft.mode) { ForEach(modes) { Text($0.title).tag($0) } }
-                    Text(draft.mode.detail).font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(draft.mode.detail).font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Members (\(snapshot.memberIDs.count))").font(.headline)
+                    Text("Members (\(snapshot.memberIDs.count))").font(.nativeHeading)
                     ScrollView { VStack(alignment: .leading, spacing: 6) { ForEach(snapshot.memberIDs.sorted(), id: \.self) { id in Text(snapshot.memberNames[id] ?? "User \(id)").frame(maxWidth: .infinity, alignment: .leading) } } }.frame(maxHeight: 120)
                 }
                 let leftOut = model.peopleLeftOut(of: snapshot, mode: draft.mode)
                 if !leftOut.isEmpty {
                     Text(NativeLocalizedStrings.object(snapshot.channel.encrypted ? "Won’t be added because their account is off or has no encryption keys: %@" : "Won’t be added because their account is off: %@", names(leftOut, snapshot)))
-                        .font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
                 }
                 if reviewing, !draft.addedMemberIDs.isEmpty {
                     Text(NativeLocalizedStrings.object("Also adding: %@", names(draft.addedMemberIDs, snapshot))).fixedSize(horizontal: false, vertical: true)
-                    if draft.mode == .convert { Text("The people you add can read this conversation’s earlier messages.").font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+                    if draft.mode == .convert { Text("The people you add can read this conversation’s earlier messages.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
                 } else if !reviewing, model.channelPermissions?.allows("channel_invite") == true {
-                    Text("Add more people (optional)").font(.headline)
+                    Text("Add more people (optional)").font(.nativeHeading)
                     NativePeoplePicker(model: model, people: candidates(snapshot), selected: $draft.addedMemberIDs, requiresKeys: snapshot.channel.encrypted, height: 130)
                 }
                 if needsNewEncryptedChannel, !model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
-                    Text("Encrypted channel creation needs review. Check Pending actions first.").font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text("Encrypted channel creation needs review. Check Pending actions first.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
                 }
                 let cannotInvite = model.cannotAddPeople && !model.peopleToInvite(from: snapshot, draft: draft).isEmpty
-                if cannotInvite { Text("Your account cannot add people to channels, so a new channel with these people cannot be created.").font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-                else { Text(draft.mode == .newChannel ? "These members will be invited to the new private channel and may receive a notification." : "The members above keep access. This action changes the existing conversation for everyone in it.").font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true) }
+                if cannotInvite { Text("Your account cannot add people to channels, so a new channel with these people cannot be created.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+                else { Text(draft.mode == .newChannel ? "These members will be invited to the new private channel and may receive a notification." : "The members above keep access. This action changes the existing conversation for everyone in it.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true) }
                 HStack {
                     if reviewing { Button("Back") { reviewing = false } }
                     Spacer()
@@ -96,7 +96,7 @@ struct NativeChannelPromotionView: View {
                 }
             }
             if let failure = model.promotionRecoveryError {
-                Text(failure).foregroundColor(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
+                Text(failure).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
                 Button("Refresh saved conversion state") {
                     do {
                         try model.refreshPromotionRecovery(expectedGeneration:epoch);error = nil
@@ -104,9 +104,9 @@ struct NativeChannelPromotionView: View {
                     } catch { self.error = error.localizedDescription }
                 }
             }
-            if let error { Text(error).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
             if busy { ProgressView("Checking conversation…") }
-        }.padding(24).frame(width: 550).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance().tint(NativeChatColors.accent)
+        }.padding(20).frame(width: 550).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance().tint(NativeChatColors.accent)
             .disabled(busy || model.channelManagementBusy).interactiveDismissDisabled(busy)
             .modifier(NativeUnfinishedWorkTracking(model: model, work: unfinishedWork))
             .onAppear { epoch = model.accountGeneration; if pending == nil,model.promotionRecoveryError == nil,snapshot == nil { load() } }

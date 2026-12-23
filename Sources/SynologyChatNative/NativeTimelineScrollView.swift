@@ -40,7 +40,7 @@ import AppKit
         let token = inThread ? model.nativeThreadViewportToken : model.historyViewportToken
         destination = { [weak model] in
             guard let model, model.accountGeneration == account, model.selection == channel,
-                  model.threadRoot?.id == root,
+                  !inThread || model.threadRoot?.id == root,
                   (inThread ? model.nativeThreadViewportToken : model.historyViewportToken) == token,
                   model.canReceiveConversationFileDrop(inThread: inThread) else { return nil }
             return (model, inThread)

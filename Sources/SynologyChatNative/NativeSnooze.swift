@@ -176,7 +176,7 @@ struct NativeSnoozeMenu: View {
                 .labelStyle(.iconOnly).frame(width: 24, height: 28)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .tint(snooze.status == nil ? NativeChatColors.muted : .orange)
+        .tint(snooze.status == nil ? NativeChatColors.muted : NativeChatColors.warning)
         .help(title).accessibilityLabel(Text(verbatim: title))
     }
     private func change(_ minutes: Int) { Task { await model.pauseNotifications(minutes: minutes) } }

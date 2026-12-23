@@ -12,7 +12,7 @@ struct NativeInlineAudioControls: View {
         VStack(alignment: .leading, spacing: 8) {
             if let failure = playback.failure {
                 HStack(alignment: .top, spacing: 7) {
-                    Image(systemName: "exclamationmark.circle").foregroundColor(.orange).accessibilityHidden(true)
+                    Image(systemName: "exclamationmark.circle").foregroundColor(NativeChatColors.warning).accessibilityHidden(true)
                     Text(failure).font(.system(size: 12)).foregroundColor(NativeChatColors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -65,7 +65,7 @@ struct NativeInlineAudioControls: View {
         } label: {
             Text(speed).accessibilityLabel(Text("Playback speed") + Text(verbatim: ", " + speed)).font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundColor(NativeChatColors.muted).frame(width: 34, height: 30)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        }.menuStyle(.borderlessButton).tint(NativeChatColors.muted).menuIndicator(.hidden).fixedSize()
             .help("Playback speed")
     }
     private var volumeButton: some View {

@@ -16,10 +16,10 @@ struct NativeScheduledCreationRecoveryPanel:View {
     var body:some View {
         if model.pendingScheduledCreations[channelID] != nil || model.scheduleCreationRecoveryError != nil {
             VStack(alignment:.leading,spacing:10) {
-                Label("Previous scheduled-send attempt",systemImage:"exclamationmark.shield").font(.headline)
+                Label("Previous scheduled-send attempt",systemImage:"exclamationmark.shield").font(.nativeHeading)
                 Text(model.scheduleCreationRecoveryError ?? NativeLocalizedStrings.text("A previous attempt may have reached the server. New schedules in this conversation are protected until you review its outcome."))
-                    .font(.callout).foregroundColor(NativeChatColors.muted)
-                if let failure { Text(failure).font(.callout).foregroundColor(.orange) }
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
+                if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
                 HStack {
                     if model.pendingScheduledCreations[channelID] != nil {
                         Button("Review previous attempt") { reviewing = true }.disabled(model.scheduleBusy)
@@ -28,8 +28,8 @@ struct NativeScheduledCreationRecoveryPanel:View {
                         do { try model.refreshScheduledCreationRecovery(channelID:channelID);failure = nil }
                         catch { failure = error.localizedDescription }
                     }.disabled(model.scheduleBusy)
-                }.buttonStyle(NativeToolbarButtonStyle())
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface)
+                }.buttonStyle(NativeDialogButtonStyle())
+            }.nativeCard().padding(.horizontal,20).padding(.vertical,12)
                 .sheet(isPresented:$reviewing) { NativeScheduledCreationRecoveryView(model:model,channelID:channelID) }
         }
     }
@@ -52,12 +52,12 @@ struct NativeScheduledCreationRecoveryView:View {
     #endif
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("Review scheduled-send attempt").font(.title2.bold())
-            Text("This check only reads pending messages. It does not send, retry, change or cancel anything.").font(.callout).foregroundColor(NativeChatColors.muted)
+            Text("Review scheduled-send attempt").nativeDialogTitle()
+            Text("This check only reads pending messages. It does not send, retry, change or cancel anything.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             ScrollView {
                 VStack(alignment:.leading,spacing:14) {
                     if let review {
-                        Text("Attempted \(model.formattedDate(Date(timeIntervalSince1970:review.record.createdAt)))").font(.callout)
+                        Text("Attempted \(model.formattedDate(Date(timeIntervalSince1970:review.record.createdAt)))").font(.nativeInterface)
                         if let acknowledged = review.acknowledgedJob {
                             Label(review.record.matches(acknowledged) ? "The server's returned message is still pending" : "The server's returned message has changed",systemImage:"clock")
                             job(acknowledged)
@@ -65,25 +65,25 @@ struct NativeScheduledCreationRecoveryView:View {
                             Text("The message ID returned by the server is no longer in the pending list.")
                         }
                         if !review.matchingJobs.filter({ $0.id != review.acknowledgedJob?.id }).isEmpty {
-                            Text("New matching pending messages: \(review.matchingJobs.filter { $0.id != review.acknowledgedJob?.id }.count)").font(.headline)
-                            Text("Matching text and time are evidence, but do not prove which request created a message.").font(.caption).foregroundColor(NativeChatColors.muted)
+                            Text("New matching pending messages: \(review.matchingJobs.filter { $0.id != review.acknowledgedJob?.id }.count)").font(.nativeHeading)
+                            Text("Matching text and time are evidence, but do not prove which request created a message.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             ForEach(review.matchingJobs.filter { $0.id != review.acknowledgedJob?.id }) { job($0) }
                         } else if review.matchingJobs.isEmpty {
                             Text("No new matching message is pending. It may already have been delivered or removed; absence does not prove that the attempt failed.")
                         }
                     } else if busy { ProgressView("Checking scheduled messages…") }
-                    if let failure { Text(failure).foregroundColor(.orange) }
+                    if let failure { Text(failure).foregroundColor(NativeChatColors.warning) }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
             Text("Keep protection until you have checked the conversation and pending messages. Clearing it allows another attempt, which could cause duplicate delivery.")
-                .font(.callout).foregroundColor(.orange)
+                .font(.nativeInterface).foregroundColor(NativeChatColors.warning)
             HStack {
                 Button("Refresh") { load() }.buttonStyle(NativeDialogButtonStyle()).disabled(busy || model.scheduleBusy)
                 Spacer()
                 Button("Keep protection") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
                 Button("I reviewed this outcome…") { confirming = review }.disabled(review == nil || busy || model.scheduleBusy)
             }.buttonStyle(NativeToolbarButtonStyle())
-        }.padding(24).frame(width:680,height:540).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
+        }.padding(20).frame(width:680,height:540).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
             .interactiveDismissDisabled(busy)
             .onAppear { if review == nil { load() } }
             .onDisappear { task?.cancel() }
@@ -94,9 +94,9 @@ struct NativeScheduledCreationRecoveryView:View {
     }
     private func job(_ value:ChatScheduledMessage)->some View {
         VStack(alignment:.leading,spacing:8) {
-            Text(model.formattedDate(value.date)).font(.headline)
+            Text(model.formattedDate(value.date)).font(.nativeHeading)
             Text(value.message).textSelection(.enabled)
-        }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+        }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
     }
     private func load() {
         task?.cancel();busy = true;failure = nil;review = nil

@@ -84,7 +84,7 @@ struct NativeWaitingNotificationNotice: View {
     var body: some View {
         if let notice = model.waitingNotificationNotice {
             Label { Text(verbatim: notice) } icon: { Image(systemName: "bell.badge").accessibilityHidden(true) }
-                .font(.callout).foregroundColor(.orange)
+                .font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.vertical, 12)

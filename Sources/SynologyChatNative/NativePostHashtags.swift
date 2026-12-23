@@ -51,16 +51,16 @@ struct NativePostHashtagsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Message hashtags").font(.title2.bold()); Spacer()
-                Button("Refresh") { load() }.disabled(busy || model.pendingMessageActions.contains(post.id))
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Text("Message hashtags").nativeDialogTitle(); Spacer()
+                NativeRefreshButton { load() }.disabled(busy || model.pendingMessageActions.contains(post.id))
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
             }
-            Text("Added tags organize this message without changing its text.").font(.callout).foregroundColor(NativeChatColors.muted)
+            Text("Added tags organize this message without changing its text.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             if let snapshot {
                 let matches = suggestions(snapshot)
                 if !snapshot.otherIndexed.isEmpty {
                     Text("Other indexed tags: " + snapshot.otherIndexed.map { "#" + $0 }.joined(separator: " "))
-                        .font(.caption).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -69,7 +69,7 @@ struct NativePostHashtagsView: View {
                             HStack {
                                 Text("#" + item.hashtag).foregroundColor(NativeChatColors.accent)
                                 Spacer()
-                                Text("Added by " + (item.user_id.flatMap { model.names[$0] } ?? "Unknown user")).font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text("Added by " + (item.user_id.flatMap { model.names[$0] } ?? "Unknown user")).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 Button("Remove") { change(item.hashtag, enabled: false) }
                                     .accessibilityLabel("Remove added hashtag " + item.hashtag)
                                     .disabled(!allowed || !ChatHashtags.valid(item.hashtag))
@@ -94,11 +94,11 @@ struct NativePostHashtagsView: View {
                     }.background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 7))
                         .accessibilityElement(children: .contain).accessibilityLabel("Hashtag suggestions")
                 }
-                Text("\(tag.utf16.count)/32 · No spaces or punctuation such as #, / or .").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("\(tag.utf16.count)/32 · No spaces or punctuation such as #, / or .").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             if busy { ProgressView("Updating message tags…") }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange) }
-            if model.postHashtagsNeedRefresh.contains(post.id) { Text("The previous change could not be confirmed. Refresh to check the server before changing tags again.").font(.callout).foregroundColor(.orange) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
+            if model.postHashtagsNeedRefresh.contains(post.id) { Text("The previous change could not be confirmed. Refresh to check the server before changing tags again.").font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
         }.padding(20).frame(width: 560, height: 480).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance()
             .onAppear { epoch = model.accountGeneration; load() }
             // Suggestions are a convenience: the field works without them.

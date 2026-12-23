@@ -9,7 +9,7 @@ struct NativeCalendarAttendeeEditor:View {
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text("Invite people").font(.headline)
+                Text("Invite people").font(.nativeHeading)
                 Spacer()
                 Menu("Add an account") {
                     ForEach(people.filter { person in !attendees.contains { $0.id == person.id } }) { person in
@@ -23,7 +23,7 @@ struct NativeCalendarAttendeeEditor:View {
                     Image(systemName:attendee.kind == .dsm ? "person" : "envelope")
                     VStack(alignment:.leading,spacing:3) {
                         Text(name).lineLimit(1).truncationMode(.middle)
-                        if attendee.kind == .dsm,name != attendee.address { Text(attendee.address).font(.caption).foregroundColor(NativeChatColors.muted) }
+                        if attendee.kind == .dsm,name != attendee.address { Text(attendee.address).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     }
                     Spacer()
                     Button { attendees.removeAll { $0.id == attendee.id } } label: { Image(systemName:"minus.circle") }
@@ -35,11 +35,11 @@ struct NativeCalendarAttendeeEditor:View {
                 Button("Add email") { addEmail() }.disabled(candidate == nil || alreadyAdded)
                 if !email.isEmpty { Button { email = "" } label: { Image(systemName:"xmark.circle") }.buttonStyle(.borderless).accessibilityLabel("Clear invitee email") }
             }
-            if !email.isEmpty,candidate == nil { Text(ChatCalendarAttendee.invalidEmail.message).font(.caption).foregroundColor(.orange) }
-            if !email.isEmpty,candidate != nil,!alreadyAdded { Text("Add or clear this email before creating the event.").font(.caption).foregroundColor(NativeChatColors.muted) }
-            if alreadyAdded { Text("This email address is already invited.").font(.caption).foregroundColor(NativeChatColors.muted) }
-            if attendees.isEmpty { Text("No invitees").font(.caption).foregroundColor(NativeChatColors.muted) }
-            else { Text("Calendar may send invitations to these accounts and email addresses. Review every recipient before creating the event.").font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if !email.isEmpty,candidate == nil { Text(ChatCalendarAttendee.invalidEmail.message).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if !email.isEmpty,candidate != nil,!alreadyAdded { Text("Add or clear this email before creating the event.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+            if alreadyAdded { Text("This email address is already invited.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+            if attendees.isEmpty { Text("No invitees").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+            else { Text("Calendar may send invitations to these accounts and email addresses. Review every recipient before creating the event.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
         }
     }
     private func addEmail() {

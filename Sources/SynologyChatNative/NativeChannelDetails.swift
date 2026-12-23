@@ -23,11 +23,11 @@ struct NativeChannelDetailsView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
             HStack {
-                Text("Channel details").font(.system(size:20,weight:.bold))
+                Text("Channel details").nativeDialogTitle()
                 Spacer()
                 Button { requestRefresh() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh channel details").disabled(busy || model.channelManagementBusy)
                 Button { requestClose() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close channel details").keyboardShortcut(.cancelAction).disabled(busy || model.channelManagementBusy)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             NativeWaitingNotificationNotice(model:model)
             ScrollView {
@@ -35,8 +35,8 @@ struct NativeChannelDetailsView:View {
                     if let original { details(original) }
                     else if !busy { Text("Refresh to load this channel’s details.").foregroundColor(NativeChatColors.muted) }
                     if busy { ProgressView(saving ? "Saving channel details…" : "Loading channel details…") }
-                    if let failure { Text(failure).font(.callout).foregroundColor(.orange).textSelection(.enabled) }
-                }.padding(24).frame(maxWidth:.infinity,alignment:.leading)
+                    if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).textSelection(.enabled) }
+                }.padding(20).frame(maxWidth:.infinity,alignment:.leading)
             }
             Divider().overlay(NativeChatColors.separator)
             HStack {
@@ -64,11 +64,11 @@ struct NativeChannelDetailsView:View {
     }
     @ViewBuilder private func details(_ channel:ChatChannel) -> some View {
         HStack(alignment:.top,spacing:14) {
-            Image(systemName:channel.channelSymbol).font(.system(size:26)).foregroundColor(NativeChatColors.muted).frame(width:42,height:42).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+            Image(systemName:channel.channelSymbol).font(.system(size:20)).foregroundColor(NativeChatColors.muted).frame(width:42,height:42).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
             VStack(alignment:.leading,spacing:6) {
-                Text(model.title(channel)).font(.system(size:22,weight:.bold))
-                Text(channel.encrypted ? "Encrypted channel" : channel.type == "private" ? "Private channel" : "Public channel").font(.callout).foregroundColor(NativeChatColors.muted)
-                if let creator = model.creatorCaption(channel.creator_id) { Text(creator).font(.caption).foregroundColor(NativeChatColors.muted) }
+                Text(model.title(channel)).font(.nativeTitle)
+                Text(channel.encrypted ? "Encrypted channel" : channel.type == "private" ? "Private channel" : "Public channel").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
+                if let creator = model.creatorCaption(channel.creator_id) { Text(creator).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }
             Spacer()
             Button { showMembers = true } label: { Label(channel.total_member_count.map { "\($0) \($0 == 1 ? "member" : "members")" } ?? "Members",systemImage:"person.2") }.buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("View channel members").disabled(busy)
@@ -83,16 +83,16 @@ struct NativeChannelDetailsView:View {
         }
         if editable,let draft {
             VStack(alignment:.leading,spacing:7) {
-                Text("Name").font(.callout.weight(.semibold))
+                Text("Name").font(.nativeHeading)
                 TextField("Channel name",text:Binding(get:{ self.draft?.name ?? "" },set:{ self.draft?.name = $0 })).textFieldStyle(.nativeDialog).accessibilityLabel("Edit channel name")
-                Text("Up to 64 characters. Use hyphens instead of spaces.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Up to 64 characters. Use hyphens instead of spaces.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }.disabled(busy)
             NativePurposeField(title:"Purpose",text:Binding(get:{ self.draft?.purpose ?? "" },set:{ self.draft?.purpose = $0 }),label:NativeLocalizedStrings.text("Edit channel purpose"),height:110).disabled(busy)
             NativePurposeLinks(text:draft.purpose)
-            if dirty { if let failure = validation(channel,draft:draft) { Text(failure).font(.caption).foregroundColor(.orange) } }
+            if dirty { if let failure = validation(channel,draft:draft) { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) } }
         } else {
-            VStack(alignment:.leading,spacing:8) { Text("Purpose").font(.callout.weight(.semibold));Group { if let purpose = channel.purpose,!purpose.isEmpty { NativePurposeText(text:purpose) } else { Text("No purpose set.") } }.foregroundColor(NativeChatColors.muted).textSelection(.enabled) }
-            Text(channel.id <= 2 ? "Administrator access is required to edit this channel." : "Editing is unavailable with the current permissions or connection.").font(.caption).foregroundColor(NativeChatColors.muted)
+            VStack(alignment:.leading,spacing:8) { Text("Purpose").font(.nativeHeading);Group { if let purpose = channel.purpose,!purpose.isEmpty { NativePurposeText(text:purpose) } else { Text("No purpose set.") } }.foregroundColor(NativeChatColors.muted).textSelection(.enabled) }
+            Text(channel.id <= 2 ? "Administrator access is required to edit this channel." : "Editing is unavailable with the current permissions or connection.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
         }
     }
     private func validation(_ channel:ChatChannel,draft:ChatChannelDetailsDraft) -> String? { do { _ = try draft.patch(relativeTo:channel);return nil } catch { return error.localizedDescription } }

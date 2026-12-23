@@ -39,17 +39,23 @@ import SwiftUI
 struct NativePollResultRow: View {
     let result: ChatPollResult
     var selected: Bool? = nil
+    var multiple = false
     var lineLimit: Int? = nil
+
+    /// Square marks mean that several options can be chosen, round ones that only one can.
+    static func mark(selected: Bool, multiple: Bool) -> String {
+        multiple ? (selected ? "checkmark.square.fill" : "square") : (selected ? "checkmark.circle.fill" : "circle")
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             if let rank = result.rank {
                 Text(verbatim: "#\(rank)")
-                    .font(.callout.weight(.semibold)).monospacedDigit()
+                    .font(.nativeHeading).monospacedDigit()
                     .foregroundColor(rank <= 3 ? NativeChatColors.accent : NativeChatColors.muted)
                     .accessibilityLabel(NativeLocalizedStrings.integer("Rank %lld", Int64(rank)))
             } else if let selected {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                Image(systemName: Self.mark(selected: selected, multiple: multiple))
                     .foregroundColor(selected ? NativeChatColors.accent : NativeChatColors.muted)
                     .accessibilityHidden(true)
             }
@@ -90,7 +96,7 @@ struct NativePollCard:View {
         if post.isDeletedPoll {
             VStack(alignment: .leading, spacing: 8) {
                 NativeMessageText(post: post, model: model)
-                Text("This poll is no longer available.").font(.callout).foregroundColor(NativeChatColors.muted)
+                Text("This poll is no longer available.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             }
             .padding(16).frame(maxWidth: 520, alignment: .leading)
             .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -104,8 +110,8 @@ struct NativePollCard:View {
             HStack {
                 Label(model.pollIsOpen(post.props?.vote) ? "Poll" : "Poll results",systemImage:"chart.bar.xaxis").font(.caption.weight(.semibold)).foregroundColor(NativeChatColors.accent)
                 Spacer()
-                if post.props?.vote?.options.anonymous == true { Text("Anonymous").font(.caption).foregroundColor(NativeChatColors.muted) }
-                if let poll = post.props?.vote { NativePollClosingLabel(poll: poll, model: model).font(.caption).foregroundColor(NativeChatColors.muted) }
+                if post.props?.vote?.options.anonymous == true { Text("Anonymous").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                if let poll = post.props?.vote { NativePollClosingLabel(poll: poll, model: model).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }
             NativeMessageText(post:post,model:model)
             if !embeddedInNotice { NativePollAttachmentView(post:post,model:model) }
@@ -113,7 +119,7 @@ struct NativePollCard:View {
                 let results = poll.results(at: model.scheduleNow)
                 ForEach(results.prefix(3)) { result in
                     VStack(alignment: .leading, spacing: 5) {
-                        NativePollResultRow(result: result, lineLimit: 2).font(.callout)
+                        NativePollResultRow(result: result, lineLimit: 2).font(.nativeInterface)
                         NativePollBar(count: result.choice.count, maximum: NativePollBar.maximum(of: poll))
                     }
                     NativePollChoiceLinks(text: result.choice.text) {
@@ -123,10 +129,10 @@ struct NativePollCard:View {
                 NativeMessageWebsiteFeedback(opening: website, model: model)
                 if results.count > 3 {
                     Text(NativeLocalizedStrings.count("%lld more options", Int64(results.count - 3)))
-                        .font(.caption).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 HStack {
-                    Text(poll.totalLabel).font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(poll.totalLabel).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     Spacer()
                     if !embeddedInNotice { NativePollOwnerActions(model: model, post: post, inMenu: true) }
                     Button(model.pollIsOpen(poll) ? "Vote & results" : "View results") { showing = true }.buttonStyle(NativeToolbarButtonStyle()).disabled(!model.canReadPoll(post))
@@ -169,10 +175,10 @@ struct NativePollView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label("Poll",systemImage:"chart.bar.xaxis").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold));Spacer()
+                Label("Poll",systemImage:"chart.bar.xaxis").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer()
                 Button { store.refresh(model:model,post:post) } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh poll").disabled(store.busy)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close poll").keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
@@ -183,27 +189,27 @@ struct NativePollView:View {
                         HStack(spacing:12) {
                             Text(model.pollIsOpen(poll) ? (poll.options.multiple ? "Choose one or more options" : "Choose one option") : "Poll closed")
                             if poll.options.anonymous { Text("Anonymous") }
-                        }.font(.callout).foregroundColor(NativeChatColors.muted)
-                        NativePollClosingLabel(poll: poll, model: model).font(.caption).foregroundColor(NativeChatColors.muted)
+                        }.font(.nativeInterface).foregroundColor(NativeChatColors.muted)
+                        NativePollClosingLabel(poll: poll, model: model).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                         let maximumCount = NativePollBar.maximum(of: poll)
                         ForEach(poll.results(at: model.scheduleNow)) { result in
                             option(result, poll: poll, maximumCount: maximumCount)
                         }
                         NativeMessageWebsiteFeedback(opening: website, model: model)
-                        Text(poll.totalLabel).font(.callout).foregroundColor(NativeChatColors.muted)
+                        Text(poll.totalLabel).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                         if model.pollIsOpen(poll),poll.options.add_option {
                             HStack {
                                 TextField("Add an option",text:$newOption).textFieldStyle(.nativeDialog).accessibilityLabel("New poll option").disabled(store.busy)
                                     .onSubmit { addOption(to: poll) }
                                 Button("Add") { addOption(to: poll) }.disabled(store.busy || !Self.canAdd(newOption, to: poll))
                             }
-                            if Self.isDuplicate(newOption, in: poll) { Text("This option is already in the poll.").font(.caption).foregroundColor(.orange) }
+                            if Self.isDuplicate(newOption, in: poll) { Text("This option is already in the poll.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                         }
                         NativePollOwnerActions(model: model, post: details.post, inMenu: false)
                             .disabled(store.busy)
                     }
                     if store.busy { ProgressView("Updating poll…") }
-                    if let failure = store.failure { Text(failure).foregroundColor(.orange).font(.callout);Button("Refresh poll") { store.refresh(model:model,post:post) }.disabled(store.busy) }
+                    if let failure = store.failure { Text(failure).foregroundColor(NativeChatColors.warning).font(.nativeInterface);Button("Refresh poll") { store.refresh(model:model,post:post) }.disabled(store.busy) }
                 }.padding(24)
             }
         }.frame(minWidth:540,idealWidth:620,maxWidth:820,minHeight:480,idealHeight:650,maxHeight:800)
@@ -230,7 +236,7 @@ struct NativePollView:View {
     private func option(_ result: ChatPollResult, poll: ChatPoll, maximumCount: Int) -> some View {
         let choice = result.choice
         let selected = model.userID.map { choice.voters?.contains($0) == true } ?? false
-        let row = NativePollResultRow(result: result, selected: selected).padding(14)
+        let row = NativePollResultRow(result: result, selected: selected, multiple: poll.options.multiple).padding(14)
             .background(selected ? NativeChatColors.selected : NativeChatColors.surface)
             .clipShape(RoundedRectangle(cornerRadius: 10))
         return VStack(alignment: .leading, spacing: 8) {
@@ -251,7 +257,7 @@ struct NativePollView:View {
             }
             NativePollBar(count: choice.count, maximum: maximumCount)
             if !poll.options.anonymous,let voters = choice.voters,!voters.isEmpty {
-                Text(voters.map { model.names[$0] ?? "User \($0)" }.joined(separator:", ")).font(.caption).foregroundColor(NativeChatColors.muted).textSelection(.enabled)
+                Text(voters.map { model.names[$0] ?? "User \($0)" }.joined(separator:", ")).font(.nativeDetail).foregroundColor(NativeChatColors.muted).textSelection(.enabled)
             }
         }
     }
@@ -288,7 +294,7 @@ private struct NativePollOwnerActions: View {
                     } label: {
                         Label("Poll actions", systemImage: "ellipsis.circle")
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.borderlessButton).tint(NativeChatColors.text)
                     .fixedSize()
                 } else {
                     HStack { actions }.buttonStyle(NativeToolbarButtonStyle())

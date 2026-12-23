@@ -27,30 +27,30 @@ struct NativeArchiveSearchView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Text("Search archived history").font(.system(size:20,weight:.bold))
+                Text("Search archived history").nativeDialogTitle()
                 Spacer()
                 Button { dismiss() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archive search").keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             field.padding(.horizontal,20).padding(.bottom,12)
             HStack {
                 Picker("Archive period",selection:$selectedPeriod) {
                     Text("All periods").tag(Int64(0))
                     ForEach(readable) { Text(period($0)).tag($0.id) }
                 }
-                if let total { Text(NativeLocalizedStrings.count("%lld results",Int64(total))).font(.caption).foregroundColor(NativeChatColors.muted) }
+                if let total { Text(NativeLocalizedStrings.count("%lld results",Int64(total))).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }.padding(.horizontal,20).padding(.bottom,12)
             Picker("Archived collection",selection:$collection) { ForEach(ChatArchiveCollection.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).padding(.horizontal,20).padding(.bottom,14)
             Divider()
-            if let failure { Text(failure).foregroundColor(.orange).padding(12) }
+            if let failure { Text(failure).foregroundColor(NativeChatColors.warning).padding(12) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if results.rows.isEmpty && !busy && failure == nil { Text("No matching archived messages").foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,70) }
                     ForEach(results.rows) { match in
                         VStack(alignment:.leading,spacing:8) {
                             HStack {
-                                NativeAuthorName(model: model, userID: match.post.displayAuthorID).font(.headline)
+                                NativeAuthorName(model: model, userID: match.post.displayAuthorID).font(.nativeHeading)
                                 Spacer()
-                                Text(model.formattedDate(match.post.date)).font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text(model.formattedDate(match.post.date)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
                             if (match.post.delete_at ?? 0) > 0 { Text("Message deleted").italic() }
                             else if match.post.type == "system" {
@@ -65,20 +65,20 @@ struct NativeArchiveSearchView:View {
                                     Button { attachment = .init(archive:match.archive,post:match.post) } label: {
                                         Label { Text(verbatim:filename).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName:match.post.file_props?.is_image == true ? "photo" : "doc") }
                                     }.accessibilityLabel("Open archived attachment " + filename)
-                                } else if !match.post.isDeletedPoll, match.post.file_props != nil { Label(model.archiveFilename(match.post,archive:match.archive),systemImage:"doc").font(.callout) }
+                                } else if !match.post.isDeletedPoll, match.post.file_props != nil { Label(model.archiveFilename(match.post,archive:match.archive),systemImage:"doc").font(.nativeInterface) }
                             }
                             HStack {
-                                Text(period(match.archive)).font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text(period(match.archive)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 Spacer()
                                 Button(match.post.isReply ? "Open archived reply" : "Open archived message") { onOpen(match);dismiss() }.disabled(busy || !model.canReadArchive(match.archive))
                             }
-                        }.textSelection(.enabled).padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                        }.textSelection(.enabled).padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                     }
                     if busy { ProgressView("Searching archive history…").frame(maxWidth:.infinity).padding(20) }
                     if results.position.hasMore && !busy { Button("Load more archived results") { search(reset:false) }.frame(maxWidth:.infinity) }
                 }.padding(20)
             }
-            Text("Encrypted message text may not appear in search results. Browse an archive period to read all its messages.").font(.caption).foregroundColor(NativeChatColors.muted).padding(12)
+            Text("Encrypted message text may not appear in search results. Browse an archive period to read all its messages.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(12)
         }.frame(width:800,height:620).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .onAppear { session = model.accountGeneration;query = initialQuery;search(reset:true) }
             .onDisappear { task?.cancel();request = UUID() }

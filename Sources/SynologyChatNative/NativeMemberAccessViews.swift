@@ -21,7 +21,7 @@ struct NativeMembersButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "person.2").overlay(alignment: .topTrailing) {
-                    if needsAttention { Circle().fill(Color.orange).frame(width: 7, height: 7).offset(x: 4, y: -3) }
+                    if needsAttention { Circle().fill(NativeChatColors.warning).frame(width: 7, height: 7).offset(x: 4, y: -3) }
                 }
                 if let count { Text(verbatim: "\(count)").font(.system(size: 12, weight: .medium)).monospacedDigit() }
             }
@@ -50,23 +50,23 @@ struct NativeMemberAccessRow: View {
     var body: some View {
         if lacksAccess, user.user_id != model.userID {
             VStack(alignment: .leading, spacing: 5) {
-                Label("Can’t open this conversation", systemImage: "key.slash").font(.caption).foregroundColor(.orange)
+                Label("Can’t open this conversation", systemImage: "key.slash").font(.nativeDetail).foregroundColor(NativeChatColors.warning)
                 if model.accessRecoveryUnconfirmed(user.user_id, channelID: channel.id) {
                     HStack(spacing: 8) {
-                        Text("Restoring access was not confirmed.").font(.caption).foregroundColor(NativeChatColors.muted)
-                        Button("Check again", action: refresh).font(.caption).disabled(busy)
+                        Text("Restoring access was not confirmed.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                        Button("Check again", action: refresh).font(.nativeDetail).disabled(busy)
                     }
                 } else if !model.canRead(channel.id) {
-                    Text("Unlock this conversation to restore their access.").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("Unlock this conversation to restore their access.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else if !ChatEncryptedChannelInvitation.hasUsablePublicKey(user) {
-                    Text("They need to set up Chat encryption first.").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("They need to set up Chat encryption first.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     if user.canStartConversation { NativeEncryptionReminderButton(model: model, user: user) }
                 } else {
-                    Button(working ? "Restoring…" : "Restore access…") { confirming = true }.font(.caption)
+                    Button(working ? "Restoring…" : "Restore access…") { confirming = true }.font(.nativeDetail)
                         .accessibilityLabel(Text("Restore access for \(model.displayName(user))"))
                         .disabled(busy || working || !model.canRestoreAccess(for: user, channel: channel))
                 }
-                if let failure { Text(failure).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+                if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             }
             .confirmationDialog("Restore access for \(model.displayName(user))?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Restore access") { restore() }

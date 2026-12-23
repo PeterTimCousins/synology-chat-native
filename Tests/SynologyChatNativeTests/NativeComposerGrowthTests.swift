@@ -117,7 +117,7 @@ import XCTest
         XCTAssertEqual(model.replies.count, 40)
         let mounted = try await mount(NativeThreadView(appearancePreferences: .init(defaults: nil), model: model), 640, 680)
         let field = try XCTUnwrap(mounted.field)
-        XCTAssertEqual(field.frame.height, 60, accuracy: 1)
+        XCTAssertEqual(field.frame.height, NativeAutocompleteComposer.messageMinimum, accuracy: 1)
         let start = try mounted.distanceFromBottom()
         XCTAssertEqual(start, 0, accuracy: 40)
         model.replyDraft = long

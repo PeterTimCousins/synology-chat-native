@@ -197,12 +197,13 @@ import XCTest
     }
 
     func testMessagesThatChangedDuringTheAbsenceAreUpdatedWhenThePageStays() async throws {
-        for name in ["thread", "no place"] {
+        for name in ["editing", "no place"] {
             let server = Server(count: 50, viewed: 50), model = try await open(server)
             defer { model.signOutLocally() }
             exactReads(server)
             note(model, 45, atBottom: true)
-            if name == "thread" { await model.openThread(try XCTUnwrap(model.posts.first { $0.id == 47 })) }
+            await model.openThread(try XCTUnwrap(model.posts.first { $0.id == 47 }))
+            if name == "editing" { model.beginMessageEditing(owner: UUID(), post: try XCTUnwrap(model.posts.first { $0.id == 47 })) }
             else { server.aroundViewTime = { _ in ["unexpected": true] } }
             miss(450, server)
             // The last known message is one of those deleted.
@@ -211,7 +212,7 @@ import XCTest
             server.rows[23]![index].merge(["message": "Edited", "update_at": NativeUnreadOpeningTests.time(400)]) { _, new in new }
             try await resync(model, server)
             XCTAssertNil(model.error, name); XCTAssertTrue(model.pageEndsEarly, name)
-            XCTAssertEqual(model.threadRoot?.id, name == "thread" ? 47 : nil)
+            XCTAssertEqual(model.threadRoot?.id, 47, "The thread stays open")
             XCTAssertEqual(model.posts.first { $0.id == 25 }?.message, "Edited", name)
             XCTAssertEqual(model.posts.suffix(3).map(\.id), [47, 49, 51], name)
         }

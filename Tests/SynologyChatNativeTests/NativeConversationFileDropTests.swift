@@ -260,9 +260,9 @@ private final class DroppedFileGate:@unchecked Sendable {
         XCTAssertNil(m.attachmentBatch);XCTAssertEqual(m.threadRoot?.id,2)
     }
     func testEscapeCancelsPendingDropAndKeepsConversationAndReplyEditorsInPlace() async throws {
-        func composer(in view: NSView) -> NativeComposerText.ComposerTextView? {
-            if let editor = view as? NativeComposerText.ComposerTextView { return editor }
-            return view.subviews.lazy.compactMap(composer).first
+        func composer(in view: NSView, saying text: String) -> NativeComposerText.ComposerTextView? {
+            if let editor = view as? NativeComposerText.ComposerTextView, editor.string == text { return editor }
+            return view.subviews.lazy.compactMap { composer(in: $0, saying: text) }.first
         }
         let lateFile = try file()
         for inThread in [false, true] {
@@ -281,13 +281,12 @@ private final class DroppedFileGate:@unchecked Sendable {
             mainWindow.orderBack(nil)
             defer { mainWindow.contentView = nil; mainWindow.close() }
             host.layoutSubtreeIfNeeded()
-            for _ in 0..<60 where inThread && mainWindow.attachedSheet == nil {
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            let window = try XCTUnwrap(inThread ? mainWindow.attachedSheet : mainWindow)
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertNil(mainWindow.attachedSheet, "A thread is not a separate window")
+            let window = mainWindow
             let content = try XCTUnwrap(window.contentView)
             content.layoutSubtreeIfNeeded()
-            let editor = try XCTUnwrap(composer(in: content))
+            let editor = try XCTUnwrap(composer(in: content, saying: inThread ? "Unsent reply" : "Main draft stays"))
             XCTAssertTrue(window.makeFirstResponder(editor))
             let selection = NSRange(location: 1, length: 4)
             editor.setSelectedRange(selection)
@@ -307,7 +306,7 @@ private final class DroppedFileGate:@unchecked Sendable {
                 let intercepted = window.performKeyEquivalent(with: escape)
                 if !intercepted { window.sendEvent(escape) }
                 XCTAssertTrue(m.preparingComposerAttachment, "editor focus \(ownedFocus), key equivalent \(intercepted), marked \(editor.hasMarkedText()), thread \(m.threadRoot != nil)")
-                XCTAssertTrue(mainWindow.attachedSheet === window)
+                XCTAssertNotNil(m.threadRoot)
                 editor.unmarkText()
                 editor.replaceWithUndo(original, selection: selection)
             }

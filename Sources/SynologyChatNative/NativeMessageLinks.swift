@@ -7,7 +7,7 @@ struct NativeMessageSafetyNotice: View {
     var body: some View {
         if post.props?.safe_url == false {
             Label("Synology flagged a link in this message as unsafe.", systemImage: "exclamationmark.shield")
-                .font(.caption).foregroundColor(.orange)
+                .font(.caption).foregroundColor(NativeChatColors.warning)
         }
     }
 }
@@ -79,12 +79,16 @@ struct NativeMessageText: View {
     }
 
     private var formattedBlocks: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(ChatMessageFormatting.blocks(textOverride ?? model.messageText(post)).enumerated()), id: \.offset) { item in
+        let blocks = ChatMessageFormatting.blocks(textOverride ?? model.messageText(post))
+        var inConversation = false
+        if case .message = hashtagAction { inConversation = true }
+        let large = textOverride == nil && inConversation && ChatMessageFormatting.isOnlyEmoji(blocks)
+        return VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { item in
                 NativeFormattedMessageBlock(block: item.element, mentions: model.mentionNames, hashtagLinks: textOverride == nil && hashtagChannelID != nil, calendarLinks: textOverride == nil && model.calendarDetection == true && model.canReviewCalendarEvent(post),
                     profileIDs: mentionProfile != nil && textOverride == nil ? model.mentionProfileIDs(for: post) : [])
             }
-        }.lineSpacing(3)
+        }.lineSpacing(3).font(large ? .system(size: 32) : nil)
     }
 
     private func openDestination(_ destination: URL) -> OpenURLAction.Result {

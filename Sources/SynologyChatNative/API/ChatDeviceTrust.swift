@@ -61,51 +61,14 @@ struct ChatDeviceTrustKeychain: ChatDeviceTrustStore {
             Self.queue.async { continuation.resume(with: Result { try operation() }) }
         }
     }
-    private func query(_ key: String?) -> [String: Any] {
-        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service]
-        if let key { query[kSecAttrAccount as String] = key }
-        return query
-    }
+    private static let entries = ChatKeychainEntries(service: service)
 
     func load(_ key: String) async throws -> ChatDeviceTrust? {
-        try await perform {
-            var item = query(key)
-            item[kSecReturnData as String] = true
-            item[kSecMatchLimit as String] = kSecMatchLimitOne
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(item as CFDictionary, &result)
-            if status == errSecItemNotFound { return nil }
-            guard status == errSecSuccess, let data = result as? Data else { throw ChatSignInError.storage }
-            return try JSONDecoder().decode(ChatDeviceTrust.self, from: data)
-        }
+        try await perform { try Self.entries.load(key).map { try JSONDecoder().decode(ChatDeviceTrust.self, from: $0) } }
     }
     func save(_ trust: ChatDeviceTrust, for key: String) async throws {
-        let data = try JSONEncoder().encode(trust)
-        try await perform {
-            let update = SecItemUpdate(query(key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-            if update == errSecSuccess { return }
-            guard update == errSecItemNotFound else { throw ChatSignInError.storage }
-            var item = query(key)
-            item[kSecValueData as String] = data
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw ChatSignInError.storage }
-        }
+        try await perform { try Self.entries.save(JSONEncoder().encode(trust), as: key) }
     }
-    func remove(_ key: String) async throws {
-        try await perform {
-            let status = SecItemDelete(query(key) as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else { throw ChatSignInError.storage }
-        }
-    }
-    func removeAll() async throws {
-        try await perform {
-            // The macOS login keychain may delete one match at a time.
-            for _ in 0..<1000 {
-                let status = SecItemDelete(query(nil) as CFDictionary)
-                if status == errSecItemNotFound { return }
-                guard status == errSecSuccess else { throw ChatSignInError.storage }
-            }
-            throw ChatSignInError.storage
-        }
-    }
+    func remove(_ key: String) async throws { try await perform { try Self.entries.remove(key) } }
+    func removeAll() async throws { try await perform { try Self.entries.removeAll() } }
 }

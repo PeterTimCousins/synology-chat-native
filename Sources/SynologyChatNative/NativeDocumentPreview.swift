@@ -87,15 +87,15 @@ struct NativeDocumentPreview:View {
         GeometryReader { geometry in
         VStack(spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:kind == .audio ? "waveform" : kind == .video ? "play.rectangle" : "doc.text").foregroundColor(NativeChatColors.accent)
+                Image(systemName:kind == .audio ? "waveform" : kind == .video ? "play.rectangle" : "doc.text").foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text(model.documentPreviewPost.map(model.attachmentName) ?? "Document").font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(model.documentPreviewPost.map(model.attachmentName) ?? "Document").font(.nativeHeading).lineLimit(1).truncationMode(.middle)
                     if case .pdf(let pdf) = model.documentPreviewContent,!pdf.isLocked {
                         NativePDFPagePicker(document: pdf, page: page, command: $pdfCommand)
-                            .font(.caption).foregroundColor(NativeChatColors.muted)
-                    } else { Text(kind?.isMedia == true ? "Media player" : "Document preview").font(.caption).foregroundColor(NativeChatColors.muted) }
+                            .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                    } else { Text(kind?.isMedia == true ? "Media player" : "Document preview").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                     if model.searchDocumentOwner != nil,let post = model.documentPreviewPost,let channel = model.channels.first(where:{ $0.id == post.channel_id }) {
-                        Text(sourceContextLabel + " · " + model.title(channel)).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1)
+                        Text(sourceContextLabel + " · " + model.title(channel)).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1)
                     }
                 }.frame(minWidth:0,maxWidth:.infinity,alignment:.leading).layoutPriority(-1)
                 HStack(spacing:12) {
@@ -103,7 +103,7 @@ struct NativeDocumentPreview:View {
                     .keyboardShortcut("j",modifiers:[.command,.shift])
                     .disabled(model.documentPreviewPost == nil || model.isEditingMessage)
                 if case .text = model.documentPreviewContent {
-                    Toggle("Wrap lines",isOn:$wrap).toggleStyle(.checkbox).font(.callout)
+                    Toggle("Wrap lines",isOn:$wrap).toggleStyle(.checkbox).font(.nativeInterface)
                     Button { findRequest += 1 } label: { Image(systemName:"magnifyingglass") }.accessibilityLabel("Find in document").keyboardShortcut("f",modifiers:.command)
                 }
                 if case .pdf(let pdf) = model.documentPreviewContent,!pdf.isLocked {
@@ -139,10 +139,10 @@ struct NativeDocumentPreview:View {
                     case .pdf(let pdf):
                         if pdf.isLocked {
                             VStack(spacing:14) {
-                                Image(systemName:"lock.doc").font(.system(size:30)).foregroundColor(NativeChatColors.accent)
-                                Text("This PDF needs a password.").font(.headline)
+                                Image(systemName:"lock.doc").font(.system(size:30)).foregroundColor(NativeChatColors.muted)
+                                Text("This PDF needs a password.").font(.nativeHeading)
                                 SecureField("PDF password",text:$password).textFieldStyle(.nativeDialog).frame(width:280).onSubmit { unlock(pdf) }
-                                if let unlockFailure { Text(unlockFailure).foregroundColor(.orange).font(.callout) }
+                                if let unlockFailure { Text(unlockFailure).foregroundColor(NativeChatColors.warning).font(.nativeInterface) }
                                 Button("Unlock PDF") { unlock(pdf) }.buttonStyle(NativeSendButtonStyle())
                             }.id(unlockRevision)
                         } else {
@@ -157,7 +157,7 @@ struct NativeDocumentPreview:View {
             Divider().overlay(NativeChatColors.separator)
             HStack(spacing:12) {
                 if let post = model.documentPreviewPost {
-                    Text(verbatim: model.plainMessageText(post)).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(2)
+                    Text(verbatim: model.plainMessageText(post)).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(2)
                         .frame(minWidth:0,maxWidth:.infinity,alignment:.leading).layoutPriority(-1)
                     HStack(spacing:12) {
                     if model.downloading.contains(post.id) {
@@ -165,8 +165,8 @@ struct NativeDocumentPreview:View {
                         Button("Cancel save") { model.cancelDownload(postID:post.id) }
                     } else {
                         Group {
-                            Button("Save original…") { Task { await model.saveAttachment(post) } }
-                            Button("Save & open…") { Task { await model.saveAttachment(post,openAfterSaving:{ NSWorkspace.shared.open($0) }) } }
+                            Button("Save original") { Task { await model.saveAttachment(post) } }
+                            Button("Save & open") { Task { await model.saveAttachment(post,openAfterSaving:{ NSWorkspace.shared.open($0) }) } }
                         }.disabled(!model.canStartSavingAttachment(post))
                     }
                     }.fixedSize(horizontal:true,vertical:false)
@@ -195,7 +195,8 @@ struct NativeDocumentPreview:View {
     }
 
     init?(in view: NSTextView) {
-        let visible = view.visibleRect
+        // `visibleRect` also leaves out what an outer page hides, which is not scrolling inside this view.
+        let visible = view.enclosingScrollView?.documentVisibleRect ?? view.visibleRect
         guard !visible.isEmpty, visible.minY > 0 || visible.minX > 0,
               let layout = view.layoutManager, let container = view.textContainer,
               layout.numberOfGlyphs > 0 else { return nil }
@@ -374,7 +375,7 @@ struct NativePDFPagePicker: View {
         .keyboardShortcut("g", modifiers: [.option, .command])
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Go to page").font(.headline)
+                Text("Go to page").font(.nativeHeading)
                 HStack {
                     TextField("1–\(pageCount)", text: $entry)
                         .textFieldStyle(.nativeDialog).frame(width: 100)

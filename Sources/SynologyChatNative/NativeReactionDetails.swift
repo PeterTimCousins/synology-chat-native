@@ -51,15 +51,15 @@ struct NativeReactionDetailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Reaction details").font(.title2.bold())
+                Text("Reaction details").nativeDialogTitle()
                 Spacer()
-                Button("Refresh") { load() }.disabled(store.loading).accessibilityLabel("Refresh reaction details")
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                NativeRefreshButton { load() }.disabled(store.loading).accessibilityLabel("Refresh reaction details")
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction)
             }
             if let details = store.details {
                 let personCount = details.people().count
                 Text("\(personCount) \(personCount == 1 ? "person" : "people") · \(details.reactionCount) \(details.reactionCount == 1 ? "reaction" : "reactions")")
-                    .font(.callout).foregroundColor(NativeChatColors.muted)
+                    .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         filter("All", reaction: nil, count: details.reactionCount)
@@ -76,7 +76,7 @@ struct NativeReactionDetailsView: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     if store.loading { ProgressView("Loading reactions…").frame(maxWidth: .infinity).padding(30) }
                     if let failure = store.failure {
-                        Text(failure).foregroundColor(.orange)
+                        Text(failure).foregroundColor(NativeChatColors.warning)
                         Button("Try again") { load() }
                     }
                     if store.details != nil && people.isEmpty {
@@ -89,7 +89,7 @@ struct NativeReactionDetailsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(name(person.id) + (person.id == model.userID ? " (You)" : ""))
                                 if let user = model.directory.first(where: { $0.user_id == person.id }), let additional = model.additionalName(user) {
-                                    Text(additional).font(.caption).foregroundColor(NativeChatColors.muted)
+                                    Text(additional).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                 }
                             }
                             Spacer()
@@ -101,7 +101,7 @@ struct NativeReactionDetailsView: View {
             }
             if let updated = store.updatedAt {
                 Text("Updated " + model.formattedDate(updated, timeOnly: true) + " · Refresh for the latest reactions")
-                    .font(.caption).foregroundColor(NativeChatColors.muted)
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
         }.padding(20).frame(width: 540, height: 540).background(NativeChatColors.canvas)
             .foregroundColor(NativeChatColors.text).nativeChatAppearance()

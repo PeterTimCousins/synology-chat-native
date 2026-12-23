@@ -12,22 +12,21 @@ struct NativeYouTubePlayerSheet:View {
     var body:some View {
         VStack(spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"play.rectangle.fill").font(.system(size:24)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text("YouTube").font(.system(size:19,weight:.bold))
-                    Text("Video preview").font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text("YouTube").nativeDialogTitle()
+                    Text("Video preview").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button("Open YouTube") { NSWorkspace.shared.open(video.watchURL) }.buttonStyle(NativeToolbarButtonStyle())
                 Button { dismiss() } label: { Image(systemName:"xmark") }.buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Close video").keyboardShortcut(.cancelAction)
-            }.padding(20)
+            }.nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             NativeYouTubeWebView(video:video,failure:$failure).id(revision)
                 .frame(minWidth:640,minHeight:360).background(Color.black)
             Divider().overlay(NativeChatColors.separator)
             HStack(spacing:12) {
                 if let failure {
-                    Label(failure,systemImage:"exclamationmark.circle").foregroundColor(.orange)
+                    Label(failure,systemImage:"exclamationmark.circle").foregroundColor(NativeChatColors.warning)
                     Spacer()
                     Button("Retry") { self.failure = nil;revision = UUID() }.buttonStyle(NativeToolbarButtonStyle())
                 } else {
@@ -35,7 +34,7 @@ struct NativeYouTubePlayerSheet:View {
                         .foregroundColor(NativeChatColors.muted)
                     Spacer()
                 }
-            }.font(.callout).padding(16)
+            }.font(.nativeInterface).padding(16)
         }.frame(width:820,height:570).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance()
     }
 }

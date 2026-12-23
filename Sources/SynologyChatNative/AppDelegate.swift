@@ -1,51 +1,32 @@
 import AppKit
-import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let interfaceLanguagePreferences:NativeInterfaceLanguagePreferences?
     init(interfaceLanguagePreferences:NativeInterfaceLanguagePreferences? = nil) {
         self.interfaceLanguagePreferences = interfaceLanguagePreferences;super.init()
     }
-    private var windowController: ChatWindowController?
     private var nativePreviewWindowController: NativeChatPreviewWindowController?
     private var nativeMenuBar: NativeMenuBarController?
-    private var setupWindowController: SetupWindowController?
     private var openedAtLogin = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        UserDefaults.standard.register(defaults: [
-            Defaults.theme: Theme.modernDark.rawValue
-        ])
-        if NativeChatAppConfiguration.standalone {
-            // The window controller registers the notification delegate before
-            // AppKit can deliver a response that launched the process.
-            prepareNativePreview()
-            openedAtLogin = NativeDesktopPreferences.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
-        }
+        // The window controller registers the notification delegate before
+        // AppKit can deliver a response that launched the process.
+        prepareNativePreview()
+        openedAtLogin = NativeDesktopPreferences.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = NativeMediaTemporaryFiles.shared
-        _ = NativeSnippetTemporaryFiles.shared
-
-        if NativeChatAppConfiguration.standalone {
-            if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
-               let file = Bundle.main.url(forResource: name, withExtension: "icns"),
-               let icon = NSImage(contentsOf: file) { NSApp.applicationIconImage = icon }
-            nativeMenuBar = NativeMenuBarController(preferences: .shared, snooze: nativePreviewWindowController?.makeMenuBarSnooze(), show: { [weak self] in self?.openNativePreview(nil) }, settings: { [weak self] in self?.openSettings(nil) }, quit: { [weak self] in self?.quitApplication(nil) })
-            openedAtLogin = openedAtLogin || NativeDesktopPreferences.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
-            if openedAtLogin && NativeDesktopPreferences.shared.startHiddenAtLogin { nativePreviewWindowController?.startHidden() }
-            else { openNativePreview(nil) }
-            nativePreviewWindowController?.observeUnread { [weak self] in self?.nativeMenuBar?.updateUnread($0) }
-            return
-        }
-
-        guard UserDefaults.standard.string(forKey: Defaults.chatURL)?.isEmpty == false else {
-            showSetup()
-            return
-        }
-
-        openChat()
+        // Looking for files left by an earlier run reads the whole temporary folder, so the window does not wait for it.
+        DispatchQueue.global(qos: .utility).async { _ = NativeMediaTemporaryFiles.shared; _ = NativeSnippetTemporaryFiles.shared }
+        if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
+           let file = Bundle.main.url(forResource: name, withExtension: "icns"),
+           let icon = NSImage(contentsOf: file) { NSApp.applicationIconImage = icon }
+        nativeMenuBar = NativeMenuBarController(preferences: .shared, snooze: nativePreviewWindowController?.makeMenuBarSnooze(), show: { [weak self] in self?.openNativePreview(nil) }, settings: { [weak self] in self?.openSettings(nil) }, quit: { [weak self] in self?.quitApplication(nil) })
+        openedAtLogin = openedAtLogin || NativeDesktopPreferences.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
+        if openedAtLogin && NativeDesktopPreferences.shared.startHiddenAtLogin { nativePreviewWindowController?.startHidden() }
+        else { openNativePreview(nil) }
+        nativePreviewWindowController?.observeUnread { [weak self] in self?.nativeMenuBar?.updateUnread($0) }
     }
 
     func applicationWillTerminate(_ notification:Notification) {
@@ -64,82 +45,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if Self.reopensPrimaryWindow(standalone: NativeChatAppConfiguration.standalone,
-                                     chatVisible: nativePreviewWindowController?.window?.isVisible == true, hasVisibleWindows: flag) {
-            showPrimaryWindow()
-        }
+        if Self.reopensPrimaryWindow(chatVisible: nativePreviewWindowController?.window?.isVisible == true, hasVisibleWindows: flag) { openNativePreview(nil) }
         return true
     }
-    /// The native client also has archive and attachment windows, which must not stand in for a closed chat.
-    static func reopensPrimaryWindow(standalone: Bool, chatVisible: Bool, hasVisibleWindows: Bool) -> Bool {
-        standalone ? !chatVisible : !hasVisibleWindows
-    }
-
-    private func showSetup() {
-        if let controller = setupWindowController {
-            controller.showWindow(nil)
-            return
-        }
-
-        let controller = SetupWindowController { [weak self] in
-            self?.setupWindowController = nil
-            self?.openChat()
-        }
-        controller.showWindow(nil)
-        setupWindowController = controller
-    }
-
-    private func openChat() {
-        if let controller = windowController {
-            controller.showWindow(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-
-        let controller = ChatWindowController()
-        controller.showWindow(nil)
-        windowController = controller
-    }
-
-    private func showPrimaryWindow() {
-        if NativeChatAppConfiguration.standalone {
-            openNativePreview(nil)
-            return
-        }
-        guard UserDefaults.standard.string(forKey: Defaults.chatURL)?.isEmpty == false else {
-            showSetup()
-            return
-        }
-
-        openChat()
-    }
+    /// Archive and attachment windows must not stand in for a closed chat.
+    static func reopensPrimaryWindow(chatVisible: Bool, hasVisibleWindows: Bool) -> Bool { !chatVisible }
 
     @IBAction func openSettings(_ sender: Any?) {
-        if NativeChatAppConfiguration.standalone {
-            openNativePreview(nil); nativePreviewWindowController?.showDesktopSettings(); return
-        }
-        guard let controller = windowController else { return }
-        SettingsWindowController.shared.show(for: controller)
+        openNativePreview(nil); nativePreviewWindowController?.showDesktopSettings()
     }
 
     @IBAction func openChatHelp(_ sender: Any?) { NSWorkspace.shared.open(MenuBuilder.helpPage) }
 
-    @IBAction func goHome(_ sender: Any?) {
-        windowController?.loadHome()
-    }
-
-    @IBAction func goBack(_ sender: Any?) {
-        windowController?.goBack()
-    }
-
-    @IBAction func goForward(_ sender: Any?) {
-        windowController?.goForward()
-    }
-
-    @IBAction func reload(_ sender: Any?) {
-        if NativeChatAppConfiguration.standalone { nativePreviewWindowController?.refreshMessages() }
-        else { windowController?.reload() }
-    }
+    @IBAction func reload(_ sender: Any?) { nativePreviewWindowController?.refreshMessages() }
 
     @IBAction func performNativeCommand(_ sender: Any?) {
         if let command = (sender as? NSMenuItem)?.representedObject as? NativeMenuCommand { nativePreviewWindowController?.perform(command) }
@@ -198,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @IBAction func toggleNativeFullScreen(_ sender: Any?) { nativePreviewWindowController?.toggleNativeFullScreen() }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(reload(_:)): return !NativeChatAppConfiguration.standalone || nativePreviewWindowController?.canRefreshMessages == true
+        case #selector(reload(_:)): return nativePreviewWindowController?.canRefreshMessages == true
         case #selector(performNativeCommand(_:)):
             return (menuItem.representedObject as? NativeMenuCommand).map { nativePreviewWindowController?.canPerform($0) == true } == true
         case #selector(increaseNativeZoom(_:)): return nativePreviewWindowController?.canStepZoom(1) == true
@@ -227,9 +145,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NativeApplicationQuit.request(confirm: {
             self.nativePreviewWindowController?.confirmMessageEditExit(.quit) != false
         })
-    }
-
-    @IBAction func copyDOMSnapshot(_ sender: Any?) {
-        windowController?.copyDOMSnapshotToPasteboard()
     }
 }

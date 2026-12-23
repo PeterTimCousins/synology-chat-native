@@ -68,9 +68,16 @@ final class NativeLocalizedStringsTests:XCTestCase {
         XCTAssertEqual(NativeLocalizedStrings.count("%lld replies",1,language:.russian),"1 reply")
         XCTAssertEqual(NativeLocalizedStrings.count("%lld replies",1,language:.system,preferredLanguages:["ru-RU"]),"1 reply")
     }
-    func testCountMissingCatalogReturnsSourceKeyWithoutFormattingUntrustedFallback() throws {
+    func testAnUnlistedTextFillsInItsKeyOnlyWhenThePlaceholdersMatch() throws {
         let resources = try bundle(english:nil,german:["Settings":"Einstellungen"])
-        XCTAssertEqual(NativeLocalizedStrings.count("Missing %lld",1,language:.french,bundle:resources),"Missing %lld")
+        XCTAssertEqual(NativeLocalizedStrings.count("Missing %lld",1,language:.french,bundle:resources),"Missing 1")
+        for wrong in ["No number","%@ of %lld","%lld of %lld","%d items","50% of %lld"] {
+            XCTAssertEqual(NativeLocalizedStrings.count(wrong,1,language:.french,bundle:resources),wrong)
+        }
+        XCTAssertEqual(NativeLocalizedStrings.count("%lld%% used",7,language:.english,bundle:resources),"7% used")
+        XCTAssertEqual(NativeLocalizedStrings.objects("%@ by %@","A %@","B",language:.english,bundle:resources),"A %@ by B")
+        XCTAssertEqual(NativeLocalizedStrings.objects("%@ alone","A","B",language:.english,bundle:resources),"%@ alone")
+        XCTAssertEqual(NativeLocalizedStrings.text("100% %@",language:.english,bundle:resources),"100% %@")
     }
     func testCountUsesSelectedResourcePluralRulesAndEnglishFallbackRules() throws {
         let resources = try bundle(english:["Count":"%lld English"],german:nil)
@@ -94,7 +101,7 @@ final class NativeLocalizedStringsTests:XCTestCase {
         let name = "Chat %@ 100% %n 日本語"
         XCTAssertEqual(NativeLocalizedStrings.object("About %@",name,language:.german,bundle:resources),"Über "+name)
         XCTAssertEqual(NativeLocalizedStrings.object("About %@",name,language:.french,bundle:resources),"About "+name)
-        XCTAssertEqual(NativeLocalizedStrings.object("Missing %@",name,language:.french,bundle:resources),"Missing %@")
+        XCTAssertEqual(NativeLocalizedStrings.object("Missing %@",name,language:.french,bundle:resources),"Missing "+name)
     }
     func testNativeMenuTitlesUseInjectedLanguageWhileWrapperTitlesStayOriginal() throws {
         let resources = try bundle(english:["Settings...":"Settings...","Quit %@":"Quit %@"],german:["Settings...":"Einstellungen…","Quit %@":"%1$@ beenden"])

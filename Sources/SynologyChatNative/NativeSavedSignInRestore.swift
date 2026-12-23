@@ -23,6 +23,7 @@ import Foundation
                 guard let self, self.request == ticket, !Task.isCancelled else { return }
                 self.finish(ticket)
                 guard let account else { onFailure(.missing); return }
+                ChatSessionLog.note("read from the saved sign-in")
                 // Release ownership before the successful callback dismisses
                 // its sheet. onDisappear must not cancel model.connect().
                 await onSignIn(account)

@@ -109,9 +109,11 @@ final class ChatAuthentication {
     private(set) var codeStep: ChatSignInCodeStep?
     /// The last sign-in worked, but this Mac's trust could not be updated.
     private(set) var deviceTrustWarning: String?
+    private let sessionCheckDelays: [TimeInterval]
     /// Trust is off unless a store is given, so nothing reaches the Keychain by default.
-    init(network: URLSession? = nil, deviceTrust: (any ChatDeviceTrustStore)? = nil) {
+    init(network: URLSession? = nil, deviceTrust: (any ChatDeviceTrustStore)? = nil, sessionCheckDelays: [TimeInterval] = [0, 0.5, 1.5]) {
         self.deviceTrust = deviceTrust
+        self.sessionCheckDelays = sessionCheckDelays
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCache = nil
@@ -169,11 +171,11 @@ final class ChatAuthentication {
     }
 
     private func signIn(to resolved: ChatResolvedServer, identity: ChatSignInIdentity, quickConnectID: String?, password: String,
-                        otp: String, trustDevice: Bool, using loginNetwork: URLSession) async throws -> ChatAccount {
+                        otp: String, trustDevice: Bool, repeated: Bool = false, using loginNetwork: URLSession) async throws -> ChatAccount {
         let baseURL = resolved.baseURL
         // Auth metadata does not request JSON parameter encoding. Use its discovered path, not a fixed DSM path.
         struct Discovery: Decodable { let success: Bool; let data: [String: ChatAPIEndpoint]? }
-        let info: Discovery = try await request(Self.infoRequest(baseURL, query: "SYNO.API.Auth," + Self.emergencyCodeAPI), using: loginNetwork)
+        let info: Discovery = try await request(Self.infoRequest(baseURL, query: "SYNO.API.Auth," + Self.emergencyCodeAPI + "," + Self.sessionCheckAPI), using: loginNetwork)
         guard info.success, let endpoint = info.data?["SYNO.API.Auth"], endpoint.minVersion <= 6, endpoint.maxVersion >= 6,
               Self.isSafePath(endpoint.path) else {
             throw ChatSignInError.response
@@ -215,10 +217,13 @@ final class ChatAuthentication {
             }
         }
         guard let payload = result.data, !payload.sid.isEmpty else { throw ChatSignInError.response }
+        ChatSessionLog.note("created by a new sign-in")
+        var savedTrust = false
         if let deviceTrust {
             do {
                 if let id = payload.did, !id.isEmpty, requestsTrust || (otp.isEmpty && trusted != nil) {
                     try await deviceTrust.save(.init(deviceID: id, deviceName: deviceName), for: trustKey)
+                    savedTrust = true
                 } else if !otp.isEmpty, !trustDevice, trusted != nil {
                     // A code entered without the tick ends the earlier trust.
                     try await deviceTrust.remove(trustKey)
@@ -227,9 +232,44 @@ final class ChatAuthentication {
                 deviceTrustWarning = "Signed in, but this Mac’s trust could not be updated in Keychain. You may need a verification code again next time."
             }
         }
+        let session = ChatSession(baseURL: baseURL, sid: payload.sid, synoToken: ChatSession.usableToken(payload.synotoken), tlsServerName: resolved.tlsServerName)
+        if let code = try await refusal(of: session, endpoint: info.data?[Self.sessionCheckAPI], using: loginNetwork) {
+            // A verification code works once, so only a password or a trusted Mac can sign in again by itself.
+            guard !repeated, otp.isEmpty || savedTrust else { throw ChatSignInError.rejected(code) }
+            ChatSessionLog.note("replaced by a second sign-in")
+            return try await signIn(to: resolved, identity: identity, quickConnectID: quickConnectID, password: password, otp: "",
+                                    trustDevice: false, repeated: true, using: loginNetwork)
+        }
         // A bare name can reach a NAS directly when it is not a QuickConnect ID.
-        return ChatAccount(session: ChatSession(baseURL: baseURL, sid: payload.sid, synoToken: ChatSession.usableToken(payload.synotoken), tlsServerName: resolved.tlsServerName), username: identity.canonicalUsername,
+        return ChatAccount(session: session, username: identity.canonicalUsername,
                            importedFromOfficialApp: false, connectionAddress: resolved.quickConnectIdentity == nil ? nil : quickConnectID, serverIdentity: resolved.quickConnectIdentity)
+    }
+
+    private static let sessionCheckAPI = "SYNO.Chat.Misc"
+
+    /// A NAS can accept a password and then not know the session it has just made (error 119). Ask once before
+    /// the session is saved or used. Only that answer counts: any other problem is for the connection to explain.
+    private func refusal(of session: ChatSession, endpoint: ChatAPIEndpoint?, using network: URLSession) async throws -> Int? {
+        guard let endpoint, endpoint.minVersion <= 1, endpoint.maxVersion >= 1, Self.isSafePath(endpoint.path) else { return nil }
+        struct Reply: Decodable { struct Failure: Decodable { let code: Int }; let success: Bool; let error: Failure? }
+        guard var check = try? ChatAPIClient(session: session).makeRequest(api: Self.sessionCheckAPI, method: "acl", version: 1, path: endpoint.path,
+                                                                          parameters: [:], jsonParameters: endpoint.requestFormat == "JSON") else { return nil }
+        check.timeoutInterval = 10
+        var refused: Int?
+        for (attempt, delay) in sessionCheckDelays.enumerated() {
+            if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            let reply: Reply
+            do { reply = try await request(check, using: network) }
+            catch is CancellationError { throw CancellationError() }
+            catch { try Task.checkCancellation(); return nil }
+            guard !reply.success, let code = reply.error?.code, ChatAPIError.server(code).isExpiredSession else {
+                if attempt > 0 { ChatSessionLog.note("accepted after waiting") }
+                return nil
+            }
+            ChatSessionLog.noteRefusal("refused directly after sign-in code=\(code) check=\(attempt + 1)")
+            refused = code
+        }
+        return refused
     }
 
     private func request<T: Decodable>(_ request: URLRequest, using network: URLSession) async throws -> T {
@@ -272,34 +312,12 @@ enum ChatAccountKeychain {
     static func removeAsync(ifMatching account: ChatAccount) async throws {
         try await perform { try remove(ifMatching: account) }
     }
-    static func save(_ account: ChatAccount) throws {
-        let data = try JSONEncoder().encode(account)
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service, kSecAttrAccount as String: "current"]
-        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if update == errSecSuccess { return }
-        guard update == errSecItemNotFound else { throw ChatSignInError.storage }
-        var item = query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw ChatSignInError.storage }
-    }
+    private static let entries = ChatKeychainEntries(service: service), entry = "current"
+    static func save(_ account: ChatAccount) throws { try entries.save(JSONEncoder().encode(account), as: entry) }
     static func load() throws -> ChatAccount? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service, kSecAttrAccount as String: "current",
-                                    kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw ChatSignInError.storage }
-        return try JSONDecoder().decode(ChatAccount.self, from: data)
+        try entries.load(entry).map { try JSONDecoder().decode(ChatAccount.self, from: $0) }
     }
-    static func remove() throws {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service, kSecAttrAccount as String: "current"]
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw ChatSignInError.storage }
-    }
+    static func remove() throws { try entries.remove(entry) }
 
     static func remove(ifMatching account: ChatAccount) throws {
         guard let saved = try load(), matchesSession(saved, account) else { return }
@@ -331,7 +349,7 @@ enum ChatSavedSignInPreference {
         } catch {
             return remember
                 ? "Signed in, but the session could not be saved to Keychain. You may need to sign in again next time."
-                : "Signed in, but the previous saved sign-in could not be removed from Keychain. Remove it from the sign-in window before quitting to prevent it restoring next time."
+                : "Signed in, but your previous session could not be removed from Keychain. Choose “Forget last session” in the sign-in window, or it may open next time."
         }
     }
 }

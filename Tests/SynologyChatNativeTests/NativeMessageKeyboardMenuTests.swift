@@ -67,6 +67,7 @@ import XCTest
         let view = NativeVirtualTimeline(model: model, onBottomChanged: { _ in }, inThread: inThread)
         let coordinator = view.makeCoordinator()
         let scroll = view.makeTimelineView(coordinator: coordinator)
+        XCTAssertNil(scroll.toolTip, "The keyboard hint must not appear under the pointer"); XCTAssertFalse((scroll.accessibilityHelp() ?? "").isEmpty)
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 780, height: 1000), styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = scroll
@@ -142,9 +143,9 @@ import XCTest
         let openSnippet = try XCTUnwrap(try actions(snippet).item(withTitle: "Open full snippet"))
         XCTAssertNil(try actions(unsupported).item(withTitle: "Preview attachment"))
         for post in [image, pdf, snippet, unsupported] {
-            XCTAssertEqual(try actions(post).item(withTitle: "Save attachment…")?.isEnabled, true)
+            XCTAssertEqual(try actions(post).item(withTitle: "Save attachment")?.isEnabled, true)
         }
-        let savePDF = try XCTUnwrap(try actions(pdf).item(withTitle: "Save attachment…"))
+        let savePDF = try XCTUnwrap(try actions(pdf).item(withTitle: "Save attachment"))
         try invoke(openImage)
         XCTAssertEqual(model.imageViewerPost?.id, image.id)
         model.closeImageViewer()
@@ -181,7 +182,7 @@ import XCTest
         let photo = try poll("Artwork.png", fileID: 1)
         let menu = try await actions(for: photo)
         let open = try XCTUnwrap(menu.item(withTitle: "Open image"))
-        let save = try XCTUnwrap(menu.item(withTitle: "Save attachment…"))
+        let save = try XCTUnwrap(menu.item(withTitle: "Save attachment"))
         XCTAssertTrue(save.isEnabled)
         try invoke(open)
         XCTAssertEqual(model.imageViewerPost?.id, photo.id)
@@ -203,9 +204,9 @@ import XCTest
 
         let unknown = try await actions(for: poll("Review.unknownformat", fileID: 3))
         XCTAssertNil(unknown.item(withTitle: "Preview attachment"))
-        XCTAssertEqual(unknown.item(withTitle: "Save attachment…")?.isEnabled, true)
+        XCTAssertEqual(unknown.item(withTitle: "Save attachment")?.isEnabled, true)
         let plain = try await actions(for: poll(nil, fileID: 4))
-        XCTAssertNil(plain.item(withTitle: "Save attachment…"))
+        XCTAssertNil(plain.item(withTitle: "Save attachment"))
     }
 
     func testRetainedCancelMenuCannotCancelTheNextSaveOfTheSameFile() async throws {
@@ -226,7 +227,7 @@ import XCTest
             await fulfillment(of: [choosing], timeout: 3)
             defer { finish?.resume(returning: nil) }
             let menu = try XCTUnwrap(coordinator.visibleMessageMenu()?.items.first?.submenu)
-            XCTAssertNil(menu.item(withTitle: "Save attachment…"))
+            XCTAssertNil(menu.item(withTitle: "Save attachment"))
             let cancel = try XCTUnwrap(menu.item(withTitle: "Cancel save"))
             if let oldCancel {
                 try invoke(oldCancel)

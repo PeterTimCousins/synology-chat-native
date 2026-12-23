@@ -73,11 +73,12 @@ import XCTest
         let m = try await administrativeModel(), original = try XCTUnwrap(m.channels.first)
         XCTAssertTrue(m.isVerifiedAdministrator); XCTAssertTrue(m.canEditChannelDetails(original))
         var draft = ChatChannelDetailsDraft(channel:original); draft.name = "Synthetic-General"; draft.purpose = "Synthetic administrator-only purpose"
+        let earlierReads = DetailsProtocol.administratorReads
         let result = try await m.saveChannelDetails(original:original,draft:draft)
         XCTAssertEqual(result.name,draft.name); XCTAssertEqual(result.purpose,draft.purpose)
         XCTAssertEqual(DetailsProtocol.writes,1); XCTAssertEqual(DetailsProtocol.lastPatch["channel_id"],"1")
         XCTAssertEqual(Set(DetailsProtocol.lastPatch.keys),Set(["api","version","method","channel_id","name","purpose"]))
-        XCTAssertEqual(DetailsProtocol.administratorReads,2, "Authority is refreshed again immediately before the write")
+        XCTAssertEqual(DetailsProtocol.administratorReads,earlierReads+1, "Authority is refreshed again immediately before the write")
     }
     func testSystemChannelRemainsReadOnlyForKnownNonAdministrator() async throws {
         DetailsProtocol.administrator = false

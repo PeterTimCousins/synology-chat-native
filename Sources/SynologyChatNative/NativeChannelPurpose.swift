@@ -47,7 +47,7 @@ struct NativePurposeLinks: View {
     var body: some View {
         ForEach(ChatPurposeLinks.destinations(text), id: \.self) { url in
             Button { _ = open(url) } label: { Label { Text(verbatim: url.absoluteString).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: "link") } }
-                .buttonStyle(.plain).font(.caption).foregroundColor(NativeChatColors.accent)
+                .buttonStyle(.plain).font(.nativeDetail).foregroundColor(NativeChatColors.accent)
                 .help(Text(verbatim: url.absoluteString))
                 .accessibilityLabel(NativeLocalizedStrings.object("Open website: %@", url.absoluteString))
         }
@@ -130,8 +130,8 @@ struct NativePurposeField: View {
         let count = text.utf16.count
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(title).font(.callout.weight(.semibold)); Spacer()
-                Text(NativeLocalizedStrings.count("%lld / 256", Int64(count))).font(.caption).foregroundColor(count > 256 ? .orange : NativeChatColors.muted)
+                Text(title).font(.nativeHeading); Spacer()
+                Text(NativeLocalizedStrings.count("%lld / 256", Int64(count))).font(.nativeDetail).foregroundColor(count > 256 ? NativeChatColors.warning : NativeChatColors.muted)
             }
             NativePurposeEditor(text: $text, label: label, onFocus: onFocus)
                 .frame(height: height).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))

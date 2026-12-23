@@ -19,7 +19,7 @@ struct NativeMentionPicker: View {
     var body: some View {
         let matches = self.matches
         VStack(alignment: .leading, spacing: 12) {
-            Text("Mention someone").font(.system(size: 15, weight: .semibold))
+            Text("Mention someone").font(.nativeHeading)
             NativeEmojiPickerSearchField(text: Binding(get: { query }, set: {
                 if query != $0 { selectedID = nil; query = $0 }
             }), focused: $searchFocused, label: "Find someone to mention", placeholder: "Find a person", command: handleCommand)
@@ -27,7 +27,7 @@ struct NativeMentionPicker: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     if loading { ProgressView("Loading people…").padding() }
-                    else if let error { Text(error).font(.callout); Button("Try again") { Task { await load() } } }
+                    else if let error { Text(error).font(.nativeInterface); Button("Try again") { Task { await load() } } }
                     else if matches.isEmpty { Text("No matching people").foregroundColor(NativeChatColors.muted).padding() }
                     else {
                         NativeMentionRows(items: matches, outside: \.outsideConversation, background: NativeChatColors.surface) { _, choice in
@@ -50,7 +50,7 @@ struct NativeMentionPicker: View {
                     }
             }
             if !matches.isEmpty {
-                Text("↑ or ↓ to choose · Return to insert").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("↑ or ↓ to choose · Return to insert").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
         }.padding(16).frame(width: 320).background(NativeChatColors.surface)
             .foregroundColor(NativeChatColors.text).nativeChatAppearance()
@@ -113,7 +113,7 @@ struct NativeMentionRows<Item: Identifiable, Row: View>: View {
                 Section {
                     rows(in: items[boundary...])
                 } header: {
-                    Text("Outside this conversation").font(.caption.bold())
+                    Text("Outside this conversation").font(.system(size: 12, weight: .semibold))
                         .foregroundColor(NativeChatColors.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 6).padding(.vertical, 2)
@@ -143,7 +143,7 @@ struct NativeMentionChoiceRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: labels.name).font(.system(size: 13, weight: .medium))
-                if let detail = labels.detail { Text(verbatim: detail).font(.caption).foregroundColor(NativeChatColors.muted) }
+                if let detail = labels.detail { Text(verbatim: detail).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }
             Spacer()
         }

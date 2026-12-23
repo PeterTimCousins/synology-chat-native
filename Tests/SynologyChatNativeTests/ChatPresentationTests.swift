@@ -158,6 +158,8 @@ private func decoded<T: Decodable>(_ type: T.Type, _ value: [String: Any]) throw
         model.loadSelection()
         await model.historyTask?.value
         XCTAssertNil(model.error)
+        // Sign-in does not wait for the member lists.
+        for _ in 0..<500 where id == 93 && model.channelMemberIDs[93] == nil { try await Task.sleep(nanoseconds: 10_000_000) }
         return try XCTUnwrap(model.selectedChannel)
     }
 

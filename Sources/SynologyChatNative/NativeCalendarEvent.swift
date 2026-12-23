@@ -50,7 +50,7 @@ struct NativeCalendarEventView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text(kind == .event ? "Create Calendar event" : "Create Calendar task").font(.title2.bold())
+                Text(kind == .event ? "Create Calendar event" : "Create Calendar task").nativeDialogTitle()
                 Spacer()
                 Button(created ? "Done" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
             }
@@ -82,7 +82,7 @@ struct NativeCalendarEventView: View {
                       systemImage: "checkmark.circle.fill").foregroundColor(NativeChatColors.success)
                 Text(kind == .event ? draft.title : taskDraft.title).textSelection(.enabled)
             } else if let recoveryError = model.calendarRecoveryError {
-                Text(recoveryError).foregroundColor(.orange)
+                Text(recoveryError).foregroundColor(NativeChatColors.warning)
                 Button("Refresh saved requests") { model.refreshCalendarCreationRecovery();loadIfAvailable() }
             } else if let pending = model.pendingCalendarCreation(for: post) {
                 Text("A previous Calendar request from this message could not be confirmed. Check the event or task and any invitations in Synology Calendar before creating another item.").fixedSize(horizontal: false, vertical: true)
@@ -93,7 +93,7 @@ struct NativeCalendarEventView: View {
                         checkedCalendarOperation = nil; options = nil; taskOptions = nil; loadIfAvailable()
                     } catch { self.error = error.localizedDescription }
                 }.disabled(checkedCalendarOperation != pending.operationID || busy || model.calendarBusy)
-                Text("Clearing the local request record keeps existing items in Calendar. Review the details before creating another item.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Clearing the local request record keeps existing items in Calendar. Review the details before creating another item.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             } else if kind == .todo {
                 if let taskOptions { taskForm(taskOptions) }
             } else if let options {
@@ -106,7 +106,7 @@ struct NativeCalendarEventView: View {
                     }
                 }.onChange(of:draft.calendarID) { _ in reviewedSharedCalendarID = nil }
                 if options.reviewRequiredCalendarIDs.contains(draft.calendarID) {
-                    Text("This calendar is shared, publicly available, or could not be verified as private. People with access may see the event and receive Calendar notifications.").font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
+                    Text("This calendar is shared, publicly available, or could not be verified as private. People with access may see the event and receive Calendar notifications.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                     Toggle("I reviewed this calendar's visibility",isOn:Binding(get:{ reviewedSharedCalendarID == draft.calendarID },set:{ reviewedSharedCalendarID = $0 ? draft.calendarID : nil }))
                 }
                 Toggle("All day", isOn: $draft.allDay)
@@ -114,7 +114,7 @@ struct NativeCalendarEventView: View {
                 DatePicker(draft.allDay ? "Last day" : "Ends", selection: $draft.end, displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
                 Picker("Time zone", selection: $draft.timeZoneID) { ForEach(Array(Set(TimeZone.knownTimeZoneIdentifiers + [draft.timeZoneID])).sorted(), id: \.self) { Text($0).tag($0) } }
                 TextField("Location",text:$draft.location).accessibilityLabel("Event location")
-                Text("Notes").font(.headline)
+                Text("Notes").font(.nativeHeading)
                 TextEditor(text:$draft.notes).frame(height:80).accessibilityLabel("Event notes")
                 NativeCalendarAttendeeEditor(attendees:$draft.attendees,people:options.invitees,email:$pendingInviteeEmail)
                 if !draft.attendees.isEmpty {
@@ -122,7 +122,7 @@ struct NativeCalendarEventView: View {
                 }
                 NativeCalendarRecurrenceEditor(value:$draft.recurrence,start:draft.start,cutoffStart:recurrenceStart)
                 NativeCalendarReminderEditor(reminders:$draft.reminders,start:draft.start)
-                Text(!draft.attendees.isEmpty ? "Review the selected calendar, event details and every invitee. Creating this event may send invitations." : options.reviewRequiredCalendarIDs.contains(draft.calendarID) ? "Saved to the selected calendar with no attendees. Review the calendar, detected date and reminders before creating the event." : "Saved to your unshared calendar with no attendees. No invitations are sent. Review the detected date and reminders before creating the event.").font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text(!draft.attendees.isEmpty ? "Review the selected calendar, event details and every invitee. Creating this event may send invitations." : options.reviewRequiredCalendarIDs.contains(draft.calendarID) ? "Saved to the selected calendar with no attendees. Review the calendar, detected date and reminders before creating the event." : "Saved to your unshared calendar with no attendees. No invitations are sent. Review the detected date and reminders before creating the event.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 }.frame(height:480)
                 HStack { Spacer(); Button(draft.attendees.isEmpty ? "Create event" : "Create & invite") { create(options) }.disabled(busy || !valid || !model.canCreateCalendarEvent(post)) }
@@ -130,8 +130,8 @@ struct NativeCalendarEventView: View {
             if busy {
                 ProgressView((kind == .event ? options : taskOptions) == nil ? "Loading Calendar…" : (kind == .event ? "Creating event…" : "Creating task…"))
             }
-            if let error { Text(error).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-        }.padding(24).frame(width: 560).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+        }.padding(20).frame(width: 560).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .environment(\.timeZone, TimeZone(identifier: kind == .event ? draft.timeZoneID : taskDraft.timeZoneID) ?? .current)
             .disabled(busy || model.calendarBusy)
             .interactiveDismissDisabled(busy)
@@ -189,13 +189,13 @@ struct NativeCalendarEventView: View {
                             ForEach(Array(Set(TimeZone.knownTimeZoneIdentifiers + [taskDraft.timeZoneID])).sorted(),id:\.self) { Text($0).tag($0) }
                         }
                     }
-                    Text("Notes").font(.headline)
+                    Text("Notes").font(.nativeHeading)
                     TextEditor(text:$taskDraft.notes).frame(height:80).accessibilityLabel("Task notes")
                     if hasDates || !taskDraft.reminders.isEmpty {
                         NativeCalendarReminderEditor(reminders:$taskDraft.reminders,start:taskDraft.start ?? taskDraft.due ?? detected.date,
                                                      taskReference:taskDraft.start != nil ? .start : .end,canAdd:hasDates)
                     }
-                    if !valid { Text("Check the task title, dates and reminder references.").font(.caption).foregroundColor(.orange) }
+                    if !valid { Text("Check the task title, dates and reminder references.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 }
             }.frame(height:480)
             HStack { Spacer(); Button("Create task") { createTask(snapshot) }.disabled(!valid || !model.canCreateCalendarEvent(post)) }

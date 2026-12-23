@@ -1,7 +1,6 @@
 import AppKit
 
-/// Localizes only the native client's menu titles. The wrapper keeps its
-/// original English titles and does not perform catalog lookups.
+/// Menu titles in the language of the app, or the plain English keys when `native` is false.
 struct NativeMenuText {
     let native:Bool
     let language:NativeInterfaceLanguage
@@ -22,6 +21,7 @@ enum MenuBuilder {
     static func makeHelpMenu(titles: NativeMenuText, delegate: AnyObject?) -> NSMenu {
         let menu = NSMenu(title: titles.text("Help"))
         menu.addItem(withTitle: titles.text("Synology Chat Help"), action: #selector(AppDelegate.openChatHelp(_:)), keyEquivalent: "?").target = delegate
+        add("Keyboard Shortcuts", .shortcuts, key: "/", to: menu, titles, delegate)
         return menu
     }
 
@@ -49,11 +49,11 @@ enum MenuBuilder {
     }
 
     static func install(language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,bundle:Bundle? = nil) {
-        let titles = NativeMenuText(native:NativeChatAppConfiguration.standalone,language:language,bundle:bundle)
+        let titles = NativeMenuText(native:true,language:language,bundle:bundle)
         let mainMenu = NSMenu()
         NSApp.mainMenu = mainMenu
         let delegate = NSApp.delegate
-        let appName = NativeChatAppConfiguration.standalone ? NativeChatAppConfiguration.productName : "Synology Chat Native"
+        let appName = NativeChatAppConfiguration.productName
 
         let appItem = NSMenuItem()
         mainMenu.addItem(appItem)
@@ -67,7 +67,7 @@ enum MenuBuilder {
             settingsItem.target = delegate
             appMenu.addItem(NSMenuItem.separator())
         }
-        if NativeChatAppConfiguration.standalone {
+        do {
             let services = NSMenu(title: titles.text("Services"))
             let servicesItem = appMenu.addItem(withTitle: titles.text("Services"), action: nil, keyEquivalent: "")
             servicesItem.submenu = services; NSApp.servicesMenu = services
@@ -81,7 +81,7 @@ enum MenuBuilder {
         let quitItem = appMenu.addItem(withTitle: titles.application("Quit %@",name:appName), action: #selector(AppDelegate.quitApplication(_:)), keyEquivalent: "q")
         quitItem.target = delegate
 
-        if NativeChatAppConfiguration.standalone {
+        do {
             let fileItem = NSMenuItem()
             mainMenu.addItem(fileItem)
             fileItem.submenu = makeFileMenu(titles: titles, delegate: delegate)
@@ -92,7 +92,7 @@ enum MenuBuilder {
 
         editItem.submenu = makeEditMenu(titles: titles, delegate: delegate)
 
-        if NativeChatAppConfiguration.standalone {
+        do {
             let viewItem = NSMenuItem(); mainMenu.addItem(viewItem)
             let viewMenu = NSMenu(title: titles.text("View")); viewItem.submenu = viewMenu
             viewMenu.addItem(withTitle: titles.text("Actual Size"), action: #selector(AppDelegate.resetNativeZoom(_:)), keyEquivalent: "0").target = delegate
@@ -107,7 +107,7 @@ enum MenuBuilder {
             goItem.submenu = makeGoMenu(titles: titles, delegate: delegate)
         }
 
-        if NativeChatAppConfiguration.standalone {
+        do {
             let windowItem = NSMenuItem()
             mainMenu.addItem(windowItem)
             let windowMenu = NSMenu(title: titles.text("Window"))
@@ -128,17 +128,6 @@ enum MenuBuilder {
             let helpItem = NSMenuItem(); mainMenu.addItem(helpItem)
             let helpMenu = makeHelpMenu(titles: titles, delegate: delegate)
             helpItem.submenu = helpMenu; NSApp.helpMenu = helpMenu
-        } else {
-            let navigationItem = NSMenuItem()
-            mainMenu.addItem(navigationItem)
-
-            let navigationMenu = NSMenu(title: titles.text("Navigation"))
-            navigationItem.submenu = navigationMenu
-            let homeItem = navigationMenu.addItem(withTitle: titles.text("Home"), action: #selector(AppDelegate.goHome(_:)), keyEquivalent: "0")
-            let backItem = navigationMenu.addItem(withTitle: titles.text("Back"), action: #selector(AppDelegate.goBack(_:)), keyEquivalent: "[")
-            let forwardItem = navigationMenu.addItem(withTitle: titles.text("Forward"), action: #selector(AppDelegate.goForward(_:)), keyEquivalent: "]")
-            let reloadItem = navigationMenu.addItem(withTitle: titles.text("Reload"), action: #selector(AppDelegate.reload(_:)), keyEquivalent: "r")
-            [homeItem, backItem, forwardItem, reloadItem].forEach { $0.target = delegate }
         }
 
         guard NativeChatAppConfiguration.developmentUI else { return }
@@ -212,13 +201,5 @@ enum MenuBuilder {
             fixture.target = delegate
         }
         #endif
-        developerMenu.addItem(.separator())
-        let copyDOMItem = developerMenu.addItem(
-            withTitle: "Copy DOM Snapshot",
-            action: #selector(AppDelegate.copyDOMSnapshot(_:)),
-            keyEquivalent: "d"
-        )
-        copyDOMItem.keyEquivalentModifierMask = [.command, .shift]
-        copyDOMItem.target = delegate
     }
 }

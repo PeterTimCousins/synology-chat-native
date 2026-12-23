@@ -204,12 +204,12 @@ struct NativeUploadQueueRow: View {
                 ProgressView(value: progress?.fraction).progressViewStyle(.linear).frame(width: 80)
                     .accessibilityLabel("Attachment upload progress")
             case .waiting: Image(systemName: "clock").foregroundColor(NativeChatColors.muted).accessibilityHidden(true)
-            case .stopped: Image(systemName: "exclamationmark.triangle").foregroundColor(.orange).accessibilityHidden(true)
+            case .stopped: Image(systemName: "exclamationmark.triangle").foregroundColor(NativeChatColors.warning).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: namesThread && batch.rootID != nil ? NativeLocalizedStrings.object("Thread: %@", title) : title)
-                    .font(.callout).lineLimit(1).truncationMode(.middle)
-                if let amount { Text(verbatim: amount).font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1) }
+                    .font(.nativeInterface).lineLimit(1).truncationMode(.middle)
+                if let amount { Text(verbatim: amount).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if state == .stopped {

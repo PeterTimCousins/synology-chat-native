@@ -39,6 +39,25 @@ import CoreServices
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath:destination.path)[.posixPermissions] as? NSNumber)?.intValue,0o600)
         XCTAssertEqual(model.downloadPreferences.lastFolder?.path,destination.deletingLastPathComponent().path); XCTAssertTrue(model.downloading.isEmpty)
     }
+    func testSavingWithoutADialogGoesToTheFolderAndSaysWhere() async throws {
+        let model = try await model(), folder = try directory()
+        model.downloadPreferences.chooseFolder(folder)
+        XCTAssertTrue(model.downloadPreferences.usesOwnFolder)
+        try Data("Existing document".utf8).write(to: folder.appendingPathComponent("saved.txt"))
+        await model.saveAttachment(try post(name: "saved.txt"))
+        let record = try XCTUnwrap(model.downloadHistory.first), saved = try XCTUnwrap(record.destination)
+        XCTAssertEqual(record.state, .saved)
+        XCTAssertEqual(saved.deletingLastPathComponent().path, folder.path); XCTAssertNotEqual(saved.lastPathComponent, "saved.txt", "Nothing is overwritten")
+        XCTAssertEqual(try Data(contentsOf: saved), HistoryDownloadStub.payload)
+        let notice = try XCTUnwrap(model.visibleNotices.first { $0.kind == .saved })
+        XCTAssertEqual(notice.downloadID, record.id); XCTAssertTrue(notice.text.contains(saved.lastPathComponent))
+        // Someone who chose the place needs no message about it.
+        model.dismissNotice(notice.id)
+        await model.saveAttachment(try post(), chooseDestination: { _ in folder.appendingPathComponent("chosen.txt") })
+        XCTAssertFalse(model.visibleNotices.contains { $0.kind == .saved })
+        model.downloadPreferences.chooseFolder(try XCTUnwrap(FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first))
+        XCTAssertFalse(model.downloadPreferences.usesOwnFolder)
+    }
     func testSaveAnotherCopySuggestsFirstFreeMacFilenameAndKeepsEarlierCopies() async throws {
         let model = try await model()
         let folder = try directory()

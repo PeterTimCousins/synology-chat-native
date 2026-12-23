@@ -5,6 +5,8 @@ import XCTest
 
 @MainActor final class NativeMenuCommandTests: XCTestCase {
     private let titles = NativeMenuText(native: true, language: .english, bundle: nil)
+    /// The commands that open a window. The others change the conversation.
+    private let windowCommands: [NativeMenuCommand] = [.newConversation, .newChannel, .search, .quickSwitcher, .threads, .savedMessages, .reminders, .shortcuts]
     private func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { [$0] + ($0.submenu.map(items) ?? []) } }
     private func connected(_ server: SessionTestServer) async throws -> NativeChatPreviewModel {
         let model = server.model()
@@ -19,10 +21,11 @@ import XCTest
         let edit = MenuBuilder.makeEditMenu(titles: titles, delegate: delegate)
         let go = MenuBuilder.makeGoMenu(titles: titles, delegate: delegate)
         XCTAssertEqual(file.items.map(\.title), ["New Conversation…", "New Channel…", "", "Close Window"])
-        XCTAssertEqual(go.items.map(\.title), ["Quick Switcher…", "", "Threads", "Saved Messages", "Reminders", "", "Refresh"])
+        XCTAssertEqual(go.items.map(\.title), ["Quick Switcher…", "Back", "Forward", "", "Next Conversation", "Previous Conversation", "Next Unread", "Previous Unread", "Mark All as Read", "",
+                                              "Threads", "Saved Messages", "Reminders", "", "Refresh"])
         XCTAssertEqual(edit.item(withTitle: "Find")?.submenu?.items.map(\.title), ["Search Messages…"])
 
-        let all = [file, edit, go].flatMap(items)
+        let all = [file, edit, go, MenuBuilder.makeHelpMenu(titles: titles, delegate: delegate)].flatMap(items)
         let commands = all.filter { $0.representedObject is NativeMenuCommand }
         XCTAssertEqual(Set(commands.compactMap { $0.representedObject as? NativeMenuCommand }).count, NativeMenuCommand.allCases.count)
         for item in commands {
@@ -31,6 +34,8 @@ import XCTest
             XCTAssertFalse(delegate.validateMenuItem(item), "\(item.title) needs the main window")
         }
         let keys = Dictionary(grouping: all.filter { !$0.keyEquivalent.isEmpty }, by: \.keyEquivalent)
+        let shortcuts = all.filter { !$0.keyEquivalent.isEmpty }.map { "\($0.keyEquivalentModifierMask.rawValue) \($0.keyEquivalent)" }
+        XCTAssertEqual(Set(shortcuts).count, shortcuts.count, "Each shortcut belongs to one command")
         for (key, title) in ["n": "New Conversation…", "f": "Search Messages…", "k": "Quick Switcher…", "r": "Refresh"] {
             XCTAssertEqual(keys[key]?.map(\.title), [title])
         }
@@ -42,11 +47,11 @@ import XCTest
         let server = SessionTestServer()
         server.acls = ["channel_create"]
         let model = server.model()
-        XCTAssertTrue(NativeMenuCommand.allCases.allSatisfy { !model.canPerform($0) }, "Nothing works before signing in")
+        XCTAssertEqual(NativeMenuCommand.allCases.filter { model.canPerform($0) }, [.shortcuts], "Nothing else works before signing in")
         await server.connect(model)
         defer { model.signOutLocally() }
         try await server.wait("live") { model.liveStatus == .live && model.canPerform(.newChannel) }
-        XCTAssertTrue(NativeMenuCommand.allCases.allSatisfy { model.canPerform($0) })
+        XCTAssertTrue(windowCommands.allSatisfy { model.canPerform($0) })
         let owner = UUID()
         model.beginMessageEditing(owner: owner)
         XCTAssertFalse(model.canPerform(.search)); XCTAssertFalse(model.canPerform(.quickSwitcher))
@@ -55,7 +60,7 @@ import XCTest
         XCTAssertFalse(model.canPerform(.newConversation)); XCTAssertFalse(model.canPerform(.newChannel))
         XCTAssertTrue(model.canPerform(.search), "Loaded history can still be searched")
         model.signOutLocally()
-        XCTAssertTrue(NativeMenuCommand.allCases.allSatisfy { !model.canPerform($0) })
+        XCTAssertEqual(NativeMenuCommand.allCases.filter { model.canPerform($0) }, [.shortcuts])
     }
 
     private func mount(_ model: NativeChatPreviewModel) async throws -> (NSWindow, NSView) {
@@ -86,7 +91,7 @@ import XCTest
     func testEachCommandOpensItsWindow() async throws {
         let server = SessionTestServer()
         server.acls = ["channel_create"]
-        for command in NativeMenuCommand.allCases {
+        for command in windowCommands {
             let model = try await connected(server)
             defer { model.signOutLocally() }
             try await server.wait("permissions") { model.canPerform(command) }

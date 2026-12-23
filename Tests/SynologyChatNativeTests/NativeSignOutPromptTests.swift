@@ -98,7 +98,7 @@ import XCTest
         await signOut([.alertSecondButtonReturn, .alertSecondButtonReturn])
         XCTAssertFalse(model.connected); XCTAssertTrue(model.drafts.isEmpty)
         XCTAssertEqual(removed, ["synthetic"])
-        XCTAssertEqual(model.error, "Signed out, but the saved sign-in could not be removed. Remove it from the sign-in window.")
+        XCTAssertEqual(model.error, "Signed out, but your session could not be removed from this Mac. Choose “Forget last session” in the sign-in window.")
     }
 
     func testDeniedSignOutIsNotOfferedLocallyAndAnOldAnswerCannotReachANewSignIn() async throws {

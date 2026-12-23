@@ -34,7 +34,7 @@ final class ChatSearchSuggestionParityTests:XCTestCase {
         }
     }
     func testFuzzyRankingFindsNoncontiguousNamesAndUsesStableScoreTies() {
-        let users:[ChatSearchEntity] = [.init(id:1,label:"Other Peter",aliases:["Other Peter"]),.init(id:2,label:"Peter Cousins",aliases:["Peter Cousins"]),.init(id:3,label:"Peter Colleague",aliases:["Peter Colleague"])]
+        let users:[ChatSearchEntity] = [.init(id:1,label:"Other Peter",aliases:["Other Peter"]),.init(id:2,label:"Peter Coulson",aliases:["Peter Coulson"]),.init(id:3,label:"Peter Colleague",aliases:["Peter Colleague"])]
         XCTAssertEqual(ChatSearchQuery.suggestions(token:"from:pc",users:users,channels:[]).map(\.id),["from:u:2","from:u:3"])
         XCTAssertEqual(ChatSearchQuery.suggestions(token:"from:pe",users:users,channels:[]).map(\.id),["from:u:2","from:u:3","from:u:1"])
         XCTAssertTrue(ChatSearchQuery.suggestions(token:"fo",users:[],channels:[]).contains { $0.id == "from:" })

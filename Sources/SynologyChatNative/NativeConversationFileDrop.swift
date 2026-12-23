@@ -238,8 +238,8 @@ private struct NativeConversationDropModifier:ViewModifier {
                     RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.accent,style:StrokeStyle(lineWidth:2,dash:[8,5]))
                     VStack(spacing:12) {
                         Image(systemName:"tray.and.arrow.down").font(.system(size:32))
-                        Text(inThread ? "Drop files into this thread" : "Drop files into this conversation").font(.headline)
-                        Text("Review files and captions before sending.").font(.callout).foregroundColor(NativeChatColors.muted)
+                        Text(inThread ? "Drop files into this thread" : "Drop files into this conversation").font(.nativeHeading)
+                        Text("Review files and captions before sending.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                     }.foregroundColor(NativeChatColors.accent).padding(24)
                 }.padding(12).allowsHitTesting(false).accessibilityLabel("Drop files to review before sending")
             }

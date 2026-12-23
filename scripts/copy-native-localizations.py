@@ -65,6 +65,16 @@ def validate_plurals(english, translated):
             validate_scalar_catalog({key: "%lld"}, {key: rule[branch]})
 
 
+def write_differences(path, values):
+    """Ship only the entries that say something else than their key.
+
+    A missing entry shows its key, so the others only cost time when the app
+    starts. The full English catalog stays the reference for translations.
+    """
+    differing = {key: value for key, value in values.items() if key != value}
+    path.write_bytes(plistlib.dumps(differing or dict([next(iter(values.items()))]), fmt=plistlib.FMT_BINARY))
+
+
 def copy_resources(build_directory, resources, info_plist):
     source = build_directory / BUNDLE_NAME
     if not source.is_dir():
@@ -101,6 +111,9 @@ def copy_resources(build_directory, resources, info_plist):
     shutil.copytree(source, resources / BUNDLE_NAME, symlinks=False)
     for folder in locales:
         shutil.copytree(folder, resources / folder.name, symlinks=False)
+    module_english = resources / BUNDLE_NAME / (catalog_root / "en.lproj").relative_to(source)
+    for folder in (module_english, resources / "en.lproj"):
+        write_differences(folder / "Localizable.strings", english_strings)
     info["CFBundleDevelopmentRegion"] = "en"
     # .lproj catalogs are discovered automatically. Declaring the same IDs in
     # CFBundleLocalizations makes Foundation report duplicate language entries.

@@ -23,7 +23,7 @@ extension ChatAPIClient {
               fields.first(where: { $0.name == "version" })?.value == "1" else { throw ChatAPIError.invalidResponse }
         // Retain the authenticated query from the normal request builder; move
         // only its routing fields into the GET query. No launch_app or writes.
-        url.queryItems = (url.queryItems ?? []) + fields
+        url.serverQueryItems = (url.queryItems ?? []) + fields
         guard let destination = url.url else { throw ChatAPIError.invalidResponse }
         request.url = destination; request.httpMethod = "GET"
         request.httpBody = nil; request.httpBodyStream = nil

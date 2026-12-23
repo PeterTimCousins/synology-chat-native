@@ -16,6 +16,14 @@ import XCTest
         XCTAssertGreaterThanOrEqual(shared.height, 28)
     }
 
+    func testSheetsGiveUnstyledFieldsTheSharedStyle() {
+        let shared = size(TextField("Name", text: .constant("")).textFieldStyle(.nativeDialog).frame(width: 200))
+        XCTAssertEqual(size(TextField("Name", text: .constant("")).frame(width: 200).nativeChatAppearance()), shared)
+        let plain = size(TextField("Name", text: .constant("")).textFieldStyle(.plain).frame(width: 200))
+        XCTAssertEqual(size(TextField("Name", text: .constant("")).textFieldStyle(.plain).frame(width: 200).nativeChatAppearance()), plain)
+        XCTAssertNotEqual(shared, plain)
+    }
+
     func testButtonsThatNameAStyleKeepIt() {
         let own = size(Button("Create channel") {}.buttonStyle(NativeSendButtonStyle()))
         XCTAssertEqual(size(Button("Create channel") {}.buttonStyle(NativeSendButtonStyle()).nativeChatAppearance()), own)

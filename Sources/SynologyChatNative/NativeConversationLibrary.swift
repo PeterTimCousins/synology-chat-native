@@ -250,16 +250,15 @@ struct NativeConversationLibrary: View {
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"square.stack.3d.up").font(.system(size:20)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text(filesOnly ? "Files" : "Files & links").font(.system(size:19,weight:.bold))
-                    Text(title).font(.callout).foregroundColor(NativeChatColors.muted)
+                    Text(filesOnly ? "Files" : "Files & links").nativeDialogTitle()
+                    Text(title).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { load(.refresh) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel(filesOnly ? "Refresh files" : "Refresh files and links")
                 Button(action: close) { Image(systemName:"xmark") }
                     .accessibilityLabel(filesOnly ? "Close files" : "Close files and links")
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             if !filesOnly {
             VStack(spacing: 10) {
                 Picker("Content", selection: $kind) {
@@ -286,7 +285,7 @@ struct NativeConversationLibrary: View {
             }
             if library.searched {
                 Text(resultCountText)
-                    .font(.caption).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.bottom,10)
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.bottom,10)
                     .accessibilityIdentifier("conversation-library-loaded-count")
             }
             Divider().overlay(NativeChatColors.separator)
@@ -306,7 +305,7 @@ struct NativeConversationLibrary: View {
                         }
                     } else { ForEach(library.posts) { post in row(post) } }
                     if let failure = library.failure {
-                        Text(failure).foregroundColor(.orange)
+                        Text(failure).foregroundColor(NativeChatColors.warning)
                         Button("Try again") { library.retry() }
                     }
                     if library.hasMore && !library.loading && library.failure == nil {
@@ -352,7 +351,7 @@ struct NativeConversationLibrary: View {
                     }
                 }
                 VStack(alignment:.leading,spacing:6) {
-                    if kind == .files { Text(model.attachmentName(post)).font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(model.attachmentName(post)) }
+                    if kind == .files { Text(model.attachmentName(post)).font(.nativeHeading).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(model.attachmentName(post)) }
                     VStack(alignment: .leading, spacing: 2) {
                         NativeAuthorName(model: model, userID: post.creator_id).lineLimit(1)
                         HStack(spacing: 4) {
@@ -381,8 +380,8 @@ struct NativeConversationLibrary: View {
                         Button("Cancel save") { model.cancelDownload(postID: post.id) }
                     } else {
                         Group {
-                            Button("Save…") { Task { await model.saveAttachment(post) } }
-                            Button("Save & open…") { Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) } }
+                            Button("Save") { Task { await model.saveAttachment(post) } }
+                            Button("Save & open") { Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) } }
                         }.disabled(!model.canStartSavingAttachment(post))
                     }
                     if kind == .files {
@@ -393,7 +392,7 @@ struct NativeConversationLibrary: View {
                     }
                 }
             }.font(.system(size:12)).buttonStyle(NativeToolbarButtonStyle())
-        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+        }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             .overlay(RoundedRectangle(cornerRadius:10).stroke(NativeChatColors.separator))
             .accessibilityElement(children: .contain).accessibilityIdentifier("conversation-library-post-\(post.id)")
     }

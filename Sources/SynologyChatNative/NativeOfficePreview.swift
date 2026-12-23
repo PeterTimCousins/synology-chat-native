@@ -74,7 +74,7 @@ struct NativeOfficePreviewView: View {
         VStack(spacing: 0) {
             NativeOfficePreviewHost(document: document)
             Text("Preview provided by macOS. If this format is unavailable, save the original to open it.")
-                .font(.caption).foregroundColor(NativeChatColors.muted).padding(10)
+                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(10)
         }
     }
 }

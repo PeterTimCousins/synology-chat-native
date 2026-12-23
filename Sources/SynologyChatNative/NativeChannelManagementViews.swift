@@ -50,43 +50,43 @@ struct NativeCreateChannelView:View {
     }
 #endif
     @ViewBuilder private func result(_ channel:ChatChannel) -> some View {
-        Label("Channel created",systemImage:"checkmark.circle.fill").font(.title2.bold()).foregroundColor(NativeChatColors.success)
-        Text(model.title(channel)).font(.headline)
+        Label("Channel created",systemImage:"checkmark.circle.fill").nativeDialogTitle().foregroundColor(NativeChatColors.success)
+        Text(model.title(channel)).font(.nativeHeading)
         if let addFailure { NativeAddPeopleFailure(model:model,channel:channel,failure:addFailure) }
         HStack { Spacer();Button("Done") { dismiss() }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.defaultAction) }
     }
     @ViewBuilder private var form:some View {
-            HStack { Image(systemName:"number.square.fill").font(.title).foregroundColor(NativeChatColors.muted);Text("New channel").font(.title2.bold()) }
+            Text("New channel").nativeDialogTitle()
             TextField("Channel name",text:$name).textFieldStyle(.nativeDialog).accessibilityLabel("Channel name")
-            Text("Up to 64 characters. Use hyphens instead of spaces.").font(.caption).foregroundColor(NativeChatColors.muted)
+            Text("Up to 64 characters. Use hyphens instead of spaces.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             NativePurposeField(title:"Purpose (optional)",text:$purpose,label:NativeLocalizedStrings.text("Channel purpose"),onFocus:{ editingPurpose = $0 })
             Picker("Visibility",selection:$kind) {
                 Text("Private").tag(ChatNamedChannelKind.private)
                 if model.channelPermissions?.allows("channel_public") == true { Text("Public").tag(ChatNamedChannelKind.public) }
             }.pickerStyle(.segmented)
             Text(kind == .private ? "Only invited people can access this channel." : "People on this Synology can discover and join this channel.")
-                .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             if offersEncryption {
                 VStack(alignment:.leading,spacing:8) {
                     NativeEncryptionToggle(model:model,title:"Encrypt this channel",creatingChannel:true,isOn:$encrypted,available:model.canCreateNamedChannel && !model.sending)
                     if model.encryptionUnlocked { Text("Uses your existing encryption keys. Invited people must also have Chat encryption set up.")
-                        .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
-                }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+                }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             }
-            if encryptionTurnedOff { Text("Encryption is no longer available, so this channel won’t be encrypted. Review your choices before creating it.").font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
-            if let peopleNotAdded { Text(peopleNotAdded).font(.callout).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+            if encryptionTurnedOff { Text("Encryption is no longer available, so this channel won’t be encrypted. Review your choices before creating it.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
+            if let peopleNotAdded { Text(peopleNotAdded).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
             if offersPeople {
                 VStack(alignment:.leading,spacing:8) {
-                    Text("People (optional)").font(.headline)
+                    Text("People (optional)").font(.nativeHeading)
                     NativePeoplePicker(model:model,people:people,selected:$members,requiresKeys:encrypted,height:150,onSearchFocus:{ searchingPeople = $0 })
-                    if let membersNotice { Text(membersNotice).font(.caption).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true) }
+                    if let membersNotice { Text(membersNotice).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
                 }
             }
             if !model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
-                HStack { Text("Encrypted channel creation needs review.").font(.callout).foregroundColor(.orange);Spacer();Button("Pending actions") { showRecovery = true } }
+                HStack { Text("Encrypted channel creation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Pending actions") { showRecovery = true } }
             }
-            if let error { Text(error).foregroundColor(.orange).font(.callout).fixedSize(horizontal:false,vertical:true) }
-            if !name.isEmpty,let validation = ChatNamedChannelInput.validationError(name:name,purpose:purpose) { Text(validation).foregroundColor(.orange).font(.callout).fixedSize(horizontal:false,vertical:true) }
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
+            if !name.isEmpty,let validation = ChatNamedChannelInput.validationError(name:name,purpose:purpose) { Text(validation).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 Spacer();Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(working ? "Creating…" : "Create channel") { review() }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(searchingPeople || editingPurpose ? nil : .defaultAction)
@@ -96,7 +96,7 @@ struct NativeCreateChannelView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
             if let created { result(created) } else { form }
-        }.padding(24).frame(width:520).disabled(working).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
+        }.padding(20).frame(width:520).disabled(working).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .task { guard epoch == model.accountGeneration else { return };await model.refreshChannelPermissions() }
             .onDisappear { task?.cancel() }
             .onChange(of:kind) { if $0 == .public { encrypted = false;encryptionTurnedOff = false } }
@@ -192,11 +192,8 @@ struct NativeAddMembersView: View {
     private var needsReview:Bool { model.pendingInvitations[channel.id] != nil || model.invitationRecoveryError != nil }
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            HStack {
-                VStack(alignment:.leading,spacing:5) { Text("Add people").font(.title2.bold());Text(model.title(channel)).foregroundColor(NativeChatColors.muted) }
-                Spacer();Image(systemName:channel.encrypted ? "lock.shield" : "person.badge.plus").font(.title2).foregroundColor(NativeChatColors.muted)
-            }
-            if channel.encrypted { Text("Only people who have set up Chat encryption can be added.").font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            VStack(alignment:.leading,spacing:2) { Text("Add people").nativeDialogTitle();Text(model.title(channel)).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+            if channel.encrypted { Text("Only people who have set up Chat encryption can be added.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
             NativeWaitingNotificationNotice(model:model).padding(.horizontal,-20)
             TextField("Find a person",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Find a person").focused($searchingPeople)
             ScrollView {
@@ -207,11 +204,11 @@ struct NativeAddMembersView: View {
                         HStack(spacing:10) {
                         Toggle(isOn:Binding(get:{ selected.contains(user.user_id) },set:{ if $0 { selected.insert(user.user_id) } else { selected.remove(user.user_id) } })) {
                             HStack(spacing:10) {
-                                NativeChatAvatar(name:model.displayName(user),size:32)
+                                NativeUserAvatar(avatars:model.avatars,user:user,name:model.displayName(user),size:32)
                                 VStack(alignment:.leading,spacing:3) {
                                     Text(model.displayName(user)).fontWeight(.medium)
-                                    if let extra = model.additionalName(user) { Text(extra).font(.caption).foregroundColor(NativeChatColors.muted) }
-                                    if !eligible { Text("Needs Chat encryption keys").font(.caption).foregroundColor(NativeChatColors.muted) }
+                                    if let extra = model.additionalName(user) { Text(extra).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                                    if !eligible { Text("Needs Chat encryption keys").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                                 }
                                 Spacer()
                             }.padding(.vertical,5)
@@ -226,18 +223,18 @@ struct NativeAddMembersView: View {
             if model.offersHistoryHiding(channel) || hidesHistory {
                 NativeHistoryHidingToggle(model:model,channelID:channel.id,isOn:$hidesHistory,review:{ showRecovery = true })
             }
-            if channel.encrypted,!hidesHistory,!historyArchived { Text("New members can read earlier messages in this encrypted channel.").font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
-            if historyArchived,error == nil,!needsReview { Text("Earlier messages are now archived. You can add people.").font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
-            if needsReview { HStack { Text("An invitation needs review.").font(.callout).foregroundColor(.orange);Spacer();Button("Pending actions") { showRecovery = true } } }
-            if let error { Text(error).foregroundColor(.orange).font(.callout).fixedSize(horizontal:false,vertical:true) }
+            if channel.encrypted,!hidesHistory,!historyArchived { Text("New members can read earlier messages in this encrypted channel.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            if historyArchived,error == nil,!needsReview { Text("Earlier messages are now archived. You can add people.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
+            if needsReview { HStack { Text("An invitation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Pending actions") { showRecovery = true } } }
+            if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 Button("Refresh people") { load() }.buttonStyle(NativeDialogButtonStyle()).disabled(loading || working || model.channelManagementBusy)
-                Text("\(selected.count) selected").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("\(selected.count) selected").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 Spacer();Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(working ? "Adding…" : "Add people") { if hidesHistory { confirming = true } else { submit() } }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(searchingPeople ? nil : .defaultAction)
                     .disabled(selected.isEmpty || snapshot == nil || loading || needsReview || !model.canInviteMembers(channel) || hidesHistory && !model.offersHistoryHiding(channel))
             }
-        }.padding(24).frame(width:540,height:600).disabled(working)
+        }.padding(20).frame(width:540,height:600).disabled(working)
             .modifier(NativeHistoryHidingConfirmation(isPresented:$confirming,action:submit))
             .modifier(NativeUnfinishedWorkTracking(model:model,work:working ? .submission : selected.isEmpty ? nil : .form))
             .background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()

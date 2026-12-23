@@ -64,7 +64,9 @@ import XCTest
 
         model.threadRoot = try root()
         paste.pasteAttachments(from: board)
-        XCTAssertNil(model.attachmentBatch)
+        XCTAssertNotNil(model.attachmentBatch)
+        XCTAssertNil(model.attachmentBatch?.rootID, "Pasting into the conversation does not reach the thread beside it")
+        model.dismissAttachmentBatch()
         paste.configure(model: model, inThread: true, enabled: true)
         paste.pasteAttachments(from: board)
         XCTAssertEqual(model.attachmentBatch?.rootID, 1)

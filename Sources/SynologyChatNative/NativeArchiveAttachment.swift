@@ -80,13 +80,13 @@ struct NativeArchiveAttachmentView:View {
         VStack(spacing:0) {
             HStack {
                 VStack(alignment:.leading,spacing:3) {
-                    Text(filename).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(filename).font(.nativeHeading).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 8) {
                         Text("Archived attachment")
                         if case .pdf(let pdf) = content, !pdf.isLocked {
                             NativePDFPagePicker(document: pdf, page: page, command: $pdfCommand)
                         }
-                    }.font(.caption).foregroundColor(NativeChatColors.muted)
+                    }.font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 if let image = imagePreview.image, image.frameCount > 1 {
@@ -132,7 +132,7 @@ struct NativeArchiveAttachmentView:View {
                     } status: {
                         if let display = imagePreview.image {
                             Text(display.isFallbackPreview ? "Preview image" : "Original image")
-                                .font(.caption).foregroundColor(NativeChatColors.muted)
+                                .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                         }
                     }.id(current.id)
                 } else if let content { preview(content) }
@@ -162,15 +162,15 @@ struct NativeArchiveAttachmentView:View {
                     let positionLabel: LocalizedStringKey = images.count == 1
                         ? "1 image loaded"
                         : "\(position + 1) of \(images.count) loaded images"
-                    Text(positionLabel).font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text(positionLabel).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 }
-                if let saved { Text(saved).font(.caption).foregroundColor(NativeChatColors.muted) }
-                if let saveFailure { Text(saveFailure).font(.caption).foregroundColor(.orange) }
+                if let saved { Text(saved).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
+                if let saveFailure { Text(saveFailure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 Spacer()
                 if saving { ProgressView().controlSize(.small);Button("Cancel save") { saveTask?.cancel();panel?.cancel(nil) } }
                 else {
-                    Button("Save original…") { save(open:false) }
-                    Button("Save & open…") { save(open:true) }
+                    Button("Save original") { save(open:false) }
+                    Button("Save & open") { save(open:true) }
                 }
             }.buttonStyle(NativeToolbarButtonStyle()).padding(16)
         }.modifier(NativeAttachmentSheetSizing.archive).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
@@ -210,9 +210,9 @@ struct NativeArchiveAttachmentView:View {
         case .pdf(let pdf):
             if pdf.isLocked {
                 VStack(spacing:14) {
-                    Text("This PDF needs a password.").font(.headline)
+                    Text("This PDF needs a password.").font(.nativeHeading)
                     SecureField("PDF password",text:$password).frame(width:280).textFieldStyle(.nativeDialog).onSubmit { unlock(pdf) }
-                    if unlockFailure { Text("The password did not unlock this PDF.").foregroundColor(.orange) }
+                    if unlockFailure { Text("The password did not unlock this PDF.").foregroundColor(NativeChatColors.warning) }
                     Button("Unlock PDF") { unlock(pdf) }
                 }.id(pdfRevision)
             } else {
@@ -301,14 +301,18 @@ struct NativeArchiveAttachmentView:View {
             let proposed = await model.suggestedDownloadDestination(filename: filename)
             guard !Task.isCancelled, model.accountGeneration == expected, model.archiveContentEpoch == epoch,
                   current.id == post.id, model.canOpenArchiveAttachment(post, archive: archive) else { return }
-            let chooser = NSSavePanel()
-            panel = chooser
-            chooser.title = open ? "Save and open archived attachment" : "Save archived attachment"
-            chooser.directoryURL = proposed.deletingLastPathComponent()
-            chooser.nameFieldStringValue = proposed.lastPathComponent
-            let accepted = await withCheckedContinuation { continuation in chooser.begin { continuation.resume(returning:$0 == .OK) } }
+            var destination:URL? = proposed
+            if model.downloadPreferences.asksWhereToSave {
+                let chooser = NSSavePanel()
+                panel = chooser
+                chooser.title = open ? "Save and open archived attachment" : "Save archived attachment"
+                chooser.directoryURL = proposed.deletingLastPathComponent()
+                chooser.nameFieldStringValue = proposed.lastPathComponent
+                let accepted = await withCheckedContinuation { continuation in chooser.begin { continuation.resume(returning:$0 == .OK) } }
+                destination = accepted ? chooser.url : nil
+            }
             do {
-                try Task.checkCancellation();guard accepted,let url = chooser.url,model.accountGeneration == expected,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
+                try Task.checkCancellation();guard let url = destination,model.accountGeneration == expected,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
                 try await model.saveArchivedAttachment(kind:kind,name:name,archive:archive,post:post,to:url,expectedAccount:expected)
                 try Task.checkCancellation();guard model.accountGeneration == expected,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
                 saved = "Saved " + url.lastPathComponent

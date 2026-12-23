@@ -37,8 +37,8 @@ final class ChatSavedSessionTests: XCTestCase {
     func testFailedRemovalWarnsThatOldAccountCanRestore() async {
         let warning = await ChatSavedSignInPreference.apply(account: syntheticAccount, remember: false,
             save: { _ in XCTFail("Must not save") }, remove: { throw ChatSignInError.storage })
-        XCTAssertTrue(warning?.contains("previous saved sign-in could not be removed") == true)
-        XCTAssertTrue(warning?.contains("restoring next time") == true)
+        XCTAssertTrue(warning?.contains("previous session could not be removed") == true)
+        XCTAssertTrue(warning?.contains("it may open next time") == true)
     }
 
     func testFailedSaveOffersSignInRecoveryWithoutDeletingStoredAccount() async {

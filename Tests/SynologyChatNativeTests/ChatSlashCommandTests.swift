@@ -34,7 +34,7 @@ import XCTest
         XCTAssertFalse(ChatSlashSyntax.validName("bad name")); XCTAssertFalse(ChatSlashSyntax.validName("é"))
         XCTAssertEqual(ChatSlashSyntax.completing("/ji room", with: "jitsi"), "/jitsi room")
         XCTAssertEqual(ChatSlashSyntax.completing("/", with: "help"), "/help ")
-        XCTAssertEqual(ChatSlashSyntax.arguments("/nickname Peter Cousins"), "Peter Cousins")
+        XCTAssertEqual(ChatSlashSyntax.arguments("/nickname Peter Coulson"), "Peter Coulson")
     }
     func testSuggestionsRankCommandsWithinGroupsBeforeTruncating() throws {
         let commands = try ChatSlashCommand.catalogue(users: users(), encrypted: false)
@@ -206,7 +206,7 @@ import XCTest
         XCTAssertEqual(request.rootID, 500); _ = try await model.executeSlashCommand(request, command: command, message: "/jitsi")
         XCTAssertEqual(model.replyDraft, ""); XCTAssertEqual(model.draft, "Keep main draft"); XCTAssertNil(SlashProtocol.lastExecute?["thread_id"])
     }
-    func testReplyCommandReviewAttachesToThreadAndReturnsToItsDraft() async throws {
+    func testReplyCommandReviewReturnsToTheThreadBesideItsConversation() async throws {
         let model = try await model()
         let root = try JSONDecoder().decode(ChatPost.self, from: Data(#"{"post_id":500,"channel_id":93,"creator_id":6,"type":"normal","message":"Synthetic root","create_at":1000}"#.utf8))
         model.posts = [root]
@@ -230,14 +230,10 @@ import XCTest
 
         model.threadRoot = root
         model.replyDraft = "/help"
-        try await waitUntil { window.attachedSheet != nil }
-        let thread = try XCTUnwrap(window.attachedSheet)
         try await model.prepareSlashCommands(inThread: true, fromComposer: true)
-        try await waitUntil { thread.attachedSheet != nil }
-        XCTAssertTrue(thread.attachedSheet?.sheetParent === thread)
+        try await waitUntil { window.attachedSheet != nil }
         model.dismissSlashCommands()
-        try await waitUntil { thread.attachedSheet == nil }
-        XCTAssertTrue(window.attachedSheet === thread)
+        try await waitUntil { window.attachedSheet == nil }
         XCTAssertEqual(model.threadRoot?.id, root.id)
         XCTAssertEqual(model.draft, "Keep main draft")
         XCTAssertEqual(model.replyDraft, "/help")

@@ -6,10 +6,10 @@
 	<string>Synology Chat Native</string>
 	<key>CFBundleExecutable</key>
 	<string>SynologyChatNative</string>
+	<key>CFBundleIconFile</key>
+	<string>NativeAppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.costwisegroup.synology-chat-native</string>
-	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -17,24 +17,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Synology Chat may request camera access for video meetings.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Synology Chat may request microphone access for video meetings.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

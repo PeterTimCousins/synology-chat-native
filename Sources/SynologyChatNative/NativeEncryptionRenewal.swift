@@ -17,14 +17,14 @@ struct NativeEncryptionRenewalView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Renew encryption keys", systemImage: "arrow.triangle.2.circlepath").labelStyle(NativeDialogTitleStyle()).font(.title2.bold())
+            Label("Renew encryption keys", systemImage: "arrow.triangle.2.circlepath").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
             if confirmed {
                 Label("Key renewal confirmed", systemImage: "checkmark.shield").foregroundColor(NativeChatColors.success)
                 Text("Your encryption password is unchanged. Unlock your conversations, then save a new private.key file. Your previous key file does not unlock the new key pair.")
             } else {
                 Text("Create a new private key while keeping the keys that unlock your joined encrypted conversations and archived history. Your encryption password stays the same.")
                 if let review {
-                    Text(review.accountLabel).font(.headline)
+                    Text(review.accountLabel).font(.nativeHeading)
                     Text("Encrypted conversations: \(review.channelCount)")
                     Text("Encrypted archive periods: \(review.archiveCount)")
                     if !review.omissions.isEmpty {
@@ -33,9 +33,9 @@ struct NativeEncryptionRenewalView: View {
                             set: { self.review = self.review?.acceptingOmissions($0) })).disabled(busy)
                     }
                     Text("These lists will be checked again before renewal. The account key and every migrated conversation and archive key must be confirmed afterward.")
-                        .font(.callout).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                     Text("Save your existing private key before renewal. Keep this backup until renewal is confirmed; it preserves a recovery option if the server does not finish the change.")
-                        .font(.callout).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                     if review.hasKeyBackup {
                         Label("Existing key backup saved", systemImage: "checkmark.shield").foregroundColor(NativeChatColors.success)
                     } else {
@@ -44,12 +44,12 @@ struct NativeEncryptionRenewalView: View {
                 } else {
                     SecureField("Current encryption password", text: $password).textFieldStyle(.nativeDialog)
                     Text("Checking does not change your keys. Anything your current key cannot open is listed for you to review before renewal.")
-                        .font(.callout).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
             }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
             if changes.pending != nil {
-                Text("An encryption change is awaiting confirmation. Return to Encryption settings and refresh. It will not be retried automatically.").foregroundColor(.orange)
+                Text("An encryption change is awaiting confirmation. Return to Encryption settings and refresh. It will not be retried automatically.").foregroundColor(NativeChatColors.warning)
             }
             if busy { ProgressView() }
             HStack {
@@ -61,7 +61,7 @@ struct NativeEncryptionRenewalView: View {
                         .disabled(busy || changes.busy || changes.pending != nil || changes.recoveryError != nil || (review == nil && password.isEmpty) || review?.isReadyToRenew == false)
                 }
             }
-        }.padding(26).frame(width: 580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
+        }.padding(20).frame(width: 580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
             .nativeChatAppearance().tint(NativeChatColors.accent)
             .onAppear { account = model.accountGeneration }
             .onDisappear { request = UUID(); task?.cancel(); password = ""; review = nil }

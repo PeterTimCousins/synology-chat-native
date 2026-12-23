@@ -3,6 +3,24 @@ import SwiftUI
 @testable import SynologyChatNative
 
 final class ChatMessageFormattingTests: XCTestCase {
+    func testOnlyMessagesOfAFewEmojiAreShownLarger() {
+        func large(_ text: String) -> Bool { ChatMessageFormatting.isOnlyEmoji(ChatMessageFormatting.blocks(text)) }
+        for text in ["👍", "🎉 🎉", "❤️", "👩‍👩‍👧", "🇬🇧", "1️⃣", ":smile:"] { XCTAssertTrue(large(text), text) }
+        for text in ["", "ok 👍", "12", "#", "©", ":nothing_like_this:", "> 👍", "`👍` x", String(repeating: "👍", count: 13)] { XCTAssertFalse(large(text), text) }
+    }
+    func testCodeIsShownWithoutTheLineBreakBeforeItsClosingFence() throws {
+        for (source, shown) in ["```\nlet a = 1\nprint(a)\n```": "let a = 1\nprint(a)", "```one```": "one", "```\ntwo\n\n```": "two\n", "```\r\nx\r\n```": "x"] {
+            let block = try XCTUnwrap(ChatMessageFormatting.blocks(source).first)
+            XCTAssertEqual(block.kind, .code); XCTAssertEqual(block.displayedCode, shown)
+        }
+    }
+
+    func testANumberAfterAColonAndASpaceIsNotATime() {
+        func linked(_ text: String) -> Bool { ChatDateLinks.render(AttributedString(text), enabled: true).runs.contains { $0.link != nil } }
+        for text in ["Live check 10: 26 MB file", "Step 9 :30 parts", "Score 11: 15"] { XCTAssertFalse(linked(text), text) }
+        for text in ["Meet at 10:26", "Tomorrow at 9:30 am", "Dec 22, 2026 at 10:26"] { XCTAssertTrue(linked(text), text) }
+    }
+
     func testUserMentionProfilesUseTheAccountIDAndRespectRenderingBoundaries() throws {
         let names: [Int64: String] = [6: "same", 10: "same", 12: "unavailable"]
         let text = "@u:6 @u:10 @here @channel @u:12 @u:22 `@u:18`"

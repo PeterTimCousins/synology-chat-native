@@ -54,7 +54,7 @@ struct NativeEncryptionToggle: View {
             Toggle(title, isOn: Binding(get: { isOn }, set: { $0 ? turnOn() : (isOn = false) }))
                 .disabled(!isOn && (!available || readiness == .pending || readiness == .unavailable))
             if let explanation {
-                Text(explanation).font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                Text(explanation).font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear { form.isOpen = true }

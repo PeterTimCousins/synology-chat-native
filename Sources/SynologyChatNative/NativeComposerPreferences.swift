@@ -14,20 +14,11 @@ struct NativeComposerSettings: View {
     @AppStorage(NativeDesktopPreferences.checksSpellingKey) private var checksSpelling = true
 
     var body: some View {
-        row("Return sends the message", isOn: $returnSends)
-        Text(returnSends
-             ? "Return sends a message or saves an edit. Shift-Return starts a new line."
-             : "Return starts a new line. ⌘ Return sends a message or saves an edit.")
-            .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
-        Divider().overlay(NativeChatColors.separator)
-        row("Check spelling while typing", isOn: $checksSpelling)
-    }
-
-    private func row(_ title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
-        HStack {
-            Text(title).font(.callout.weight(.medium))
-            Spacer()
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        NativeSettingsSection("Writing") {
+            NativeSettingsSwitch("Return sends the message", isOn: $returnSends)
+            NativeSettingsNote(returnSends ? "Shift-Return starts a new line." : "Return starts a new line. ⌘ Return sends.")
+            Divider().overlay(NativeChatColors.separator)
+            NativeSettingsSwitch("Check spelling while typing", isOn: $checksSpelling)
         }
     }
 }

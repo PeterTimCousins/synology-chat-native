@@ -39,69 +39,69 @@ struct NativeEncryptionManagementView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Encryption settings", systemImage: "lock.shield").labelStyle(NativeDialogTitleStyle()).font(.title2.bold())
+                Label("Encryption settings", systemImage: "lock.shield").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
-                Button("Refresh") { run() }.disabled(busy || changes.busy || keyExport.busy)
-                Button("Done") { clearPasswords(); dismiss() }.disabled(busy || changes.busy).keyboardShortcut(.cancelAction)
-            }.padding(24)
+                NativeRefreshButton { run() }.disabled(busy || changes.busy || keyExport.busy)
+                NativeCloseButton { clearPasswords(); dismiss() }.disabled(busy || changes.busy).keyboardShortcut(.cancelAction)
+            }.nativeDialogBar()
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if busy || changes.busy { ProgressView(saving ? "Confirming encryption change…" : "Checking encryption status…") }
-                    if let failure { Text(failure).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-                    if let error = changes.recoveryError { Text(error).foregroundColor(.orange).font(.callout) }
+                    if let failure { Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+                    if let error = changes.recoveryError { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface) }
                     if let notice { Label(notice, systemImage: "checkmark.shield").foregroundColor(NativeChatColors.success) }
                     if offersKeyFile, model.encryptionUnlocked {
                         NativeEncryptionKeyOffer(busy: keyExport.busy, save: saveKey) { offersKeyFile = false }
                     }
                     if changes.pending != nil {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label("An encryption change is awaiting confirmation", systemImage: "exclamationmark.shield").font(.headline)
+                            Label("An encryption change is awaiting confirmation", systemImage: "exclamationmark.shield").font(.nativeHeading)
                             Text("Refresh to check the keys saved on Synology Chat. Another change is blocked, and the request will not be retried automatically.")
-                                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                                .font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    if let reason = model.encryptionChangeBlockReason { Text(reason).font(.callout).foregroundColor(.orange) }
+                    if let reason = model.encryptionChangeBlockReason { Text(reason).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
                     if let snapshot {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(resetting ? "Reset encryption keys" : (snapshot.owner.isInitialized ? "Encryption is set up" : "Set up encrypted conversations")).font(.headline)
+                            Text(resetting ? "Reset encryption keys" : (snapshot.owner.isInitialized ? "Encryption is set up" : "Set up encrypted conversations")).font(.nativeHeading)
                             Text(resetting
                                  ? "Reset creates new encryption keys. Your new password will not unlock earlier encrypted messages or files. If you have the old password or a private.key file, recover access instead."
                                  : snapshot.owner.isInitialized
                                  ? "Change the password that unlocks your encrypted conversations. The same encryption keys and message history are kept."
                                  : "Create a separate password for encrypted conversations. Your NAS sign-in password does not unlock them.")
-                                .font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                         }
                         Divider()
                         VStack(alignment: .leading, spacing: 14) {
                             if snapshot.owner.isInitialized {
                                 if resetting {
                                     Label("Earlier encrypted history is not recovered by a reset", systemImage: "exclamationmark.triangle")
-                                        .font(.callout).foregroundColor(.orange)
+                                        .font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                                 } else if model.encryptionUnlocked {
                                     Label("Encrypted conversations are unlocked on this Mac",systemImage:"lock.open")
-                                        .font(.callout).foregroundColor(NativeChatColors.accent)
+                                        .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                                     Text("Your unlocked private key can set a new encryption password, including after recovery from a private.key file. Your encryption keys and message history are kept.")
-                                        .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                                     if !offersKeyFile {
                                     HStack {
                                         Button("Save private key…") { saveKey() }.disabled(keyExport.busy)
                                         if keyExport.busy { ProgressView().controlSize(.small) }
                                     }
                                     Text("Keep the saved file somewhere private. Anyone with it can unlock your encrypted conversations.")
-                                        .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                                     }
                                 } else {
                                     SecureField("Current encryption password", text: $oldPassword).accessibilityLabel("Current encryption password")
                                 }
-                                if snapshot.connectionID?.isEmpty != false { Text("Reconnect live updates, then refresh before changing the password.").font(.caption).foregroundColor(.orange) }
+                                if snapshot.connectionID?.isEmpty != false { Text("Reconnect live updates, then refresh before changing the password.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                             }
                             SecureField("New encryption password", text: $password).accessibilityLabel("New encryption password")
                             SecureField("Confirm encryption password", text: $confirmation).accessibilityLabel("Confirm encryption password")
-                            Text("Use 8–64 characters. Keep this password somewhere safe.").font(.caption).foregroundColor(NativeChatColors.muted)
-                            if !confirmation.isEmpty, !password.utf8.elementsEqual(confirmation.utf8) { Text("The new passwords do not match.").font(.caption).foregroundColor(.orange) }
+                            Text("Use 8–64 characters. Keep this password somewhere safe.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                            if !confirmation.isEmpty, !password.utf8.elementsEqual(confirmation.utf8) { Text("The new passwords do not match.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                             Text("Encrypted conversations will lock when settings change. Finish any encrypted drafts and transfers first.")
-                                .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                             Button(actionTitle) {
                                 if resetting { reviewReset(); return }
                                 let change: ChatEncryptionChange
@@ -120,7 +120,7 @@ struct NativeEncryptionManagementView: View {
                             } else {
                                 if !model.encryptionUnlocked {
                                     Text("If you saved a private.key file, unlock with that file first, then return here to choose a new encryption password.")
-                                        .font(.caption).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
                                 }
                                 Button("Reset encryption keys…") { resetting = true; clearPasswords(); failure = nil; notice = nil }
                                     .disabled(busy || changes.busy || keyExport.busy || changes.pending != nil || changes.recoveryError != nil)

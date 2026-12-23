@@ -21,6 +21,10 @@ struct ChatRegionalDisplay {
     func format(_ date:Date,dateOnly:Bool = false,timeOnly:Bool = false,zone:TimeZone = .current,precision:ChatTimePrecision = .minutes) -> String {
         let rawDate = personal.dateFormat == "system" ? defaults.Session.date_format ?? "Y-m-d" : personal.dateFormat
         let rawTime = personal.timeFormat == "system" ? defaults.Session.time_format ?? "H:i" : personal.timeFormat
+        // Making a formatter takes most of the time, and every message shows a time.
+        let key = [rawDate,rawTime,dateOnly ? "d" : timeOnly ? "t" : "",zone.identifier,"\(precision)"].joined(separator:"|")
+        Self.formatterLock.lock();defer { Self.formatterLock.unlock() }
+        if let known = Self.formatters[key] { return known.string(from:date) }
         let f = DateFormatter();f.locale = Locale(identifier:"en_US_POSIX");f.calendar = Calendar(identifier:.gregorian);f.timeZone = zone
         if Self.dateFormats.contains(rawDate),Self.timeFormats.contains(rawTime) {
             let d = rawDate.replacingOccurrences(of:"Y",with:"yyyy").replacingOccurrences(of:"m",with:"MM").replacingOccurrences(of:"d",with:"dd")
@@ -30,8 +34,12 @@ struct ChatRegionalDisplay {
         } else { f.dateStyle = timeOnly ? .none : .short;f.timeStyle = dateOnly ? .none : precision == .minutes ? .short : .medium
             if !dateOnly,precision == .milliseconds { f.dateFormat = f.dateFormat.replacingOccurrences(of:"ss",with:"ss.SSS") }
         }
+        if Self.formatters.count > 40 { Self.formatters.removeAll() }
+        Self.formatters[key] = f
         return f.string(from:date)
     }
+    private static let formatterLock = NSLock()
+    private static var formatters:[String:DateFormatter] = [:]
 }
 extension NativeChatPreviewModel {
     /// A time of day counted in seconds from midnight. Any fixed zone works, as long as no clock change can move it.
@@ -39,7 +47,7 @@ extension NativeChatPreviewModel {
         formattedDate(Date(timeIntervalSince1970:Double(seconds)),timeOnly:true,zone:TimeZone(secondsFromGMT:0)!)
     }
 }
-struct ChatRegionalDraft {
+struct ChatRegionalDraft:Equatable {
     var language:String
     var dateFormat:String
     var timeFormat:String

@@ -153,7 +153,7 @@ struct NativeMessageRow: View {
             }
             VStack(alignment:.leading,spacing:7) {
             if post.hasDeletedSource(in: model.deletedPostIDs) && (!editing || editedText == nil) {
-                Text("Message deleted").italic().foregroundColor(.secondary)
+                Text("Message deleted").italic().foregroundColor(NativeChatColors.muted)
             } else if editing, let initial = editedText {
                 // Opening a row from a menu can publish the edit owner before
                 // SwiftUI presents its initial text. Mount the populated draft
@@ -178,14 +178,14 @@ struct NativeMessageRow: View {
                 NativeMessageLengthNotice(text: draft.wrappedValue)
                 if model.editedMessageWasDeleted(owner: editorOwner) {
                     Text("This message was deleted. You can copy your edited text before cancelling.")
-                        .font(.callout).foregroundColor(.orange)
+                        .font(.callout).foregroundColor(NativeChatColors.warning)
                 } else if let review = model.reviewUpdatedMessage(owner: editorOwner) {
                     Button("Review updated message") {
                         guard mayCancel(session: review.id), NativeComposerText.allowsComposerAction else { return }
                         editReview = review
                     }.buttonStyle(NativeDialogButtonStyle())
                 } else if !working, !model.canEditOrDeleteMessage(post) {
-                    Text("Editing is unavailable with the current permissions or connection.").font(.callout).foregroundColor(.secondary)
+                    Text("Editing is unavailable with the current permissions or connection.").font(.callout).foregroundColor(NativeChatColors.muted)
                 }
                 HStack {
                     NativeEditorButton(.emoji) {
@@ -264,7 +264,7 @@ struct NativeMessageRow: View {
                     NativeLinkPreviewCard(post: post, item: preview, model: model)
                 }
                 if post.message.isEmpty, !["system", "vote", "sticker", "file"].contains(post.type), model.botAttachments(for: post).isEmpty {
-                    Text("Conversation event").font(.callout).foregroundColor(.secondary)
+                    Text("Conversation event").font(.callout).foregroundColor(NativeChatColors.muted)
                 }
                 if compact, post.isPinned || post.is_star == true || post.editedDate != nil {
                     HStack(spacing: 8) {
@@ -304,7 +304,7 @@ struct NativeMessageRow: View {
                 }
             }
         }
-        .padding(.trailing,compact ? compactActionSpace : 0)
+        .modifier(NativeMessageActionSpace(space: compact ? compactActionSpace : 0))
         }
     }
 
@@ -324,15 +324,16 @@ struct NativeMessageRow: View {
         .clipShape(RoundedRectangle(cornerRadius:8))
         .overlay(alignment:.topTrailing) {
             if !editing {
-                messageToolbar.background {
-#if DEBUG
-                    NativeMessageActionMarker(postID:post.id,kind:"toolbar")
-#endif
-                }.padding(.trailing,4).offset(y:actionToolbarOffset)
+                if compact, hasControlsAtTop {
+                    GeometryReader { row in
+                        positionedToolbar(moreOnly: row.size.width < NativeMessageActionSpace.narrowRow)
+                            .frame(maxWidth:.infinity,alignment:.trailing)
+                    }
+                } else { positionedToolbar(moreOnly: false) }
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
+        .background { NativeMessageHoverTracking(hovered: $hovered) }
         .popover(isPresented:$showingReactions) {
             NativeReactionPicker(preferences:model.emojiPreferences) { kind in
                 showingReactions = false
@@ -341,7 +342,7 @@ struct NativeMessageRow: View {
         }
         .accessibilityElement(children:.contain)
         .accessibilityLabel(rowDescription + ", " + createdTimestamp)
-        .contextMenu { messageActions }
+        .modifier(NativeStandaloneMessageMenu(enabled: !containedMessageActions) { messageActions })
         .modifier(NativeUserProfilePresentation(model: model, userID: profileUserID ?? post.displayAuthorID,
             showing: Binding(get: { profileUserID != nil }, set: { if !$0 { profileUserID = nil } })))
         .sheet(item: $addedHashtagDestination) { tag in NativeMessageSearchView(model: model, hashtag: tag.name, fixedChannelID: tag.channelID) }
@@ -547,7 +548,6 @@ struct NativeMessageRow: View {
         .buttonStyle(.plain).font(.caption).foregroundColor(NativeChatColors.accent)
         .help(tooltip)
         .accessibilityLabel("Browse added hashtag " + tag.hashtag)
-        .contextMenu { Button("Manage hashtags…") { showingPostHashtags = true } }
     }
     private var createdTimestamp: String { model.formattedDate(post.date, includingSeconds: true) }
 
@@ -560,7 +560,7 @@ struct NativeMessageRow: View {
 
     private var headerTime: some View {
         Text(verbatim: showsReplyAction ? model.formattedDate(post.date, timeOnly: true) : model.threadPostTime(post.date))
-            .font(.system(size: 11)).foregroundColor(NativeChatColors.muted)
+            .font(.system(size: 11)).foregroundColor(NativeChatColors.muted).fixedSize()
             .help(createdTimestamp).accessibilityLabel(createdTimestamp)
     }
 
@@ -568,7 +568,7 @@ struct NativeMessageRow: View {
         HStack(spacing: 10) {
             NativeUserIdentity(model:model,userID:post.displayAuthorID,showsName:true,showsAvatar:false)
             headerTime
-            editedLabel.font(.caption2).foregroundColor(.secondary)
+            editedLabel.font(.caption2).foregroundColor(NativeChatColors.muted).fixedSize()
             if post.isPinned {
                 Image(systemName:"pin.fill").font(.system(size:11)).foregroundColor(NativeChatColors.muted)
                     .accessibilityLabel("Pinned message").help("Pinned in this conversation")
@@ -578,7 +578,7 @@ struct NativeMessageRow: View {
                     .accessibilityLabel("Saved message").help("Saved in your collection")
             }
             Spacer(minLength: 0)
-        }.padding(.trailing,132)
+        }.lineLimit(1).modifier(NativeMessageActionSpace(space: 132))
     }
 
     private var quickActionsVisible:Bool {
@@ -587,9 +587,21 @@ struct NativeMessageRow: View {
 #endif
         return hovered || actionsFocused || showingReactions
     }
-    private var messageToolbar:some View {
+    /// A card or code box starts with its own buttons at the right, such as Save or Copy.
+    private var hasControlsAtTop: Bool {
+        (post.type == "file" && post.file_props != nil && post.file_props?.is_image != true) || post.message.hasPrefix("```")
+    }
+    private func positionedToolbar(moreOnly: Bool) -> some View {
+        messageToolbar(moreOnly: moreOnly).background {
+#if DEBUG
+            NativeMessageActionMarker(postID:post.id,kind:"toolbar")
+#endif
+        }.padding(.trailing,4).offset(y:actionToolbarOffset)
+    }
+    /// In a narrow row the other buttons would cover the controls of a card. They stay in the menu.
+    private func messageToolbar(moreOnly: Bool) -> some View {
         HStack(spacing:2) {
-            if quickActionsVisible, post.type != "system",post.props?.forward?.isReminder != true {
+            if quickActionsVisible, !moreOnly, post.type != "system",post.props?.forward?.isReminder != true {
                 Button { showingReactions = true } label: { Image(systemName:"face.smiling") }
                     .buttonStyle(NativeMessageQuickActionStyle()).help("Add a reaction")
                     .focused($focusedAction,equals:.reaction)
@@ -704,7 +716,7 @@ struct NativeMessageRow: View {
                 model.cancelDownload(postID: post.id, matching: record.id)
             }
         }
-        return .init(title: "Save attachment…", enabled: model.canStartSavingAttachment(post)) {
+        return .init(title: "Save attachment", enabled: model.canStartSavingAttachment(post)) {
             Task { await model.saveAttachment(post) }
         }
     }
@@ -921,7 +933,7 @@ struct NativeMessageLengthNotice: View {
     var body: some View {
         if let warning = ChatMessageText.warning(for: text) {
             HStack(alignment:.firstTextBaseline,spacing:12) {
-                Text(convertToSnippet == nil ? warning : "Message is too long (\(text.utf16.count.formatted())/2,000 characters). Send the full text as a snippet.").font(.caption).foregroundColor(.orange)
+                Text(convertToSnippet == nil ? warning : "Message is too long (\(text.utf16.count.formatted())/2,000 characters). Send the full text as a snippet.").font(.caption).foregroundColor(NativeChatColors.warning)
                 if let convertToSnippet { Button("Convert to snippet",action:convertToSnippet).buttonStyle(NativeToolbarButtonStyle()) }
             }
         }
@@ -970,7 +982,7 @@ struct NativeUploadStatusView: View {
                 ProgressView(value: model.uploadProgress?.fraction).progressViewStyle(.linear)
                     .frame(width: 80).accessibilityLabel("Attachment upload progress")
                 Text(model.uploadProgress?.label ?? "Preparing attachment…")
-                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    .font(.caption).foregroundColor(NativeChatColors.muted).lineLimit(1)
                 Spacer(minLength: 0)
             }
         }
@@ -1023,6 +1035,35 @@ struct NativeMessageTextButton: NSViewRepresentable {
     }
 }
 
+/// Room at the right for the buttons shown while the pointer is over a message. A narrow column
+/// keeps room only for the "more" button, and the others cover the end of the first line.
+struct NativeMessageActionSpace: ViewModifier {
+    static let narrowColumn: CGFloat = 480, narrowSpace: CGFloat = 40
+    /// A row holds its column, the picture beside it and the margins.
+    static let narrowRow = narrowColumn + 60
+    let space: CGFloat
+
+    func body(content: Content) -> some View { Lane(space: space) { content } }
+
+    static func reserved(_ space: CGFloat, in width: CGFloat?) -> CGFloat {
+        guard let width, width < narrowColumn else { return space }
+        return min(space, narrowSpace)
+    }
+    private struct Lane: Layout {
+        let space: CGFloat
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let content = subviews.first else { return .zero }
+            let space = reserved(space, in: proposal.width)
+            let size = content.sizeThatFits(.init(width: proposal.width.map { max(0, $0 - space) }, height: proposal.height))
+            return CGSize(width: size.width + space, height: size.height)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let space = reserved(space, in: proposal.width)
+            subviews.first?.place(at: bounds.origin, proposal: .init(width: max(0, bounds.width - space), height: bounds.height))
+        }
+    }
+}
+
 struct NativeThreadView: View {
     @ObservedObject var appearancePreferences = NativeAppearancePreferences.shared
     @State private var showNASPicker = false
@@ -1043,11 +1084,20 @@ struct NativeThreadView: View {
     @State private var editorTarget = NativeComposerText.EditorTarget()
     @State private var composerSelection = NSRange(location: NSNotFound, length: 0)
     @State private var replyFocused = false
+    @State private var editedHere = false
+    @AppStorage("nativeDesktop.showsFormatting") private var showsFormatting = false
+    /// Fills the panel beside the conversation, which already shows account notices and errors.
+    var besideConversation = false
+    /// The message box of the conversation has the keyboard, so Escape belongs to it.
+    var conversationFocused = false
+    /// False while another list presents the document it opened.
+    var presentsDocuments = true
+    var replyFocusChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Thread").font(.system(size:19,weight:.bold))
+                Text("Thread").nativeDialogTitle()
                 Spacer()
                 if model.loadingThread || model.preparingComposerAttachment { ProgressView().controlSize(.small) }
                 if let root = model.threadRoot, let follows = model.followsThread(root) {
@@ -1060,13 +1110,17 @@ struct NativeThreadView: View {
                 }
                 Button { model.dismissThread() } label: { Image(systemName:"xmark") }
                     .buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Close thread").help("Close thread")
-                    .keyboardShortcut(preparingReplyAttachment ? nil : .cancelAction)
+                    .keyboardShortcut(preparingReplyAttachment || (besideConversation && (replyFocused || conversationFocused)) ? nil : .cancelAction)
                     .disabled(model.isEditingMessage)
-            }.padding(20)
-            Divider()
-            if let error = model.error { Text(error).foregroundColor(.orange).font(.callout).padding(16) }
-            NativeSessionNotices(model: model)
-            NativeNotificationLookupStatus(model:model)
+            }.nativeDialogBar().frame(height: besideConversation ? 56 : nil)
+            Rectangle().fill(NativeChatColors.separator).frame(height: 1)
+            if let error = model.error, !besideConversation || (model.replies.isEmpty && !model.loadingThread) {
+                Text(error).foregroundColor(NativeChatColors.warning).font(.callout).padding(16)
+            }
+            if !besideConversation {
+                NativeSessionNotices(model: model)
+                NativeNotificationLookupStatus(model:model)
+            }
             if model.latestThreadPageFailed {
                 HStack {
                     Text("Could not load the latest replies.")
@@ -1108,40 +1162,33 @@ struct NativeThreadView: View {
                         .padding(.bottom, 8)
                     }
                 }
-            Divider()
             NativeSlashReplies(model: model, rootID: model.threadRoot?.id)
             if let root = model.threadRoot { NativeUploadQueueView(model: model, channelID: root.channel_id, rootID: root.id) }
             if let readOnly = model.selectedChannel.flatMap(model.readOnlyConversation) {
                 NativeReadOnlyNotice(conversation: readOnly, draft: model.replyDraft).padding(16)
             } else {
-            VStack(alignment: .leading, spacing: 10) {
-                NativeFormattingToolbar(text: model.replyDraft, selection: composerSelection, editorTarget: editorTarget, focused: $replyFocused)
-                    .disabled(model.isEditingMessage || model.sending)
-                ZStack(alignment: .topLeading) {
-                if model.replyDraft.isEmpty {
-                    Text("Reply in thread").font(.system(size: 14)).foregroundColor(NativeChatColors.muted)
-                        .padding(.horizontal, 7).padding(.top, 7).allowsHitTesting(false).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                if showsFormatting {
+                    NativeFormattingToolbar(text: model.replyDraft, selection: composerSelection, editorTarget: editorTarget, focused: $replyFocused)
+                        .disabled(model.isEditingMessage || model.sending).padding(.horizontal, 7).padding(.top, 6)
                 }
-                NativeAutocompleteComposer(model: model, channelID: model.threadRoot?.channel_id ?? -1, rootID: model.threadRoot?.id, text: Binding(get: { model.replyDraft }, set: { model.replyDraft = $0 }), selection: $composerSelection, focused: $replyFocused, label: "Reply to thread", minimumHeight: 60, maximumHeight:automaticallySizesReplyComposer && model.isEditingMessage ? 60 : automaticallySizesReplyComposer ? NativeAutocompleteComposer.maximumHeight(inWindowOf:threadViewSize.height,minimum:60) : 100,automaticallySizes:automaticallySizesReplyComposer,onSubmit:{ model.submitMessage(inThread:true) },editorTarget:editorTarget,paging:timelinePaging, onAttachmentInput:{ model.receiveComposerAttachment($0,inThread:true) })
-                    .id(model.threadRoot?.id).disabled(model.isEditingMessage)
-                    .font(.system(size: 14)).scrollContentBackground(.hidden)
-                    .padding(.horizontal,2)
-                    .accessibilityLabel("Reply to thread")
-                }
-                NativeUploadStatusView(model: model, rootID: model.threadRoot?.id)
-            NativeMessageLengthNotice(text: model.replyDraft,convertToSnippet:model.prepareLongMessageSnippet(inThread:true) == nil ? nil : { snippetRecovery = model.prepareLongMessageSnippet(inThread:true) })
-                HStack {
-                    Menu {
-                        Button("From this Mac…") {Task {await model.chooseAttachment(inThread:true)}}
-                        Button("Capture screenshot…") {model.captureScreenshot(inThread:true)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
-                        Button("Capture without this window…") {model.captureScreenshot(inThread:true,capture:NativeScreenshotCapture.captureHidingApp)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
-                                    Button("From NAS…") {showNASPicker = true}.disabled(!model.canChooseNASFiles(inThread:true))
-                                    Button("From Synology Drive…") {showDrivePicker = true}.disabled(!model.canChooseDriveFiles(inThread:true))
-                    } label: {Image(systemName:"paperclip")}
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .frame(width: 30, height: 30)
-                        .accessibilityLabel("Attach a file to thread").help("Attach a file to thread")
-                        .disabled(!model.canComposeInThread || !ChatMessageText.isAllowed(model.replyDraft))
+                HStack(alignment: .bottom, spacing: 4) {
+                    replyAddMenu
+                    ZStack(alignment: .topLeading) {
+                        if model.replyDraft.isEmpty {
+                            Text("Reply in thread").font(.system(size: NativeChatMetrics.reading)).lineLimit(1).foregroundColor(NativeChatColors.muted)
+                                .padding(.leading, 9).padding(.top, 5).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                        NativeAutocompleteComposer(model: model, channelID: model.threadRoot?.channel_id ?? -1, rootID: model.threadRoot?.id, text: Binding(get: { model.replyDraft }, set: { model.replyDraft = $0 }), selection: $composerSelection, focused: $replyFocused, label: "Reply to thread", minimumHeight: NativeAutocompleteComposer.messageMinimum, maximumHeight:automaticallySizesReplyComposer && model.isEditingMessage ? NativeAutocompleteComposer.messageMinimum : automaticallySizesReplyComposer ? NativeAutocompleteComposer.maximumHeight(inWindowOf:threadViewSize.height,minimum:NativeAutocompleteComposer.messageMinimum) : 100,automaticallySizes:automaticallySizesReplyComposer,onSubmit:{ model.submitMessage(inThread:true) },editorTarget:editorTarget,paging:timelinePaging, onAttachmentInput:{ model.receiveComposerAttachment($0,inThread:true) })
+                            .id(model.threadRoot?.id).disabled(model.isEditingMessage)
+                            .font(.system(size: NativeChatMetrics.reading)).scrollContentBackground(.hidden)
+                            .padding(.top, 1)
+                            .accessibilityLabel("Reply to thread")
+                    }
+                    Button { showsFormatting.toggle() } label: { Image(systemName: "textformat") }
+                        .buttonStyle(NativeToolbarButtonStyle(selected: showsFormatting))
+                        .accessibilityLabel("Formatting").accessibilityAddTraits(showsFormatting ? .isSelected : [])
+                        .help(showsFormatting ? "Hide formatting" : "Show formatting")
                     Button { stickerPicker = model.stickerDestination(inThread: true) } label: { Image(systemName: "face.smiling") }
                         .accessibilityLabel("Emoji and stickers for thread").disabled(!model.canComposeInThread)
                         .popover(item: $stickerPicker) { destination in
@@ -1167,26 +1214,35 @@ struct NativeThreadView: View {
                                 }
                             }
                         }
-                    Button { snippetRecovery = nil;showSnippet = true } label: { Image(systemName:"chevron.left.forwardslash.chevron.right") }.accessibilityLabel("Create a snippet in thread").disabled(!model.canCreateSnippet(inThread:true))
-                    Group {
-                        if model.replyNeedsDeliveryCheck { Text("Draft kept · Check the thread").lineLimit(2) }
-                        else { NativeReturnKeyHint(action: .reply) }
-                    }.font(.caption).foregroundColor(.secondary)
-                    Spacer()
-                    Button(model.sending && !model.canReply ? "Sending…" : "Reply") { guard NativeComposerText.allowsComposerAction else { return };model.submitMessage(inThread:true) }
-                        .keyboardShortcut(.return, modifiers: .command).buttonStyle(NativeSendButtonStyle())
-                        .disabled(!model.canReply)
-                }.buttonStyle(NativeToolbarButtonStyle())
-            }.padding(14)
-                .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
-                .overlay(RoundedRectangle(cornerRadius:12).stroke(NativeChatColors.separator))
-                .padding(16)
+                    Button { guard NativeComposerText.allowsComposerAction else { return };model.submitMessage(inThread:true) } label: { Image(systemName: "arrow.up") }
+                        .accessibilityLabel(model.sending && !model.canReply ? "Sending…" : "Reply").help("Reply")
+                        .keyboardShortcut(besideConversation ? nil : KeyboardShortcut(.return, modifiers: .command)).buttonStyle(NativeComposerSendStyle())
+                        .disabled(!model.canReply).padding(.leading, 4)
+                }.buttonStyle(NativeToolbarButtonStyle()).padding(7)
+                NativeUploadStatusView(model: model, rootID: model.threadRoot?.id).padding(.horizontal, 12)
+                NativeMessageLengthNotice(text: model.replyDraft,convertToSnippet:model.prepareLongMessageSnippet(inThread:true) == nil ? nil : { snippetRecovery = model.prepareLongMessageSnippet(inThread:true) }).padding(.horizontal, 12)
+                if model.replyNeedsDeliveryCheck {
+                    Text("Draft kept · Check the thread").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                        .padding(.horizontal, 12).padding(.bottom, 8)
+                }
+            }.background(NativeChatColors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: NativeChatMetrics.cardRadius))
+                .overlay(RoundedRectangle(cornerRadius: NativeChatMetrics.cardRadius).stroke(replyFocused ? NativeChatColors.muted.opacity(0.6) : NativeChatColors.separator, lineWidth: 1))
+                .padding(.horizontal, besideConversation ? 12 : 20).padding(.top, 8).padding(.bottom, 24)
                 .overlay(alignment: .bottom) {
-                    NativeTypingIndicator(presence: model.typing, channelID: model.threadRoot?.channel_id, threadID: model.threadRoot?.id ?? 0, ownerID: model.userID, names: model.names)
-                        .frame(height: 16).padding(.horizontal, 28)
+                    HStack(spacing: 8) {
+                        NativeTypingIndicator(presence: model.typing, channelID: model.threadRoot?.channel_id, threadID: model.threadRoot?.id ?? 0, ownerID: model.userID, names: model.names)
+                        Spacer(minLength: 0)
+                        if replyFocused, !model.replyDraft.isEmpty {
+                            NativeReturnKeyHint(action: .reply).font(.system(size: 11)).foregroundColor(NativeChatColors.muted)
+                        }
+                    }.frame(height: 24).padding(.horizontal, 32)
                 }
             }
-        }.frame(width:threadViewSize.width,height:threadViewSize.height).background(NativeChatColors.canvas)
+        }.frame(width:besideConversation ? nil : threadViewSize.width,height:besideConversation ? nil : threadViewSize.height)
+            .frame(maxWidth:besideConversation ? .infinity : nil,maxHeight:besideConversation ? .infinity : nil).background(NativeChatColors.canvas)
+            .onAppear { focusOpenedThread() }
+            .onChange(of: replyFocused) { replyFocusChanged($0) }
             .foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .background(NativeWindowActivity { active in
                 windowActive = active; updateReadVisibility()
@@ -1216,7 +1272,9 @@ struct NativeThreadView: View {
             .onChange(of:model.attachmentBatch?.id) { _ in updateReadVisibility() }
             .onChange(of:model.preparingComposerAttachment) { _ in updateReadVisibility() }
             .onChange(of: model.isEditingMessage) { editing in
-                replyFocused = !editing
+                // The conversation beside the thread takes the keyboard back after its own edits.
+                if editing { editedHere = !besideConversation || model.isEditingInThread }
+                replyFocused = !editing && editedHere
                 if editing { showMentions = false; stickerPicker = nil }
             }
             .onChange(of: model.connected) { connected in if !connected { showMentions = false; stickerPicker = nil } }
@@ -1225,6 +1283,7 @@ struct NativeThreadView: View {
                 composerSelection = NSRange(location: NSNotFound, length: 0)
                 atBottom = false; initialScroll = true
                 model.updateThreadReadingVisibility(active:false,atBottom:false)
+                focusOpenedThread()
             }
             .slashCommandSheet(model: model, inThread: true) {
                 replyFocused = model.threadRoot != nil && model.canComposeInThread && !model.isEditingMessage
@@ -1232,7 +1291,7 @@ struct NativeThreadView: View {
             .modifier(NativePastedSnippetSheet(model: model, inThread: true))
             .sheet(isPresented:$showSnippet) { if let root = model.threadRoot { NativeSnippetComposer(model:model,channelID:root.channel_id,rootID:root.id) } }
             .sheet(item:$snippetRecovery) { recovery in NativeSnippetComposer(model:model,channelID:recovery.channelID,rootID:recovery.rootID,recovery:recovery) }
-            .sheet(isPresented:Binding(get:{ model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented },set:{ if !$0 && model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented { model.closeDocumentPreview() } })) {
+            .sheet(isPresented:Binding(get:{ model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented && presentsDocuments },set:{ if !$0 && model.pollAttachmentOwner == nil && model.searchDocumentOwner == nil && model.collectionDocumentOwner == nil && model.documentPreviewIsPresented { model.closeDocumentPreview() } })) {
             NativeDocumentPreview(model:model)
         }
         .sheet(isPresented:$showDrivePicker) {NativeDriveFilePicker(model:model,inThread:true)}
@@ -1246,6 +1305,27 @@ struct NativeThreadView: View {
             .onDisappear { model.updateThreadReadingVisibility(active: false, atBottom: false) }
             .nativeConversationFileDrop(model:model,inThread:true)
             .interactiveDismissDisabled(preparingReplyAttachment)
+    }
+    /// A new window took the keyboard by itself. A panel has to ask for it.
+    private func focusOpenedThread() {
+        guard besideConversation, model.canComposeInThread else { return }
+        replyFocused = true
+    }
+    private var replyAddMenu: some View {
+        Menu {
+            Group {
+                Button("From this Mac…") {Task {await model.chooseAttachment(inThread:true)}}
+                Button("Capture screenshot…") {model.captureScreenshot(inThread:true)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
+                Button("Capture without this window…") {model.captureScreenshot(inThread:true,capture:NativeScreenshotCapture.captureHidingApp)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
+                Button("From NAS…") {showNASPicker = true}.disabled(!model.canChooseNASFiles(inThread:true))
+                Button("From Synology Drive…") {showDrivePicker = true}.disabled(!model.canChooseDriveFiles(inThread:true))
+            }.disabled(!model.canComposeInThread || !ChatMessageText.isAllowed(model.replyDraft))
+            Divider()
+            Button("Create a snippet") { snippetRecovery = nil;showSnippet = true }.disabled(!model.canCreateSnippet(inThread:true))
+        } label: { Image(systemName: "plus").font(.system(size: 14, weight: .medium)) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(NativeChatColors.muted)
+            .frame(width: 30, height: 30)
+            .accessibilityLabel("Add to reply").help("Add a file or snippet")
     }
     private var preparingReplyAttachment: Bool {
         model.isPreparingAttachment(channelID: model.selection, rootID: model.threadRoot?.id)
@@ -1323,7 +1403,7 @@ struct NativeThreadView: View {
                             }.fixedSize().disabled(model.loadingThread)
                         }
                         if model.showsEmptyThread {
-                            Text("No replies yet.").foregroundColor(.secondary)
+                            Text("No replies yet.").foregroundColor(NativeChatColors.muted)
                         }
                         // Measure the root and paging controls at their actual heights.
                         // Only reply rows participate in the lazy stack's height estimates.
@@ -1489,13 +1569,91 @@ struct NativeMessagePhoto: View {
                         .focused($focus, equals: .save)
                         .keyboardShortcut(focus == .save ? KeyboardShortcut(.space, modifiers: []) : nil)
                         .accessibilityLabel("Save " + model.attachmentName(post))
-                        .help("Save attachment…")
+                        .help("Save attachment")
                         .padding(2)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }
             .background { PhotoHoverTracking(hovered: $hovered) }
+    }
+}
+
+/// In the message list, the list itself opens the menu of a message.
+private struct NativeStandaloneMessageMenu<Items: View>: ViewModifier {
+    let enabled: Bool
+    @ViewBuilder let items: () -> Items
+    func body(content: Content) -> some View {
+        if enabled { content.contextMenu { items() } } else { content }
+    }
+}
+
+/// Shows a message's buttons while the pointer is over it. SwiftUI's own hover keeps a message marked
+/// after it moved away from a still pointer, for example while a conversation loads.
+struct NativeMessageHoverTracking: NSViewRepresentable {
+    @Binding var hovered: Bool
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.setAccessibilityElement(false)
+        return view
+    }
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onHover = { if hovered != $0 { hovered = $0 } }
+    }
+    static func dismantleNSView(_ view: TrackingView, coordinator: ()) { view.onHover = nil; view.leave() }
+
+    final class TrackingView: NSView {
+        /// There is one pointer, so at most one message is under it.
+        private(set) static weak var current: TrackingView?
+        var onHover: ((Bool) -> Void)?
+        /// Where the pointer is in the window.
+        var pointer: (NSWindow) -> NSPoint = { $0.mouseLocationOutsideOfEventStream }
+        private var area: NSTrackingArea?
+        private var resigned: NSObjectProtocol?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if area == nil {
+                let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self, userInfo: nil)
+                addTrackingArea(area); self.area = area
+            }
+            // AppKit asks for this after the message moved, and says nothing about the pointer.
+            leaveIfPointerIsElsewhere()
+        }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window == nil { leave() } }
+        override func mouseEntered(with event: NSEvent) { enter() }
+        override func mouseExited(with event: NSEvent) { leave() }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func enter() {
+            if Self.current !== self { Self.current?.leave() }
+            Self.current = self
+            if resigned == nil {
+                resigned = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.leave() }
+                }
+            }
+            onHover?(true)
+        }
+        func leave() {
+            guard Self.current === self else { return }
+            Self.current = nil
+            resigned.map(NotificationCenter.default.removeObserver); resigned = nil
+            onHover?(false)
+        }
+        private var isUnderPointer: Bool {
+            // The visible area alone can reach past the message.
+            window.map { visibleRect.intersection(bounds).contains(convert(pointer($0), from: nil)) } ?? false
+        }
+        private func leaveIfPointerIsElsewhere() {
+            guard Self.current === self, !isUnderPointer else { return }
+            // The message may be moving inside a SwiftUI update, which must not change its state.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !isUnderPointer else { return }
+                leave()
+            }
+        }
     }
 }
 
@@ -1533,9 +1691,9 @@ struct NativeImageThumbnail: View {
                     NativeInlineImageView(image: image, label: "Image attachment: " + model.attachmentName(post))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 } else if post.file_props?.image != nil {
-                    Image(systemName: "photo").foregroundColor(.secondary)
+                    Image(systemName: "photo").foregroundColor(NativeChatColors.muted)
                 } else {
-                    Label("Image attachment", systemImage: "photo").font(.callout).foregroundColor(.secondary)
+                    Label("Image attachment", systemImage: "photo").font(.callout).foregroundColor(NativeChatColors.muted)
                 }
             }
         }

@@ -235,6 +235,9 @@ final class NativeChatPreviewModel: ObservableObject {
     private(set) var trustsListedMembers = true
     /// When members were read during sign-in, so the first live refresh does not read them again.
     private var signInMemberReads: [Int64: Date]?
+    private var accountReads: Task<NativeAccountReads, Error>?
+    /// The member reads that sign-in started, for as long as `signInMemberReads` lasts.
+    private var signInMemberTask: (id: UUID, requests: [Int64: UUID])?
     var memberReadRetryDelays: [TimeInterval] = [15, 60, 300]
     private var profileRefreshTask:Task<Void,Never>?
     private var profileRefreshID = UUID()
@@ -501,7 +504,7 @@ final class NativeChatPreviewModel: ObservableObject {
     private var claimedComposerEdit: UUID?
 
     func editRequest(inThread: Bool) -> ComposerEditRequest? {
-        guard let request = composerEditRequest, request.channelID == selection, request.rootID == threadRoot?.id,
+        guard let request = composerEditRequest, request.channelID == selection, request.rootID == nil || request.rootID == threadRoot?.id,
               (request.rootID != nil) == inThread,
               request.reader == (inThread ? nativeThreadViewportToken : historyViewportToken) else { return nil }
         return request
@@ -545,7 +548,7 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     func lastEditablePost(channelID: Int64, rootID: Int64?) -> ChatPost? {
-        guard selection == channelID, threadRoot?.id == rootID, !sending, !isEditingMessage, canInteract,
+        guard selection == channelID, rootID == nil || threadRoot?.id == rootID, !sending, !isEditingMessage, canInteract,
               (rootID == nil ? draft : replyDraft).isEmpty,
               rootID == nil ? !loadingHistory : (!loadingThread && canComposeInThread) else { return nil }
         return (rootID == nil ? posts : replies).last { post in
@@ -604,6 +607,8 @@ final class NativeChatPreviewModel: ObservableObject {
                                            text: text, threadClosed: scope.thread != nil)
         if canReadRecoveredEdit(recovery), !recoveredThreadEdits.contains(where: { $0.id == recovery.id }) { recoveredThreadEdits.append(recovery) }
     }
+    /// Whether the message being edited is shown in the thread, not in the conversation beside it.
+    var isEditingInThread: Bool { messageEditorScope?.thread != nil }
     func messageEditorSession(owner:UUID)->UUID? { activeMessageEditor == owner ? messageEditorScope?.id : nil }
 
     struct MessageEditReview: Identifiable {
@@ -676,13 +681,17 @@ final class NativeChatPreviewModel: ObservableObject {
     private var windowIsVisible = false
     private var visibleChannelID: Int64?
     private var visibleThreadTarget: ChatThreadReadState.Target?
-    var notificationVisibleLocation: (channelID: Int64, threadID: Int64?)? {
+    var notificationVisibleLocation: (channelID: Int64, threadID: Int64?)? { visibleLocation(inThread: true) ?? visibleLocation(inThread: false) }
+
+    /// A thread is shown beside its conversation, so both can be read at the same time.
+    func visibleLocation(inThread: Bool) -> (channelID: Int64, threadID: Int64?)? {
         guard canInteract, imageViewerPost == nil,!documentPreviewIsPresented, !conversationLibraryVisible,attachmentBatch == nil,!preparingComposerAttachment,attachmentBatch == nil else { return nil }
-        if let target = visibleThreadTarget, !loadingThread, !threadViewingContext,
-           threadRoot?.id == target.rootID, selection == target.channelID, canRead(target.channelID) {
+        if inThread {
+            guard let target = visibleThreadTarget, !loadingThread, !threadViewingContext,
+                  threadRoot?.id == target.rootID, selection == target.channelID, canRead(target.channelID) else { return nil }
             return (target.channelID, target.rootID)
         }
-        guard !pageEndsEarly, !loadingHistory, threadRoot == nil,
+        guard !pageEndsEarly, !loadingHistory,
               let channel = visibleChannelID, selection == channel, canRead(channel) else { return nil }
         return (channel, nil)
     }
@@ -813,7 +822,11 @@ final class NativeChatPreviewModel: ObservableObject {
     @Published var downloading: Set<Int64> = []
     @Published private(set) var checkingDownloadFiles = false
     @Published private(set) var downloadStateRevision = 0
+    var visits = NativeConversationVisits()
+    private var notificationReplies: [(destination: ChatNotificationDestination, text: String, date: Date)] = []
     @Published var showDesktopSettings = false
+    @Published var settingsCategory = NativeSettingsCategory.general
+    func openSettings(_ category: NativeSettingsCategory) { settingsCategory = category; showDesktopSettings = true }
     let encryptionSetupRequests = PassthroughSubject<Void, Never>()
     let menuCommands = PassthroughSubject<NativeMenuCommand, Never>()
     @Published private(set) var downloadHistory: [ChatDownloadRecord] = []
@@ -1669,7 +1682,7 @@ final class NativeChatPreviewModel: ObservableObject {
             return await openConnection(using: saved)
         } catch {
             guard !Task.isCancelled, !connected, !connecting, expected == connectionGeneration else { return .superseded }
-            self.error = "Could not restore the saved sign-in. Sign in again or remove it from the sign-in window."
+            self.error = "Could not continue your last session. Sign in again."
             return .failed
         }
     }
@@ -1752,7 +1765,7 @@ final class NativeChatPreviewModel: ObservableObject {
         currentUserID = nil
         accountDisplay = ""
         directory = []
-        channels = []; posts = []; names = [:]; channelNames = [:]; readThroughByChannel = [:]
+        channels = []; posts = []; names = [:]; channelNames = [:]; readThroughByChannel = [:]; visits = .init()
         client = nil
         thumbnailCache.removeAllObjects()
         defer { if expected == connectionGeneration { connecting = false } }
@@ -1769,23 +1782,13 @@ final class NativeChatPreviewModel: ObservableObject {
                     connectionAddress: quick, serverIdentity: identity, sessionStorage: saved.sessionStorage)
             } else { imported = saved }
             let api = try makeClient(imported.session)
-            try await api.discover()
+            let reading = Task.detached(priority: .userInitiated) { try await NativeAccountReads.load(api) }
+            accountReads = reading
+            let reads = try await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
+            defer { reads.version.cancel() }
             try checkCurrent()
-            let (users, myID, accountRefusal) = try await identifyAccount(named: imported.username, using: api, checkCurrent: checkCurrent)
-            let loaded = try await api.channels()
-            try checkCurrent()
-            let permissions = try? await api.channelPermissions()
-            try checkCurrent()
-            let displaySettings = try? await api.displaySettings()
-            try checkCurrent()
-            let regional = try? await api.regionalDisplay()
-            try checkCurrent()
-            let sidebar = try? await api.sidebarSettings()
-            try checkCurrent()
-            let appearance = try? await api.appearanceSettings()
-            try checkCurrent()
-            let loadedNameSettings = try? await api.nameSettings()
-            try checkCurrent()
+            let (users, myID, accountRefusal) = try await identifyAccount(named: imported.username, among: reads.users, using: api, checkCurrent: checkCurrent)
+            let loaded = reads.channels, loadedNameSettings = reads.names
             let loadedFormat = loadedNameSettings?.prefer_user_name_format ?? .nickname
             let loadedNames = Dictionary(users.map { ($0.user_id, loadedFormat.display($0)) }, uniquingKeysWith: { first, _ in first })
             let conversationNames = NativeConversationBootstrap.resolve(channels: loaded, names: loadedNames, currentUserID: myID)
@@ -1802,15 +1805,15 @@ final class NativeChatPreviewModel: ObservableObject {
             account = imported
             accountDisplay = imported.username + " · " + (imported.session.baseURL.host ?? "Synology Chat")
             directory = users; names = loadedNames; channelNames = loadedChannelNames;channelMemberIDs = loadedMemberIDs
-            currentUserID = myID; channelPermissions = permissions
-            regionalDisplay = regional
-            sidebarSettings = sidebar
-            appearanceSettings = appearance
+            currentUserID = myID; channelPermissions = reads.permissions
+            regionalDisplay = reads.regional
+            sidebarSettings = reads.sidebar
+            appearanceSettings = reads.appearance
             nameSettings = loadedNameSettings
-            hidesLinkPreviews = displaySettings?.hidesPreviews ?? true
-            messageEditPolicy = displaySettings?.editPolicy
-            allowsReadStatus = displaySettings?.allow_read_status == true
-            serverPolicy = displaySettings?.policy ?? .unknown
+            hidesLinkPreviews = reads.display?.hidesPreviews ?? true
+            messageEditPolicy = reads.display?.editPolicy
+            allowsReadStatus = reads.display?.allow_read_status == true
+            serverPolicy = reads.display?.policy ?? .unknown
             let notificationScope = verifiedDraftIdentity
             emojiPreferences.activate(scope: notificationScope)
             if notificationScope != nil { emojiRecentSync.attach(api) }
@@ -1847,13 +1850,13 @@ final class NativeChatPreviewModel: ObservableObject {
             // Reads needed one by one must not keep the conversation list waiting.
             signInMemberReads = [:]
             let open = selection
-            readMembersInBackground(conversationNames.unresolved.filter { $0 == open } + conversationNames.unresolved.filter { $0 != open }, api: api, session: expected)
+            signInMemberTask = readMembersInBackground(conversationNames.unresolved.filter { $0 == open } + conversationNames.unresolved.filter { $0 != open }, api: api, session: expected)
             if restoreNotificationPreference, !notificationsEnabled, notificationDefaults?.bool(forKey: "nativePreviewNotificationsEnabled") == true {
                 await toggleNotifications(restoreOnly: true)
                 try checkCurrent()
             }
             do {
-                let version = try await api.runtimeVersion()
+                let version = try await reads.version.value
                 try checkCurrent()
                 startLiveConnection(session: imported.session, version: version, expected: expected)
             } catch is CancellationError { throw CancellationError() }
@@ -1975,6 +1978,7 @@ final class NativeChatPreviewModel: ObservableObject {
     var canRefreshMessages:Bool { connected && selection != nil && !connecting && !loadingHistory }
     var canRetryMessageContext: Bool {
         guard let request = currentContextRequest, request.status == .pending, !messageContextUnavailable else { return false }
+        // Following the link again would replace a thread opened since.
         return canRefreshMessages && !isEditingMessage && threadRoot == nil && imageViewerPost == nil
             && !documentPreviewIsPresented && canRead(request.location.channel)
     }
@@ -1990,7 +1994,7 @@ final class NativeChatPreviewModel: ObservableObject {
     private func returnToLatestAfterSend(from reader: UUID) {
         guard historyViewportToken == reader, !isEditingMessage,
               pendingLocation == nil, notificationRouting.pending == nil,
-              threadRoot == nil, imageViewerPost == nil, !documentPreviewIsPresented else { return }
+              imageViewerPost == nil, !documentPreviewIsPresented else { return }
         showLatestMessages()
     }
 
@@ -1998,7 +2002,7 @@ final class NativeChatPreviewModel: ObservableObject {
     /// load still in progress could open at older messages, so it starts again.
     func showLatestMessages() {
         guard !isEditingMessage else { return }
-        if pageEndsEarly || refreshFailed || loadedHistoryContentScope == nil { loadSelection(returningToLatest: true) }
+        if pageEndsEarly || refreshFailed || loadedHistoryContentScope == nil { loadSelection(preservingThread: true, returningToLatest: true) }
         else { discardPendingNavigation(); latestHistoryScrollRevision = UUID() }
     }
 
@@ -2145,7 +2149,7 @@ final class NativeChatPreviewModel: ObservableObject {
             pendingLocation?.thread == root.id && pendingLocation?.channel == root.channel_id
                 && root.channel_id == selection && selectedChannel?.is_joined != false && canRead(root.channel_id)
         } == true
-        let retainedThread = preservingThread && pendingLocation == nil && !returningToLatest
+        let retainedThread = preservingThread && pendingLocation == nil
             && threadRoot.map { $0.channel_id == selection && canRead($0.channel_id) } == true ? threadRoot : nil
         let retainedViewer = preservingViewport && pendingLocation == nil && !returningToLatest
             && (threadRoot == nil || retainedThread != nil) && selectedChannel.map { canRead($0.id) } == true
@@ -2272,10 +2276,10 @@ final class NativeChatPreviewModel: ObservableObject {
                         // Sending or asking for the latest messages during this refresh still leads to the end.
                         let wantsLatest = latestHistoryScrollRevision != latestRevision
                         if !retainedContext, wantsLatest || wasAfterGap || timelineViewport?.atBottom != false, pendingLocation == nil, !isEditingMessage,
-                           threadRoot == nil, imageViewerPost == nil, !documentPreviewIsPresented {
+                           imageViewerPost == nil, !documentPreviewIsPresented {
                             loadedHistoryContentScope = historyContentScope(channel)
                             refreshFailed = false; refreshBoundary = nil
-                            loadSelection(returningToLatest: wantsLatest, resumingAtUnread: !wantsLatest)
+                            loadSelection(preservingThread: true, returningToLatest: wantsLatest, resumingAtUnread: !wantsLatest)
                             return
                         }
                     }
@@ -2306,7 +2310,7 @@ final class NativeChatPreviewModel: ObservableObject {
                     guard historyReadIsCurrent(expected,epoch:epoch,encryptionEpoch:encryptionEpoch,channel:channel) else { return }
                     if keepLoadedPage {
                         // An editor or viewer opened on the retained rows owns its position.
-                        guard !isEditingMessage, threadRoot == nil, imageViewerPost == nil,
+                        guard !isEditingMessage, imageViewerPost == nil,
                               !documentPreviewIsPresented else { return }
                     }
                     if replacingLoadedPage { retireMainHistoryWindow() }
@@ -2596,7 +2600,7 @@ final class NativeChatPreviewModel: ObservableObject {
         currentUserID = nil
         connected = false
         selection = nil
-        channels = []; posts = []; names = [:]; channelNames = [:]; readThroughByChannel = [:]
+        channels = []; posts = []; names = [:]; channelNames = [:]; readThroughByChannel = [:]; visits = .init()
         pendingMessages = []; deliveryChecks = .init(); slashReplies = []
         drafts = [:];pollDrafts = [:];pollAttachments = [:];pollAttachmentOwner = nil;snippetDrafts = [:];scheduleDrafts = [:];independentScheduleDrafts = [:];scheduledEditAttempts = [:]; threadDrafts = [:]; threadRoot = nil; replies = []
         accountDisplay = ""
@@ -2671,7 +2675,7 @@ final class NativeChatPreviewModel: ObservableObject {
             catch { warning = "Signed out, but the preview could not clear its private session file." }
         case .keychain:
             do { try await removeSavedAccount(account) }
-            catch { warning = "Signed out, but the saved sign-in could not be removed. Remove it from the sign-in window." }
+            catch { warning = "Signed out, but your session could not be removed from this Mac. Choose “Forget last session” in the sign-in window." }
         case .memory: break
         }
         guard expected == connectionGeneration else { return .notStarted }
@@ -2762,9 +2766,10 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     func disconnectLive() {
+        accountReads?.cancel(); accountReads = nil
         memberReadIDs.removeAll()
         changedMemberships.removeAll()
-        trustsListedMembers = true; signInMemberReads = nil
+        trustsListedMembers = true; signInMemberReads = nil; signInMemberTask = nil
         parkedMemberReads.removeAll(); failedSidebarRefreshes = 0; sidebarRetryID = nil
         readState?.stop(); readState = nil
         threadReadState?.stop(); threadReadState = nil
@@ -2786,12 +2791,15 @@ final class NativeChatPreviewModel: ObservableObject {
         emojiRecentSync.refresh()
         // A replacement socket does not replay missed changes. Retire reads from
         // the previous transport before asking open collections for fresh pages.
-        for task in eventTasks.values { task.cancel() }
-        eventTasks = [:]; canonicalReadKeys.removeAll()
-        memberReadIDs.removeAll(); parkedMemberReads.removeAll(); sidebarRetryID = nil
+        // The members that sign-in is still reading are as fresh as those it has just read, so those reads go on.
+        let signIn = signInMemberTask.flatMap { eventTasks[$0.id] == nil ? nil : $0 }
+        for (id, task) in eventTasks where id != signIn?.id { task.cancel() }
+        eventTasks = eventTasks.filter { $0.key == signIn?.id }; canonicalReadKeys.removeAll()
+        memberReadIDs = memberReadIDs.filter { signIn?.requests[$0.key] == $0.value }
+        parkedMemberReads = parkedMemberReads.filter { memberReadIDs[$0.key] == $0.value }; sidebarRetryID = nil
         let justRead = signInMemberReads?.filter { Date().timeIntervalSince($0.value) < 60 } ?? [:]
-        signInMemberReads = nil
-        changedMemberships.formUnion(channels.map(\.id).filter { justRead[$0] == nil })
+        signInMemberReads = nil; signInMemberTask = nil
+        changedMemberships.formUnion(channels.map(\.id).filter { justRead[$0] == nil && memberReadIDs[$0] == nil })
         refreshDisplaySettings()
         refreshSidebarSettingsInBackground()
         refreshAppearanceSettingsInBackground()
@@ -2811,6 +2819,7 @@ final class NativeChatPreviewModel: ObservableObject {
         }
         // Reload authoritative recent history on every connection; do not assume event replay exists.
         if !openPendingNotification() { loadSelection(preservingThread: true,preservingViewport:true) }
+        sendNotificationReplies()
         refreshChannels()
         collectionResyncs.send(connectionGeneration)
     }
@@ -2834,10 +2843,10 @@ final class NativeChatPreviewModel: ObservableObject {
 
     func updateReadingVisibility(active: Bool, atBottom: Bool) {
         readLog.notice("Read visibility active=\(active, privacy: .public) bottom=\(atBottom, privacy: .public) live=\(self.canInteract, privacy: .public) loading=\(self.loadingHistory, privacy: .public) context=\(self.viewingMessageContext, privacy: .public) thread=\(self.threadRoot != nil, privacy: .public) coordinator=\(self.readState != nil, privacy: .public)")
-        visibleChannelID = active && atBottom && !loadingHistory && !holdsReadMarks && threadRoot == nil && imageViewerPost == nil && !documentPreviewIsPresented && !conversationLibraryVisible && attachmentBatch == nil && !preparingComposerAttachment ? selection : nil
+        visibleChannelID = active && atBottom && !loadingHistory && !holdsReadMarks && imageViewerPost == nil && !documentPreviewIsPresented && !conversationLibraryVisible && attachmentBatch == nil && !preparingComposerAttachment ? selection : nil
         updateNewMessagesDivider()
         let target: ChatReadState.Target?
-        if active, atBottom, canInteract, !loadingHistory, !holdsReadMarks, threadRoot == nil, imageViewerPost == nil,!documentPreviewIsPresented, !conversationLibraryVisible,attachmentBatch == nil,!preparingComposerAttachment,
+        if active, atBottom, canInteract, !loadingHistory, !holdsReadMarks, imageViewerPost == nil,!documentPreviewIsPresented, !conversationLibraryVisible,attachmentBatch == nil,!preparingComposerAttachment,
            selectedChannel.map({ canRead($0.id) }) == true, let id = selection, let latest = posts.map(\.create_at).max(),
            latest.isFinite, latest >= 0, latest < Double(Int64.max) {
             let watermark = selectedChannel?.last_view_at ?? 0
@@ -2909,6 +2918,8 @@ final class NativeChatPreviewModel: ObservableObject {
         notifications.onOpen = { [weak self] destination in
             self?.receiveNotification(destination)
         }
+        notifications.onReply = { [weak self] in self?.replyFromNotification($0, text: $1) }
+        notifications.onMarkRead = { [weak self] destination in Task { await self?.markNotificationRead(destination) } }
     }
 
     func receiveNotification(_ destination: ChatNotificationDestination) {
@@ -3139,21 +3150,23 @@ final class NativeChatPreviewModel: ObservableObject {
                 let channel = self.channels.first(where: { $0.id == channelID })
                 let title = self.notificationTitle(channel, sender: event.payload["post"]?["creator_id"]?.integer)
                 let personalReminderChannel = channel?.type == "synobot" && channel?.creator_id == self.currentUserID ? channelID : nil
-                let visible = self.notificationVisibleLocation
-                if let message = ChatNotificationMessage.make(event: event, preferences: preferences,
+                let reply = event.payload["post"]?["thread_id"]?.integer ?? 0
+                let visible = self.visibleLocation(inThread: reply > 0 && reply != event.payload["post"]?["post_id"]?.integer)
+                if var message = ChatNotificationMessage.make(event: event, preferences: preferences,
                     currentUserID: self.currentUserID, visibleChannelID: visible?.channelID,
                     visibleThreadID: visible?.threadID, channelTitle: title.text,
                     contentIsEncrypted: self.channels.first(where: { $0.id == channelID })?.encrypted ?? true,
                     now:clock?.date() ?? Date(),accountTimeZone:timeZone,personalReminderChannelID:personalReminderChannel,
                     sender: { self.notificationSender($0) }, titleNamesSender: { title.namesSender || self.notificationTitleNames($0.creator_id, in: channel) },
                     mentionNames: self.mentionNames, systemText: { self.notificationSystemText($0, preview: $1) }) {
+                    message.allowsReply = message.postTime > 0 && channel.map { self.canRead($0.id) && self.readOnlyConversation($0) == nil } == true
                     var image: Data?
                     if message.showsImage {
                         image = await NativeNotificationImage.load { try await api.thumbnail(postID: message.postID) }
                         // A reconnect cancels the picture, not the notification.
                         guard expected == self.connectionGeneration else { return }
                         // The conversation may have been opened while the picture loaded.
-                        if let seen = self.notificationVisibleLocation, seen.channelID == message.channelID, seen.threadID == message.threadID { return }
+                        if let seen = self.visibleLocation(inThread: message.threadID != nil), seen.channelID == message.channelID, seen.threadID == message.threadID { return }
                     }
                     guard !self.notifications.wasRead(message, channel: self.channels.first { $0.id == message.channelID }, receivedAt: receivedAt) else { return }
                     self.notificationDiagnosticState = .submitting
@@ -3406,6 +3419,8 @@ final class NativeChatPreviewModel: ObservableObject {
     func openThread(_ post: ChatPost, around replyID: Int64? = nil, preservingPendingNavigation: Bool = false) async {
         guard !isEditingMessage, (post.delete_at ?? 0) == 0, !deletedPostIDs.contains(post.id),
               let api = client, let channel = selectedChannel, post.channel_id == channel.id, channel.is_joined != false, canRead(channel.id) else { return }
+        // The open thread can be replaced directly from the conversation beside it.
+        if let threadRoot, threadRoot.id != post.id { closeThread() }
         let keepingReplies = preservingPendingNavigation && threadRoot?.channel_id == post.channel_id && threadRoot?.id == post.id
         if !preservingPendingNavigation { discardPendingNavigation() }
         nativeThreadScrollPostID = nil
@@ -4023,7 +4038,7 @@ final class NativeChatPreviewModel: ObservableObject {
     func canManageSchedules(channelID:Int64) -> Bool {
         connected && selection == channelID && channels.first(where:{ $0.id == channelID })?.encrypted == false
     }
-    var canCreateSchedule:Bool { canInteract && selectedConversationIsWritable && !scheduleBusy && scheduleCreationRecoveryError == nil && selectedChannel.map { canManageSchedules(channelID:$0.id) && pendingScheduledCreations[$0.id] == nil } == true && threadRoot == nil }
+    var canCreateSchedule:Bool { canInteract && selectedConversationIsWritable && !scheduleBusy && scheduleCreationRecoveryError == nil && selectedChannel.map { canManageSchedules(channelID:$0.id) && pendingScheduledCreations[$0.id] == nil } == true }
     func scheduledMessages(channelID:Int64) async throws -> [ChatScheduledMessage] {
         guard canManageSchedules(channelID:channelID),let api = client else { throw ChatAPIError.connection }
         let expected = connectionGeneration
@@ -4787,7 +4802,7 @@ final class NativeChatPreviewModel: ObservableObject {
 
     func canCreateSnippet(inThread:Bool = false)->Bool {
         canInteract && selectedConversationIsWritable && selectedChannel?.encrypted == false && !sending && !uploading && !preparingComposerAttachment && attachmentBatch == nil
-            && (inThread ? canComposeInThread : threadRoot == nil)
+            && (!inThread || canComposeInThread)
     }
     private func snippetScopeAllows(_ post:ChatPost) -> Bool {
         post.channel_id == selection && canReadMessageActionSource(post)
@@ -4902,7 +4917,7 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     var canCreatePoll:Bool {
-        canInteract && selectedConversationIsWritable && selectedChannel?.encrypted == false && threadRoot == nil && !sending && !uploading && attachmentBatch == nil && !preparingComposerAttachment
+        canInteract && selectedConversationIsWritable && selectedChannel?.encrypted == false && !sending && !uploading && attachmentBatch == nil && !preparingComposerAttachment
     }
     private func pollContentWasRemoved(_ post: ChatPost) -> Bool {
         post.type == "vote" && (post.isDeletedPoll || readerPost(for: post)?.isDeletedPoll == true)
@@ -5065,10 +5080,10 @@ final class NativeChatPreviewModel: ObservableObject {
         let expected = accountGeneration,owner = currentUserID
         sending = true;defer { if expected == accountGeneration { sending = false } }
         let available = try await api.channels();try checkConversationSession(expected)
-        guard canInteract,selection == record.channelID,threadRoot == nil,let owner,
+        guard canInteract,selection == record.channelID,let owner,
               Set(available.map(\.id)).count == available.count,available.first(where:{ $0.id == record.channelID })?.supportsSnippetReading == true else { throw CancellationError() }
         let posts = try await api.posts(channelID:record.channelID);try checkConversationSession(expected)
-        guard canInteract,selection == record.channelID,threadRoot == nil,selectedChannel?.encrypted == false,
+        guard canInteract,selection == record.channelID,selectedChannel?.encrypted == false,
               currentUserID == owner,posts.count <= 30,Set(posts.map(\.id)).count == posts.count,
               posts.allSatisfy({ $0.id > 0 && $0.channel_id == record.channelID }) else { throw ChatAPIError.invalidResponse }
         return .init(accountGeneration:expected,record:record,polls:posts.filter { $0.type == "vote" && $0.creator_id == owner && !$0.isReply && ($0.delete_at ?? 0) == 0 }.map(NativePollCreationReview.Item.init).sorted { $0.id < $1.id })
@@ -5110,7 +5125,7 @@ final class NativeChatPreviewModel: ObservableObject {
         func check() throws {
             try checkConversationSession(expected)
             guard canInteract,selection == channel,selectedChannel?.supportsSnippetReading == true,selectedChannel?.type == type,
-                  threadRoot == nil,canRead(channel),currentUserID == owner,owner != nil else { throw CancellationError() }
+                  canRead(channel),currentUserID == owner,owner != nil else { throw CancellationError() }
             if case .nas? = attachment {
                 let own = directory.filter { $0.user_id == owner }
                 guard own.count == 1,own[0].type == "human",own[0].human_type == "dsm" else { throw ChatPollError("NAS attachments require a DSM account.") }
@@ -5331,15 +5346,15 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     func pinnedThreadRoot(_ pin: ChatPost) async throws -> ChatPost? {
-        guard let api = client, pin.isPinned, !pin.isReply, !isEditingMessage, threadRoot == nil,
+        guard let api = client, pin.isPinned, !pin.isReply, !isEditingMessage,
               selection == pin.channel_id, canBrowsePinsAndFiles(pin.channel_id) else { throw CancellationError() }
-        let account = connectionGeneration, navigation = generation, thread = nativeThreadViewportToken
+        let account = connectionGeneration, navigation = generation, thread = nativeThreadViewportToken, openThread = threadRoot?.id
         let key = beginHistoryRead()
         defer { historyReadUpdates[key] = nil }
         let priorRead = canonicalReadKeys[pin.id]
         let snapshot = try await api.exactContextPost(channelID: pin.channel_id, postID: pin.id, requiresRoot: true)
         try checkConversationSession(account)
-        guard generation == navigation, nativeThreadViewportToken == thread, threadRoot == nil,
+        guard generation == navigation, nativeThreadViewportToken == thread, threadRoot?.id == openThread,
               selection == pin.channel_id, canBrowsePinsAndFiles(pin.channel_id), !isEditingMessage else { throw CancellationError() }
         let update = historyReadUpdates[key]?[pin.id]
         guard update != nil || canonicalReadKeys[pin.id] == priorRead else { throw CancellationError() }
@@ -5583,8 +5598,8 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     /// A failed read never replaces names or members that are already known; it is tried again later.
-    private func readMembersInBackground(_ ids: [Int64], api: ChatAPIClient, session: Int) {
-        guard !ids.isEmpty else { return }
+    @discardableResult private func readMembersInBackground(_ ids: [Int64], api: ChatAPIClient, session: Int) -> (id: UUID, requests: [Int64: UUID])? {
+        guard !ids.isEmpty else { return nil }
         let requests = Dictionary(ids.map { ($0, UUID()) }, uniquingKeysWith: { first, _ in first })
         memberReadIDs.merge(requests) { $1 }
         let taskID = UUID(), delays = memberReadRetryDelays
@@ -5604,6 +5619,7 @@ final class NativeChatPreviewModel: ObservableObject {
                 guard slept != nil else { return }
             }
         }
+        return (taskID, requests)
     }
 
     private func parkMemberReads(_ ids: [Int64], requests: [Int64: UUID], parked: Bool) {
@@ -6160,6 +6176,25 @@ final class NativeChatPreviewModel: ObservableObject {
             let ids = try? await self.readMemberIDs(channel, api: api, session: generation, request: request)
             self.endMemberRead(channel, request: request, replaced: replaced, finished: ids != nil, api: api, session: generation)
         }
+    }
+
+    /// Marks conversations as read without opening them, through the newest message the server has now.
+    func markRead(_ channelIDs: Set<Int64>) async {
+        guard connected, let api = client, let connectionID = live?.connectionID else { return }
+        let expected = connectionGeneration
+        do {
+            for channel in channels where channelIDs.contains(channel.id) && channel.unread > 0 {
+                guard let latest = try await api.posts(channelID: channel.id).map(\.create_at).max(), latest > 0 else { continue }
+                try checkConversationSession(expected)
+                try await api.viewChannel(channel.id, through: Int64(max(latest, channel.last_view_at ?? 0)), connectionID: connectionID)
+                try checkConversationSession(expected)
+            }
+            if hasUnreadThreads(in: channelIDs) { try await markThreadsRead(in: channelIDs) }
+        } catch {
+            guard expected == connectionGeneration, !(error is CancellationError) else { return }
+            self.error = NativeLocalizedStrings.text("Could not mark everything as read. Try again.")
+        }
+        refreshChannels()
     }
 
     func hasUnreadThreads(in channelIDs: Set<Int64>) -> Bool {
@@ -7569,7 +7604,10 @@ final class NativeChatPreviewModel: ObservableObject {
 
     private func timelineImageSource(for post: ChatPost) -> [ChatPost] {
         // Navigate only the current presentation; do not silently mix thread and main histories.
-        threadRoot.map { $0.id == post.id ? [$0] : replies } ?? posts
+        if post.isReply, threadRoot != nil { return replies }
+        // Both readers show the message that started the thread. A quoted photo can belong to neither.
+        if posts.contains(where: { $0.id == post.id }) { return posts }
+        return threadRoot.map { $0.id == post.id ? [$0] : [] } ?? posts
     }
 
     func openImage(_ displayed: ChatPost) {
@@ -7588,7 +7626,7 @@ final class NativeChatPreviewModel: ObservableObject {
         // Only page the gallery when the photo belongs to this reader's history.
         // A quoted image can be outside the current thread, or be its root.
         let imageThreadID = post.isReply ? post.thread_id : nil
-        if threadRoot?.id == imageThreadID {
+        if imageThreadID == nil ? posts.contains(where: { $0.id == post.id }) : threadRoot?.id == imageThreadID {
             imageHistoryChannelID = post.channel_id;imageHistoryThreadID = imageThreadID
             loadImageHistory(.around)
         }
@@ -7688,7 +7726,7 @@ final class NativeChatPreviewModel: ObservableObject {
     }
     func openLibraryImage(_ post: ChatPost, context: [ChatPost], hasMore: Bool = false, loadMore: (() async throws -> ChatLibraryImagePage)? = nil) {
         guard post.channel_id == selection, canBrowsePinsAndFiles(post.channel_id),
-              threadRoot == nil, let source = selectedCollectionPhoto(post, in: context),
+              let source = selectedCollectionPhoto(post, in: context),
               source.type == "file", source.file_props?.is_image == true else { return }
         let images = context.filter {
             $0.channel_id == post.channel_id && $0.type == "file" && $0.file_props?.is_image == true
@@ -8118,6 +8156,11 @@ final class NativeChatPreviewModel: ObservableObject {
         }
         downloadTasks[postID]?.task.cancel(); downloadPanels[postID]?.cancel(nil)
     }
+    /// Nobody chose a place for this file, so say where it went.
+    func noteSavedDownload(_ id: UUID, at destination: URL) {
+        let folder = destination.deletingLastPathComponent().lastPathComponent
+        showNotice(.init(kind: .saved, text: NativeLocalizedStrings.objects("Saved “%@” to %@.", destination.lastPathComponent, folder), downloadID: id))
+    }
     func suggestedDownloadDestination(filename: String) async -> URL {
         let pending = downloadHistory.filter { $0.state.active }.compactMap(\.destination)
         return await ChatSavedDownloadFile.suggestedDestination(filename: filename, preferredFolder: downloadPreferences.initialFolder, pending: pending)
@@ -8129,6 +8172,7 @@ final class NativeChatPreviewModel: ObservableObject {
         guard !Task.isCancelled, activeDownloads[postID]?.id == receiptID,
               downloadHistory.first(where: { $0.id == receiptID })?.state == .choosing else { return nil }
         if let choose { return await choose(proposed.lastPathComponent) }
+        guard downloadPreferences.asksWhereToSave else { return proposed }
         let panel = NSSavePanel()
         panel.title = "Save attachment"
         panel.directoryURL = proposed.deletingLastPathComponent()
@@ -8181,6 +8225,8 @@ final class NativeChatPreviewModel: ObservableObject {
                 // Saving is finished before a user reviews opening the result.
                 releaseDownload(postID: post.id, id: id, epoch: epoch)
                 await openDownload(id, opener: openAfterSaving, confirmOpening: confirmOpening, revealer: revealer)
+            } else if chooseDestination == nil, !downloadPreferences.asksWhereToSave {
+                noteSavedDownload(id, at: destination)
             }
         } catch { finishDownloadFailure(error, id: id, epoch: epoch) }
     }
@@ -8394,11 +8440,56 @@ final class NativeChatPreviewModel: ObservableObject {
     }
 
     /// One request at a time, in the order written. The first failure returns every waiting message to its composer.
-    private func deliverPendingMessages(_ delivery: Int) async {
-        while delivery == connectionGeneration, let message = pendingMessages.first {
-            guard await deliver(message, delivery) else { break }
+    @discardableResult
+    private func deliverPendingMessages(_ delivery: Int) async -> Bool {
+        var delivered = true
+        while delivered, delivery == connectionGeneration, let message = pendingMessages.first {
+            delivered = await deliver(message, delivery)
         }
         if delivery == connectionGeneration { sending = false; textDelivery = nil }
+        return delivered
+    }
+
+    /// A reply written in a notification. It waits for the connection, for example when macOS opened the app for it.
+    func replyFromNotification(_ destination: ChatNotificationDestination, text: String, at date: Date = Date()) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        notificationReplies.append((destination, text, date))
+        sendNotificationReplies()
+    }
+
+    private func sendNotificationReplies(now: Date = Date()) {
+        guard connected, liveStatus == .live, live?.connectionID != nil, !notificationReplies.isEmpty else { return }
+        let waiting = notificationReplies.filter { $0.destination.accountScope == notificationRouting.activeScope }
+        notificationReplies = []
+        for (destination, text, date) in waiting {
+            let channelID = destination.channelID, rootID = destination.threadID
+            let message = PendingMessage(channelID: channelID, rootID: rootID, text: text,
+                                         encrypted: channels.first { $0.id == channelID }?.encrypted != false, reader: historyViewportToken)
+            // Nobody expects a reply to leave long after it was written, and a command needs its review.
+            guard now.timeIntervalSince(date) < 120, canDeliver(message), !sending || deliveringText, ChatSlashSyntax.name(text) == nil,
+                  !deliveryChecks.asksBeforeSending(text, at: message.place) else {
+                keepAsDraft(message)
+                error = NativeLocalizedStrings.text("Your reply was not sent. It is kept as a draft.")
+                receiveNotification(destination)
+                continue
+            }
+            pendingMessages.append(message)
+            guard !deliveringText else { continue }
+            sending = true; textDelivery = connectionGeneration; error = nil
+            let delivery = connectionGeneration
+            Task {
+                if await deliverPendingMessages(delivery) { await markNotificationRead(destination) }
+                // The text is back in its message box, with the reason above it.
+                else if delivery == connectionGeneration { receiveNotification(destination) }
+            }
+        }
+    }
+
+    func markNotificationRead(_ destination: ChatNotificationDestination) async {
+        guard connected, notificationRouting.activeScope == destination.accountScope else { return }
+        guard let rootID = destination.threadID else { return await markRead([destination.channelID]) }
+        try? await client?.viewThread(channelID: destination.channelID, rootID: rootID)
+        refreshChannels()
     }
 
     private func canDeliver(_ message: PendingMessage) -> Bool {
@@ -8466,24 +8557,25 @@ final class NativeChatPreviewModel: ObservableObject {
 
     /// Unsent text goes in front of anything typed since, in the conversation it was written in.
     private func returnPendingMessages() {
-        for message in pendingMessages.reversed() {
-            let newer = (message.rootID.map { threadDrafts[$0] } ?? drafts[message.channelID]) ?? ""
-            let text = message.text(before: newer)
-            if let rootID = message.rootID {
-                threadDrafts[rootID] = text
-                if message.encrypted { encryptedDraftThreads.insert(rootID) }
-            } else {
-                drafts[message.channelID] = text
-                if message.encrypted { encryptedDraftChannels.insert(message.channelID) }
-            }
-            returnedComposerText.send(.init(channelID: message.channelID, rootID: message.rootID,
-                                            length: text.utf16.count - newer.utf16.count, before: newer))
-        }
+        for message in pendingMessages.reversed() { keepAsDraft(message) }
         let returned = pendingMessages
         pendingMessages = []
         for message in returned.reversed() {
             if let earlier = message.earlier { noteUnconfirmedDelivery(earlier, channelID: message.channelID, rootID: message.rootID) }
         }
+    }
+    private func keepAsDraft(_ message: PendingMessage) {
+        let newer = (message.rootID.map { threadDrafts[$0] } ?? drafts[message.channelID]) ?? ""
+        let text = message.text(before: newer)
+        if let rootID = message.rootID {
+            threadDrafts[rootID] = text
+            if message.encrypted { encryptedDraftThreads.insert(rootID) }
+        } else {
+            drafts[message.channelID] = text
+            if message.encrypted { encryptedDraftChannels.insert(message.channelID) }
+        }
+        returnedComposerText.send(.init(channelID: message.channelID, rootID: message.rootID,
+                                        length: text.utf16.count - newer.utf16.count, before: newer))
     }
 
 }
@@ -9428,12 +9520,13 @@ extension NativeChatPreviewModel {
     private func noteConversationChange(from previous: Int64?) {
         bulkReloadChannelID = nil
         guard connected else { return }
+        visits.move(from: previous, to: selection)
         if let previous { previousConversationID = previous }
         if let selection, let draftIdentity { lastConversations?.remember(selection, scope: draftIdentity) }
     }
 
     /// Opening a hidden conversation would show it again, so it is never a place to return to.
-    private func canReturn(to id: Int64) -> Bool {
+    func canReturn(to id: Int64) -> Bool {
         channels.contains { $0.id == id && $0.is_joined != false && $0.is_closed != true && !knownClosedChannelIDs.contains(id)
             && !$0.hiddenFromSidebar(selectedID: nil, notifyType: serverPolicy.notifyType) && !($0.type == "chatbot" && blockedBotIDs.contains($0.creator_id ?? 0)) }
     }
@@ -9506,10 +9599,9 @@ extension NativeChatPreviewModel {
 // MARK: Account and connection changes made on the server
 extension NativeChatPreviewModel {
     /// Match the sign-in name first. Only an unknown name asks the server, because that call can change the account.
-    private func identifyAccount(named username: String, using api: ChatAPIClient, checkCurrent: () throws -> Void) async throws
+    private func identifyAccount(named username: String, among listed: [ChatUser], using api: ChatAPIClient, checkCurrent: () throws -> Void) async throws
         -> (users: [ChatUser], id: Int64?, refusal: String?) {
-        var users = try await api.users()
-        try checkCurrent()
+        var users = listed
         if let id = users.first(where: { $0.username?.caseInsensitiveCompare(username) == .orderedSame })?.user_id { return (users, id, nil) }
         do {
             let id = try await api.chatLoginUserID()
@@ -10712,7 +10804,7 @@ extension NativeChatPreviewModel {
                 returnSubmittedSlashCommand(NativeLocalizedStrings.text("This command is no longer available, so it was not run."))
                 slashBusy = false
                 // The window lists what can be used now, if the person is still at that text.
-                let open = submitted.rootID == nil ? threadRoot == nil : threadRoot?.id == submitted.rootID
+                let open = submitted.rootID == nil || threadRoot?.id == submitted.rootID
                 if open, selection == submitted.channelID, (submitted.rootID == nil ? draft : replyDraft).utf8.elementsEqual(submitted.text.utf8) {
                     _ = try? await prepareSlashCommands(inThread: submitted.rootID != nil, fromComposer: true)
                 }

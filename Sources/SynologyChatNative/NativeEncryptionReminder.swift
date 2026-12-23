@@ -12,13 +12,13 @@ struct NativeEncryptionReminderButton: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 3) {
             switch model.encryptionReminders[user.user_id] {
-            case .sent: Text("Reminder sent").font(.caption).foregroundColor(NativeChatColors.muted)
-            case .unconfirmed: Text("Reminder not confirmed").font(.caption).foregroundColor(.orange)
+            case .sent: Text("Reminder sent").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+            case .unconfirmed: Text("Reminder not confirmed").font(.nativeDetail).foregroundColor(NativeChatColors.warning)
             case nil:
-                Button("Ask to set up…") { confirm = true }.font(.caption).disabled(working || !model.canRemindAboutEncryption(user))
+                Button("Ask to set up…") { confirm = true }.font(.nativeDetail).disabled(working || !model.canRemindAboutEncryption(user))
                     .accessibilityLabel(Text("Ask \(model.displayName(user)) to set up encryption"))
             }
-            if let failure { Text(failure).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
+            if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
         }
         .confirmationDialog("Ask \(model.displayName(user)) to set up encryption?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Send reminder") {
@@ -47,14 +47,14 @@ struct NativeUnusableChannelKeyNotice: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("This conversation can't be opened with your current encryption key.", systemImage: "key.slash").font(.callout.weight(.medium))
-            Text("This usually happens after your encryption was reset. Someone else in the conversation can open Conversation members and choose Restore access for you. You can then read it again, including earlier messages.").font(.callout).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
+            Label("This conversation can't be opened with your current encryption key.", systemImage: "key.slash").font(.nativeHeading)
+            Text("This usually happens after your encryption was reset. Someone else in the conversation can open Conversation members and choose Restore access for you. You can then read it again, including earlier messages.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             if channel.type == "anonymous", channel.supportsClosing, model.channelPermissions?.allows("channel_close") == true {
                 Button("Close conversation…", action: close).disabled(model.channelManagementBusy)
             } else if model.canLeaveDiscoveredChannel(channel) {
                 Button("Leave channel…") { confirmLeave = true }.disabled(working)
             }
-            if let failure { Text(failure).font(.caption).foregroundColor(.orange) }
+            if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
         }
         .confirmationDialog("Leave this channel?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave channel", role: .destructive) {

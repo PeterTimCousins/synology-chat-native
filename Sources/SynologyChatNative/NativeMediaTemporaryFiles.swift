@@ -48,8 +48,8 @@ final class NativeMediaTemporaryFiles {
     }
     func cleanAbandoned() {
         lock.lock();defer { lock.unlock() }
-        guard let folders = try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:[.isSymbolicLinkKey,.isDirectoryKey]) else { return }
-        for folder in folders where folder.lastPathComponent.hasPrefix(prefix) {
+        for name in ownFolderNames() {
+            let folder = root.appendingPathComponent(name,isDirectory:true)
             guard let values = try? folder.resourceValues(forKeys:[.isSymbolicLinkKey,.isDirectoryKey]),values.isDirectory == true,values.isSymbolicLink != true,
                   let names = try? FileManager.default.contentsOfDirectory(atPath:folder.path),names.contains(".lease"),
                   names.allSatisfy({ $0 == ".lease" || acceptsFilename($0) }) else { continue }
@@ -60,6 +60,20 @@ final class NativeMediaTemporaryFiles {
                   flock(fd,LOCK_EX|LOCK_NB) == 0,Darwin.read(fd,&bytes,bytes.count) == marker.count,bytes == marker else { continue }
             try? FileManager.default.removeItem(at:folder)
         }
+    }
+    /// The shared temporary folder can hold thousands of items of other programs, so only the matching names are kept.
+    private func ownFolderNames()->[String] {
+        guard let directory = opendir(root.path) else { return [] }
+        defer { closedir(directory) }
+        var names:[String] = []
+        while let entry = readdir(directory) {
+            withUnsafePointer(to:&entry.pointee.d_name) { field in
+                field.withMemoryRebound(to:CChar.self,capacity:Int(entry.pointee.d_namlen)+1) {
+                    if strncmp($0,prefix,prefix.utf8.count) == 0 { names.append(String(cString:$0)) }
+                }
+            }
+        }
+        return names
     }
     deinit { for (file,fd) in leases { try? FileManager.default.removeItem(at:file.deletingLastPathComponent());Darwin.close(fd) } }
 }

@@ -49,16 +49,15 @@ struct NativeMessageReadStatusView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"checkmark.message").font(.system(size:21)).foregroundColor(NativeChatColors.muted)
                 VStack(alignment:.leading,spacing:3) {
-                    Text("Read details").font(.system(size:19,weight:.bold))
+                    Text("Read details").nativeDialogTitle()
                     Text(model.channels.first(where:{ $0.id == post.channel_id }).map(model.title) ?? "Conversation")
-                        .font(.callout).foregroundColor(NativeChatColors.muted)
+                        .font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 }
                 Spacer()
                 Button { load() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh read details").disabled(store.loading)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close read details").keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Text(post.type == "file" ? model.attachmentName(post) : post.type == "sticker" ? "Sticker message" : model.plainMessageText(post))
                 .font(.system(size:13)).lineLimit(2).foregroundColor(NativeChatColors.muted).padding(.horizontal,20).padding(.bottom,16)
             Picker("Read status",selection:$unread) {
@@ -72,12 +71,12 @@ struct NativeMessageReadStatusView: View {
                 LazyVStack(alignment:.leading,spacing:4) {
                     if store.loading { ProgressView("Loading read details…").frame(maxWidth:.infinity).padding(.vertical,40) }
                     if let failure = store.failure {
-                        Text(failure).foregroundColor(.orange)
+                        Text(failure).foregroundColor(NativeChatColors.warning)
                         Button("Try again") { load() }
                     }
                     if store.status != nil && visible.isEmpty {
                         Text(query.isEmpty ? (unread ? "No one is listed as unread." : "No one is listed as having read this message yet.") : "No matching people.")
-                            .font(.callout).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,40)
+                            .font(.nativeInterface).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,40)
                     }
                     ForEach(visible,id:\.self) { id in
                         HStack(spacing:12) {

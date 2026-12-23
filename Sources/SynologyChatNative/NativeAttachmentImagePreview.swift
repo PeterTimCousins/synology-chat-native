@@ -53,7 +53,7 @@ struct NativeAttachmentImagePreview:View {
                     .accessibilityLabel("Attachment preview: " + file.lastPathComponent)
             } else if failed {
                 HStack {
-                    Text("Image preview unavailable. You can still attach the original file.").font(.caption).foregroundColor(NativeChatColors.muted)
+                    Text("Image preview unavailable. You can still attach the original file.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     Button("Retry preview") { onRefresh();revision = UUID() }
                 }
             } else { ProgressView("Loading image preview…").frame(maxWidth:.infinity,minHeight:80) }

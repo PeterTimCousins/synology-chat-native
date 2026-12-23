@@ -56,7 +56,7 @@ struct NativeReferencedMessage: View {
                 Button(openLabel(source)) {
                     open(source)
                 }.buttonStyle(NativeLinkButtonStyle()).disabled(model.isEditingMessage || opening != nil)
-                if let openFailure { Text(verbatim: openFailure).font(.callout).foregroundColor(.orange) }
+                if let openFailure { Text(verbatim: openFailure).font(.callout).foregroundColor(NativeChatColors.warning) }
                 if source.type == "vote" {
                     NativePollCard(post: source, model: model, embeddedInNotice: true) {
                         sourceVersion += 1

@@ -12,14 +12,14 @@ struct NativeHiddenConversationsView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label("Hidden conversations",systemImage:"eye.slash").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold))
+                Label("Hidden conversations",systemImage:"eye.slash").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 Button { refresh() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh hidden conversations").disabled(busy || model.conversationOrganizationBusy)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close hidden conversations").keyboardShortcut(.cancelAction).disabled(model.conversationOrganizationBusy)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(20)
+            }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             TextField("Find a hidden conversation",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Find a hidden conversation").padding(.horizontal,20).padding(.bottom,16)
             Divider().overlay(NativeChatColors.separator)
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
             ScrollView {
                 LazyVStack(spacing:10) {
                     if busy { ProgressView("Refreshing conversations…").padding(20) }
@@ -28,17 +28,17 @@ struct NativeHiddenConversationsView:View {
                         HStack(spacing:12) {
                             NativeUserAvatar(avatars:model.avatars,user:model.sidebarUser(channel),name:model.title(channel),size:32)
                             VStack(alignment:.leading,spacing:4) {
-                                Text(model.title(channel)).font(.headline)
-                                Text(channel.hiddenFromSidebar(selectedID:model.selection,notifyType:model.serverPolicy.notifyType) ? "Hidden from your sidebar" : "Visible while open or with new activity").font(.caption).foregroundColor(NativeChatColors.muted)
+                                Text(model.title(channel)).font(.nativeHeading)
+                                Text(channel.hiddenFromSidebar(selectedID:model.selection,notifyType:model.serverPolicy.notifyType) ? "Hidden from your sidebar" : "Visible while open or with new activity").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                             }
                             Spacer()
                             Button("Open conversation") { open(channel) }.buttonStyle(NativeDialogButtonStyle()).accessibilityLabel("Open " + model.title(channel))
                                 .disabled(busy || model.isEditingMessage || !model.canInteract || model.conversationOrganizationBusy)
-                        }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))
+                        }.padding(14).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
                     }
                 }.padding(20)
             }
-            Text("Open a hidden conversation to show it again. New activity can also bring it back.").font(.caption).foregroundColor(NativeChatColors.muted).padding(20)
+            Text("Open a hidden conversation to show it again. New activity can also bring it back.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(20)
         }.frame(width:680,height:520).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(model.conversationOrganizationBusy)
             .onAppear { session = model.accountGeneration;model.conversationLibraryVisible = true;refresh() }
             .onDisappear { task?.cancel();task = nil;model.conversationLibraryVisible = false }

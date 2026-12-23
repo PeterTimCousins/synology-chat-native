@@ -142,18 +142,18 @@ struct NativeForwardMessageView:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Label("Forward message",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).font(.system(size:20,weight:.bold))
+                Label("Forward message",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close forwarding").disabled(busy)
-            }.padding(20).buttonStyle(NativeToolbarButtonStyle())
+            }.nativeDialogBar().buttonStyle(NativeToolbarButtonStyle())
             Divider().overlay(NativeChatColors.separator)
             NativeWaitingNotificationNotice(model:model)
             VStack(alignment:.leading,spacing:10) {
-                Text("From \(model.names[post.creator_id] ?? "a member")").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("From \(model.names[post.creator_id] ?? "a member")").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 NativeCappedMessage(height:150) { NativeMessageSummary(post:post,model:model,hashtagAction:.inactive,offersFileActions:false,maximumImageWidth:180) }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12)).padding(20)
             if needsReview {
-                HStack { Text("A saved forwarding operation needs review.").font(.callout).foregroundColor(.orange);Spacer();Button("Review pending actions") { showRecovery = true } }.padding(.horizontal,20).padding(.bottom,12)
+                HStack { Text("A saved forwarding operation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Review pending actions") { showRecovery = true } }.padding(.horizontal,20).padding(.bottom,12)
             }
             if confirmed.isEmpty {
                 TextField("Find a destination",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Find forwarding destination").padding(.horizontal,20).disabled(busy || uncertain)
@@ -167,11 +167,13 @@ struct NativeForwardMessageView:View {
                                 else if selection.count < ChatForwardPolicy.destinationLimit { selection.insert(entry.id) }
                             })) {
                                 HStack {
-                                    NativeChatAvatar(name:entry.title(in: model.nameFormat),size:30)
+                                    if let person = entry.person {
+                                        NativeUserAvatar(avatars: model.avatars, user: person, name: entry.title(in: model.nameFormat), size: 30)
+                                    } else { NativeChatAvatar(name:entry.title(in: model.nameFormat),size:30) }
                                     VStack(alignment:.leading,spacing:3) {
                                         Text(entry.title(in: model.nameFormat))
                                         Text(entry.channel == nil ? "New direct conversation" : entry.channel?.id == post.channel_id ? "This conversation" : entry.subtitle)
-                                            .font(.caption).foregroundColor(NativeChatColors.muted)
+                                            .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                                     }
                                     Spacer()
                                 }
@@ -191,15 +193,15 @@ struct NativeForwardMessageView:View {
                         }.fixedSize().disabled(busy || uncertain || loading)
                     }
                     Text("Choose up to 20 destinations. New direct conversations start when you forward. Encrypted conversations and bots are unavailable.")
-                        .font(.caption).foregroundColor(NativeChatColors.muted)
-                }.padding(.horizontal,20)
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20)
 
             } else {
                 Label(NativeLocalizedStrings.count("Forwarded to %lld conversations",Int64(confirmed.count)),systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success).padding(20)
                 Spacer()
             }
             if snapshot?.isIncomplete == true { NativeIncompleteDestinationsNotice().padding(.horizontal,20) }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).padding(.horizontal,20) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,8) }
             HStack {
                 if busy { ProgressView().controlSize(.small);Button("Stop waiting") { task?.cancel();busy = false;uncertain = true;failure = "Delivery may have occurred. Check each selected conversation before forwarding again." }.buttonStyle(NativeDialogButtonStyle()) }
                 if !busy,!uncertain,confirmed.isEmpty { Button("Refresh destinations") { load() }.disabled(loading).buttonStyle(NativeDialogButtonStyle()) }

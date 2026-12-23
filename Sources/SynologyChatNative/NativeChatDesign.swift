@@ -30,6 +30,8 @@ enum NativeChatColors {
     /// Status only: done or online, and something waiting for you.
     static let success = adaptive("success", dark: (108,208,150), light: (24,121,78))
     static let unread = adaptive("unread", dark: (255,213,142), light: (143,86,0))
+    /// Something went wrong or needs a look. Dark enough to read on the white page.
+    static let warning = adaptive("warning", dark: (244,178,104), light: (150,78,0))
     static let code = adaptive("code", dark: (240,160,120), light: (176,48,32))
 }
 
@@ -43,6 +45,76 @@ enum NativeChatMetrics {
     static let cardRadius: CGFloat = 12
     /// Between the page and the edge of the window.
     static let pageMargin: CGFloat = 8
+}
+
+/// The only text sizes in dialogs, settings and side panels.
+extension Font {
+    static let nativeDetail = Font.system(size: NativeChatMetrics.detail)
+    static let nativeInterface = Font.system(size: NativeChatMetrics.interface)
+    static let nativeHeading = Font.system(size: NativeChatMetrics.interface, weight: .semibold)
+    static let nativeTitle = Font.system(size: NativeChatMetrics.title, weight: .semibold)
+}
+
+extension View {
+    /// The name of a dialog, as large as the name of a conversation in the main window.
+    func nativeDialogTitle() -> some View { font(.nativeTitle).lineLimit(1).accessibilityAddTraits(.isHeader) }
+
+    /// The top of a dialog that has a line under it.
+    func nativeDialogBar() -> some View { frame(minHeight: 30).padding(.horizontal, 20).padding(.vertical, 12) }
+
+    /// A box around settings or details that belong together.
+    func nativeCard(padding: CGFloat = 16) -> some View {
+        self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
+            .background(NativeChatColors.surface)
+            .clipShape(RoundedRectangle(cornerRadius: NativeChatMetrics.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: NativeChatMetrics.cardRadius).stroke(NativeChatColors.separator))
+    }
+}
+
+/// Settings under a quiet heading.
+struct NativeSettingsSection<Content: View>: View {
+    private let title: String
+    private let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(NativeLocalizedStrings.text(title)).font(.system(size: NativeChatMetrics.detail, weight: .semibold))
+                .foregroundColor(NativeChatColors.muted).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 12) { content }.nativeCard()
+        }
+    }
+}
+
+/// A setting that is on or off, with its switch at the end of the line.
+struct NativeSettingsSwitch: View {
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) { self.title = title; _isOn = isOn }
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).font(.nativeInterface).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
+    }
+}
+
+/// Closes a dialog, always in its top right corner.
+struct NativeCloseButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: "xmark") }
+            .buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Close").help("Close")
+    }
+}
+
+struct NativeRefreshButton: View {
+    var label: LocalizedStringKey = "Refresh"
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel(label).help(label)
+    }
 }
 
 extension View {
@@ -123,11 +195,9 @@ struct NativeDialogButtonStyle: ButtonStyle {
     }
 }
 
-/// A dialog title with a quiet icon.
+/// Dialog titles are words only. The icon stays in the code for places that show the same label in a menu.
 struct NativeDialogTitleStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 10) { configuration.icon.foregroundColor(NativeChatColors.muted); configuration.title }
-    }
+    func makeBody(configuration: Configuration) -> some View { configuration.title }
 }
 
 /// Actions that read as links. The system style ignores the tint and stays blue.

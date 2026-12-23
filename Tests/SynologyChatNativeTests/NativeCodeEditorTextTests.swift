@@ -47,6 +47,21 @@ import XCTest
         XCTAssertEqual(Data(editor.string.utf8), Data(source.utf8))
     }
 
+    func testTwoSpacesStayTwoSpacesInCode() async throws {
+        let draft = Draft("return 42 "), host = NSHostingView(rootView: Editor(draft: draft))
+        host.frame = NSRect(x: 0, y: 0, width: 540, height: 180)
+        try await settle(host)
+        let editor = try XCTUnwrap(find(host)), nowhere = NSRange(location: NSNotFound, length: 0)
+        editor.setSelectedRange(NSRange(location: 10, length: 0))
+        editor.insertText(". ", replacementRange: NSRange(location: 9, length: 1))
+        editor.insertText("#", replacementRange: nowhere)
+        XCTAssertEqual(editor.string, "return 42  #")
+        editor.insertText(". ", replacementRange: nowhere)
+        XCTAssertEqual(editor.string, "return 42  #. ", "A typed full stop stays")
+        editor.insertText(". ", replacementRange: NSRange(location: 11, length: 1))
+        XCTAssertEqual(editor.string, "return 42  . . ")
+    }
+
     func testLineCommentsEndBeforeTheWholeSeparatorAndLeaveNextKeywordVisible() throws {
         for (mode, comment, keyword) in [("swift", "//", "let"), ("python", "#", "def"), ("sql", "--", "SELECT"), ("javascript", "//", "const"), ("typescript", "//", "let")] {
             let line = comment + " café 😀"

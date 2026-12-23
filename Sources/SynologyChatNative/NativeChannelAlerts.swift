@@ -17,26 +17,26 @@ struct NativeChannelAlertsView: View {
     private var valid: Bool { guard let source, let draft, let patch = try? draft.patch(from: source.settings, channel: source.channel) else { return false }; return !patch.isEmpty }
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { Text("Conversation notifications").font(.title2.bold()); Spacer(); Button("Refresh") { requestAction("refresh") }.disabled(busy || model.channelAlertsBusy); Button("Done") { requestAction("close") }.keyboardShortcut(.cancelAction).disabled(busy) }
+            HStack { Text("Conversation notifications").nativeDialogTitle(); Spacer(); NativeRefreshButton { requestAction("refresh") }.disabled(busy || model.channelAlertsBusy); NativeCloseButton { requestAction("close") }.keyboardShortcut(.cancelAction).disabled(busy) }
             if let source, let draft {
-                Text(model.title(source.channel)).font(.headline)
-                Text("These modes apply to your account in this conversation. Global snooze and macOS notification permissions still apply.").font(.callout).foregroundColor(NativeChatColors.muted)
+                Text(model.title(source.channel)).font(.nativeHeading)
+                Text("These modes apply to your account in this conversation. Global snooze and macOS notification permissions still apply.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                 VStack(alignment: .leading, spacing: 16) {
                     modePicker("Desktop notifications", value: Binding(get: { self.draft?.desktop ?? draft.desktop }, set: { self.draft?.desktop = $0 }), original: source.settings.notification_desktop, channel: source.channel)
                     modePicker("Mobile notifications", value: Binding(get: { self.draft?.mobile ?? draft.mobile }, set: { self.draft?.mobile = $0 }), original: source.settings.notification_mobile, channel: source.channel)
                 }.disabled(busy || model.channelAlertsBusy || model.channelAlertsNeedRefresh.contains(channelID))
-                Text("Mobile notifications use the setting saved on Synology Chat.").font(.caption).foregroundColor(NativeChatColors.muted)
+                Text("Mobile notifications use the setting saved on Synology Chat.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             if busy { ProgressView(saving ? "Saving conversation notifications…" : "Loading conversation notifications…") }
-            if let failure { Text(failure).font(.callout).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
-            if model.channelAlertsNeedRefresh.contains(channelID) { Text("Refresh to verify the server before saving again.").font(.callout).foregroundColor(.orange) }
+            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+            if model.channelAlertsNeedRefresh.contains(channelID) { Text("Refresh to verify the server before saving again.").font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
             HStack {
                 if busy { Button("Stop waiting") { request = UUID(); task?.cancel(); busy = false; failure = "Stopped waiting. Refresh to check the server before continuing." } }
                 Spacer()
                 Button("Cancel") { requestAction("close") }.disabled(busy)
                 Button("Save changes") { run(save: true) }.keyboardShortcut(.return, modifiers: .command).disabled(busy || model.channelAlertsBusy || !valid || model.channelAlertsNeedRefresh.contains(channelID))
             }
-        }.padding(24).frame(width: 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+        }.padding(20).frame(width: 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(busy || dirty)
             .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; run() }
             .onDisappear { task?.cancel(); model.conversationLibraryVisible = false }
