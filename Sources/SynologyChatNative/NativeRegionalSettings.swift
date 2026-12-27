@@ -28,7 +28,7 @@ struct NativeRegionalSettingsView: View {
             }
             NativeAccountSettingStatus(setting: setting)
         }
-        .onAppear { setting.start(load: model.loadRegionalSettings, save: save) }
+        .onAppear { setting.start(load: model.loadRegionalSettings, save: save, unseen: model.unsavedSettingNotice()) }
         .onDisappear { setting.stop() }
     }
 

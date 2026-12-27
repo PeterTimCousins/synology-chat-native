@@ -16,6 +16,7 @@ struct NativeManualPresenceView:View {
                 NativeRefreshButton { run() }.buttonStyle(NativeDialogButtonStyle()).accessibilityLabel("Refresh availability").disabled(busy)
                 NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy).buttonStyle(NativeDialogButtonStyle())
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
+            NativeWaitingNotificationNotice(model:model)
             Divider().overlay(NativeChatColors.separator)
             VStack(alignment:.leading,spacing:16) {
                 if let snapshot {
@@ -64,6 +65,7 @@ struct NativeManualPresenceView:View {
                 }.padding(20)
             }
         }.frame(width:600).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:busy && snapshot != nil ? .submission : nil))
             .onAppear { epoch = model.accountGeneration;model.conversationLibraryVisible = true;run() }
             .onDisappear { task?.cancel();model.conversationLibraryVisible = false }
             .onChange(of:model.accountGeneration) { if $0 != epoch { dismiss() } }

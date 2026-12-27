@@ -5,8 +5,20 @@ struct NativeFutureTimePicker: View {
     let dateLabel: LocalizedStringKey
     @Binding var date: Date
     @Binding var delay: ChatScheduleDelay?
+    /// Set when the dialog does not say itself that a time has passed.
+    var now: (() -> Date)? = nil
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            fields
+            if delay == nil, let now {
+                TimelineView(.periodic(from: Date(), by: 5)) { _ in
+                    if date <= now() { Text("Choose a time in the future.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+                }
+            }
+        }
+    }
+    private var fields: some View {
         HStack {
             Picker(label, selection: $delay) {
                 Text("Custom time").tag(nil as ChatScheduleDelay?)
@@ -72,10 +84,10 @@ struct NativeScheduleComposer:View {
                         Text("Synology Chat will send this even when the app is closed. You can edit or cancel it in Scheduled messages.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                     }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
                 }
-            } else if editing != nil || (model.pendingScheduledCreations[channelID] == nil && model.scheduleCreationRecoveryError == nil) {
+            } else if busy || editing != nil || (model.pendingScheduledCreations[channelID] == nil && model.scheduleCreationRecoveryError == nil) {
                 VStack(alignment:.leading,spacing:14) {
                     Text(model.channels.first(where:{ $0.id == channelID }).map(model.title) ?? "Conversation").font(.nativeHeading)
-                    NativeFutureTimePicker(label: "Send at", dateLabel: "Scheduled send time", date: $draft.date, delay: $draft.delay)
+                    NativeFutureTimePicker(label: "Send at", dateLabel: "Scheduled send time", date: $draft.date, delay: $draft.delay, now: { model.scheduleNow })
                     if draft.delay != nil {
                         Text("The delay starts when you submit this message.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     } else {
@@ -110,7 +122,7 @@ struct NativeScheduleComposer:View {
                 Spacer()
                 if confirmed != nil { Button("Done") { dismiss() }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.defaultAction) }
                 else if uncertain { Button("Close and check scheduled messages") { dismiss() }.buttonStyle(NativeSendButtonStyle()) }
-                else if editing == nil && (model.pendingScheduledCreations[channelID] != nil || model.scheduleCreationRecoveryError != nil) {
+                else if !busy && editing == nil && (model.pendingScheduledCreations[channelID] != nil || model.scheduleCreationRecoveryError != nil) {
                     Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 else {
@@ -133,14 +145,14 @@ struct NativeScheduleComposer:View {
             .onAppear {
                 model.conversationLibraryVisible = true
                 guard !initialized else { return };initialized = true;session = model.accountGeneration
-                previousRetainedDraft = model.retainedScheduleDraft(channelID:channelID,entry:entry)
+                previousRetainedDraft = editing == nil ? model.scheduleDraftToContinue(channelID:channelID,entry:entry) : nil
                 if let editing { draft = recoveredDraft ?? .init(message:editing.message,date:editing.date) }
                 else if let saved = previousRetainedDraft { draft = saved }
                 else if entry == .messageDraft { let text = model.drafts[channelID] ?? "";draft.message = text;draft.sourceComposerText = text.isEmpty ? nil : text }
                 initialDraft = draft
                 focused = true
             }
-            .onChange(of:draft) { value in if initialized,editing == nil,confirmed == nil,model.connected,model.accountGeneration == session { model.retainScheduleDraft(value,channelID:channelID,entry:entry) } }
+            .onChange(of:draft) { value in if initialized,editing == nil,confirmed == nil,model.connected,model.accountGeneration == session { model.retainScheduleDraft(value == initialDraft ? previousRetainedDraft : value,channelID:channelID,entry:entry) } }
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
             .onChange(of:model.connected) { if !$0 { dismiss() } }
             .onChange(of:model.accountGeneration) { if $0 != session { dismiss() } }
@@ -180,6 +192,8 @@ struct NativeScheduledMessagesView:View {
     @State private var loading = false
     @State private var cancellationNotice: String?
     @State private var failure:String?
+    /// Reading the list again by itself does not remove this.
+    @State private var cancellationFailure:String?
     @State private var task:Task<Void,Never>?
     @State private var requestID = UUID()
     @State private var session = -1
@@ -205,16 +219,17 @@ struct NativeScheduledMessagesView:View {
                 }
                 Spacer()
                 Button { creating = true } label: { Image(systemName:"plus") }.accessibilityLabel("New scheduled message").disabled(!model.canCreateSchedule || loading || uncertain)
-                Button { load() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh scheduled messages").disabled(loading || model.scheduleBusy)
+                Button { cancellationFailure = nil;load() } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh scheduled messages").disabled(loading || model.scheduleBusy)
                 Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close scheduled messages").keyboardShortcut(.cancelAction).disabled(model.scheduleBusy)
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
+            NativeWaitingNotificationNotice(model:model)
             Divider().overlay(NativeChatColors.separator)
             NativeScheduledCreationRecoveryPanel(model:model,channelID:channelID)
             if let cancellationNotice {
                 Text(verbatim: cancellationNotice).font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
-            if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
+            if let failure = failure ?? cancellationFailure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
             if rows.isEmpty && savedEdits.isEmpty && !loaded && failure == nil { Spacer();ProgressView("Loading scheduled messages…");Spacer() }
             else if rows.isEmpty && savedEdits.isEmpty {
                 Spacer()
@@ -237,7 +252,7 @@ struct NativeScheduledMessagesView:View {
                                 HStack {
                                     Label(model.formattedDate(job.date),systemImage:"clock").font(.nativeHeading).foregroundColor(NativeChatColors.text)
                                     Spacer()
-                                    Button("Edit") { editing = EditorSelection(job: job) }.buttonStyle(NativeDialogButtonStyle()).disabled(!model.selectedConversationIsWritable)
+                                    Button("Edit") { editing = EditorSelection(job: job) }.buttonStyle(NativeDialogButtonStyle()).disabled(!model.selectedConversationIsWritable || job.date <= model.scheduleNow)
                                     Button { cancellation = job } label: { Image(systemName:"trash") }.accessibilityLabel("Cancel scheduled message \(NativeMessageCommands.excerpt(job.message, mentions: model.mentionNames))").buttonStyle(NativeToolbarButtonStyle())
                                 }.disabled(!loaded || model.scheduleBusy || loading || uncertain || !model.canInteract)
                                 NativeScheduledMessageBody(model: model, channelID: channelID, job: job)
@@ -254,6 +269,7 @@ struct NativeScheduledMessagesView:View {
                 if loaded { Text("\(rows.count) pending").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
             }.padding(20)
         }.frame(width:720,height:600).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(model.scheduleBusy)
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:model.scheduleBusy ? .submission : nil))
             .onAppear { session = model.accountGeneration;model.conversationLibraryVisible = true;load() }
             .onDisappear { task?.cancel();task = nil;rows = [];model.conversationLibraryVisible = false }
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
@@ -320,7 +336,7 @@ struct NativeScheduledMessagesView:View {
     private func cancel(_ job:ChatScheduledMessage) {
         guard session == model.accountGeneration,model.connected,model.selection == channelID else { return }
         let expected = session
-        task?.cancel()
+        task?.cancel();cancellationFailure = nil
         task = Task { @MainActor in
             guard !Task.isCancelled,model.accountGeneration == expected,model.selection == channelID else { return }
             do {
@@ -331,7 +347,7 @@ struct NativeScheduledMessagesView:View {
                 cancellationNotice = outcome.notice
             }
             catch is CancellationError { }
-            catch { failure = error.localizedDescription;uncertain = (error as? ChatScheduleFailure)?.uncertain ?? false }
+            catch { cancellationFailure = error.localizedDescription;uncertain = (error as? ChatScheduleFailure)?.uncertain ?? false }
         }
     }
 }

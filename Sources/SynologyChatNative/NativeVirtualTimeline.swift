@@ -22,8 +22,9 @@ import SwiftUI
     @MainActor private struct Source {
         let model:NativeChatPreviewModel
         let inThread:Bool
+        var loaded:[ChatPost] { model.timelinePosts(inThread: inThread) }
         var items:[ChatPost] {
-            let posts = model.timelinePosts(inThread: inThread)
+            let posts = loaded
             return inThread ? posts.filter { $0.id != model.threadRoot?.id } : posts
         }
         var loading:Bool { inThread ? model.loadingThread : model.loadingHistory }
@@ -111,7 +112,9 @@ import SwiftUI
             let size = NSSize(width:width,height:max(y,viewportHeight))
             if frame.size != size { setFrameSize(size) }
             for (row,container) in containers {
-                if let index = rows.firstIndex(of:row),container.frame != frames[index] { container.frame = frames[index] }
+                if let index = rows.firstIndex(of:row) { if container.frame != frames[index] { container.frame = frames[index] } }
+                // Only an open sheet still needs this row. It waits beside the page, where nobody sees it.
+                else if container.frame.minX >= 0 { container.setFrameOrigin(NSPoint(x:-20000,y:0)) }
             }
         }
         fileprivate func intersecting(_ visible:NSRect)->[Int] {
@@ -136,6 +139,25 @@ import SwiftUI
         /// open in a thread, which keeps the processor busy and uses more and more memory.
         var messageMenu:((NSEvent)->NSMenu?)?
         override func menu(for event:NSEvent)->NSMenu? { messageMenu?(event) ?? super.menu(for:event) }
+        /// Selectable text has macOS's text menu, without Reply or Edit. It is kept for text the reader has selected.
+        override func hitTest(_ point:NSPoint)->NSView? {
+            let hit = super.hitTest(point)
+            guard messageMenu != nil,let event = Self.clickEvent(),
+                  event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
+                  let hit,Self.isTextWithoutSelection(hit) else { return hit }
+            return self
+        }
+        static var clickEvent:()->NSEvent? = { NSApp.currentEvent }
+        /// macOS shows selectable text with a text field, its editor or a view of its own.
+        static func isTextWithoutSelection(_ view:NSView)->Bool {
+            if let field = view as? NSTextField { return field.isSelectable && !field.isEditable && (field.currentEditor()?.selectedRange.length ?? 0) == 0 }
+            if let text = view as? NSTextView { return !text.isEditable && text.selectedRange().length == 0 }
+            guard !(view is NSControl),let text = view.validRequestor(forSendType:.string,returnType:nil) as? NSServicesMenuRequestor else { return false }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            _ = text.writeSelection?(to:board,types:[.string])
+            return board.string(forType:.string)?.isEmpty != false
+        }
         private var lastHeight:CGFloat?
         override func invalidateIntrinsicContentSize() { super.invalidateIntrinsicContentSize();invalidated?() }
         override func layout() {
@@ -194,6 +216,16 @@ import SwiftUI
         private var lastThreadTarget:Int64?
         private var initial = true
         private var lastReportedBottom:Bool?
+        /// The newest message already reported as read at the end.
+        private var lastReportedNewest:Int64?
+        /// The reader moved up by less than the allowance of the end, and stays there until something new arrives.
+        private var heldNearEnd = false
+        /// The rows on screen when a sheet opened over this list. The sheet, and what is typed in it, closes with
+        /// the row it was opened from, so these rows stay until the sheet has closed.
+        private var sheetRows:Set<NativeTableTimelineState.Row> = []
+        /// The messages the last presentations were made from. An unchanged array keeps its storage.
+        private var presentedItems:[ChatPost] = []
+        private var reflections:[Int64:Int] = [:]
         private let autoload = NativeHistoryAutoload()
         /// Describes the rows on screen. The model can already have moved on to the page being installed.
         private var showsPartialPage = false
@@ -207,6 +239,7 @@ import SwiftUI
             let epoch:UUID
             var readingBeforeEdit:ReadingAnchor?
             var needsInitialReveal = true
+            var takesKeyboard = false
         }
         private var editorLease:EditorLease?
         /// Heights are measured while nobody scrolls, so the page and its scroll bar keep their length during a swipe.
@@ -256,6 +289,10 @@ import SwiftUI
                     if !moving { self?.prepareRows() }
                 })
             }
+            tokens.append(NotificationCenter.default.addObserver(forName:NSWindow.didEndSheetNotification,object:nil,queue:.main) { [weak self] note in
+                guard let self,let window = note.object as? NSWindow,window === self.scroll?.window,!self.sheetRows.isEmpty else { return }
+                self.sheetRows = [];self.schedule()
+            })
             for name in [NSScrollView.willStartLiveScrollNotification,NSScrollView.didLiveScrollNotification] {
                 tokens.append(NotificationCenter.default.addObserver(forName:name,object:scroll,queue:.main) { [weak self] _ in self?.userScrolled() })
             }
@@ -272,6 +309,7 @@ import SwiftUI
             document?.containers.values.forEach { $0.clear() };document?.containers = [:]
             parent = nil;navigation = nil;pendingAnchor = nil;viewportResizing = false
             gesture = false;ahead = [];premeasured = [:]
+            sheetRows = [];presentedItems = [];reflections = [:]
         }
         func update(_ value:NativeVirtualTimeline) {
             guard let scroll,let document else { return }
@@ -280,25 +318,37 @@ import SwiftUI
             // Capture the published document snapshot, never the model's new
             // indexes before their geometry has been committed.
             let resized = lastClip.map { $0.size != scroll.documentVisibleRect.size } ?? false
-            let anchor = replaced ? nil : (resized ? retainedAnchor ?? captureAnchor() : captureAnchor())
+            // A new message is followed from anywhere near the end, as before a small step up.
+            if items.last?.id != state.rows.last(where:{ if case .post = $0 { return true };return false })?.messageID { heldNearEnd = false }
+            let anchor = replaced ? nil : (resized ? resizeAnchor() : captureAnchor())
             if source.viewingContext, !showsPartialPage {
                 // The page stopped being the latest one, so its end is no longer a place to follow.
                 navigation = nil
                 if pendingAnchor?.target == .bottom { pendingAnchor = nil }
             }
             showsPartialPage = source.viewingContext
-            let oldRows = state.rows
+            let oldRows = state.rows,oldScope = state.scope
             let themeChanged = parent?.style != value.style || parent?.colorScheme != value.colorScheme
             parent = value
-            posts = Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ _,last in last })
-            previous = [:];presentations = [:]
-            for (index,post) in items.enumerated() {
-                let prior = index > 0 ? items[index-1] : nil
-                previous[post.id] = prior?.id
-                var hash = Hasher();hash.combine(String(reflecting:post));hash.combine(prior.map { String(reflecting:$0) })
-                if value.inThread { hash.combine(value.model.threadExcerptLines(for: post)) }
-                if value.inThread,index == 0 { hash.combine(source.root.map { String(reflecting:$0) }) }
-                presentations[post.id] = hash.finalize()
+            // Describing a message is slow, and typing in the message box updates this list for every character.
+            let sameItems = !replaced && Self.sameStorage(presentedItems,source.loaded)
+            if !sameItems {
+                presentedItems = source.loaded
+                posts = Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ _,last in last })
+                previous = [:];reflections = [:]
+                for (index,post) in items.enumerated() {
+                    if index > 0 { previous[post.id] = items[index-1].id }
+                    reflections[post.id] = String(reflecting:post).hashValue
+                }
+            }
+            if !sameItems || value.inThread {
+                presentations = [:]
+                for (index,post) in items.enumerated() {
+                    var hash = Hasher();hash.combine(reflections[post.id]);hash.combine(previous[post.id].flatMap { reflections[$0] })
+                    if value.inThread { hash.combine(value.model.threadExcerptLines(for: post)) }
+                    if value.inThread,index == 0 { hash.combine(source.root.map { String(reflecting:$0) }) }
+                    presentations[post.id] = hash.finalize()
+                }
             }
             if let root = source.root {
                 var hash = Hasher();hash.combine(String(reflecting:root));hash.combine(value.model.threadExcerptLines(for: root));presentations[root.id] = hash.finalize()
@@ -318,7 +368,14 @@ import SwiftUI
 #if DEBUG
                 viewportEvents = []
 #endif
-                document.containers.values.forEach { $0.clear() };document.containers = [:]
+                noteSheet()
+                // A long absence or a failed refresh can load the same conversation again under an open sheet.
+                if let oldScope,oldScope.account != scope.account || oldScope.channel != scope.channel || oldScope.rootID != scope.rootID { sheetRows = [] }
+                for (row,container) in document.containers {
+                    if keepsForSheet(row) { container.revision = nil }
+                    else { container.clear();document.containers[row] = nil }
+                }
+                heldNearEnd = false;lastReportedNewest = nil
                 ahead = [];premeasured = [:];movesUp = true
                 // Do not expose a previous account's canonical ID map while
                 // the replacement reader is waiting for its first layout.
@@ -365,8 +422,8 @@ import SwiftUI
                 navigation = Navigation(target:.bottom,ticket:ticket,history:value.model.historyScrollRevision,latest:value.model.latestHistoryScrollRevision,centered:false);initial = false
                 lastLatestRevision = value.model.latestHistoryScrollRevision
             }
-            if value.inThread { lastLatestRevision = value.threadLatestRequest }
             // A request made during a load is still followed once the rows are in.
+            if value.inThread { if !source.loading { lastLatestRevision = value.threadLatestRequest } }
             else if !value.model.loadingHistory { lastLatestRevision = value.model.latestHistoryScrollRevision }
             schedule()
         }
@@ -381,7 +438,7 @@ import SwiftUI
             guard !transaction,let scroll else { return }
             let clip = scroll.documentVisibleRect
             if viewportResizing { lastClip = clip;return }
-            if lastClip.map({ $0.size != clip.size }) == true { pendingAnchor = pendingAnchor ?? retainedAnchor ?? captureAnchor() }
+            if lastClip.map({ $0.size != clip.size }) == true { pendingAnchor = pendingAnchor ?? resizeAnchor() }
             else if let lastClip, lastClip.origin != clip.origin {
                 autoload.moved(from: lastClip, to: clip, flipped: true)
                 movesUp = clip.minY < lastClip.minY
@@ -395,7 +452,7 @@ import SwiftUI
             if !starting { viewportResizing = false }
             guard current() else { return }
             if starting {
-                if !transaction { pendingAnchor = pendingAnchor ?? retainedAnchor ?? captureAnchor() }
+                if !transaction { pendingAnchor = pendingAnchor ?? resizeAnchor() }
                 viewportResizing = true
 #if DEBUG
                 traceViewport("resize-begin")
@@ -420,12 +477,37 @@ import SwiftUI
             } else {
                 contextEndInput = nil
             }
+            if let document,let clip = scroll?.documentVisibleRect {
+                let short = document.bounds.maxY-clip.maxY,up = lastClip.map { clip.minY < $0.minY } ?? false
+                heldNearEnd = (heldNearEnd || up) && short > 1/max(1,document.window?.backingScaleFactor ?? 1)
+                    && NativeScrollVisibility.isAtBottom(content:document.bounds,visible:clip,flipped:true)
+            }
             retainedAnchor = captureAnchor();lastClip = scroll?.documentVisibleRect;schedule()
+        }
+        /// A resize keeps the end in view for a reader who is near it.
+        private func resizeAnchor()->ReadingAnchor? {
+            heldNearEnd ? ReadingAnchor(target:.bottom,bodyOffset:nil) : retainedAnchor ?? captureAnchor()
+        }
+        private static func sameStorage(_ old:[ChatPost],_ new:[ChatPost])->Bool {
+            old.count == new.count && old.withUnsafeBufferPointer { first in new.withUnsafeBufferPointer { first.baseAddress == $0.baseAddress } }
+        }
+        /// Which row opened the sheet cannot be seen from here, so every row drawn at that moment is kept.
+        private func noteSheet() {
+            guard let document,scroll?.window?.attachedSheet != nil else { sheetRows = [];return }
+            if sheetRows.isEmpty { sheetRows = Set(document.containers.keys) }
+        }
+        private func keepsForSheet(_ row:NativeTableTimelineState.Row)->Bool {
+            guard sheetRows.contains(row),let model = parent?.model,let channel = state.scope?.channel,model.canRead(channel) else { return false }
+            // What was opened from a deleted message closes with it, unless somebody has work in it.
+            guard let id = row.messageID,model.deletedPostIDs.contains(id) else { return true }
+            return !model.unfinishedEditors.isEmpty
         }
         private func userScrolled() {
             lastInput = ProcessInfo.processInfo.systemUptime
             editorLease?.readingBeforeEdit = nil
             editorLease?.needsInitialReveal = false
+            // A page shown before its refresh ends already belongs to the reader who scrolls it.
+            if let parent,!parent.inThread,!posts.isEmpty { initial = false;lastLatestRevision = parent.model.latestHistoryScrollRevision }
             adoptUserPosition()
         }
         private func bodyMarker(postID:Int64,in container:Cell)->NativeMessageBodyOrigin.Marker? {
@@ -537,7 +619,7 @@ import SwiftUI
             let clip = scroll.documentVisibleRect
             guard clip.minY.isFinite,clip.height.isFinite,clip.height > 0 else { return nil }
             // Keep the visible message when more history may be appended.
-            if !showsPartialPage, parent?.source.viewingContext != true,
+            if !showsPartialPage, parent?.source.viewingContext != true, !heldNearEnd,
                NativeScrollVisibility.isAtBottom(content:document.bounds,visible:clip,flipped:true) {
                 return ReadingAnchor(target:.bottom,bodyOffset:nil)
             }
@@ -603,6 +685,7 @@ import SwiftUI
             let origins = document.canonicalRows.indices.map { Double(document.rect(ofRow:$0).minY) }
             guard let y = NativeTableTimelineState.target(for:target,rows:document.canonicalRows,origins:origins,viewport:Double(clip.height),document:Double(document.bounds.height)) else { return }
             if gesture,!centered,navigation == nil,Self.springsBack(clip:clip,height:document.bounds.height,target:CGFloat(y)) { return }
+            if anchor == .bottom { heldNearEnd = false }
             scroll.contentView.scroll(to:NSPoint(x:0,y:CGFloat(y)));scroll.reflectScrolledClipView(scroll.contentView)
         }
         /// A trackpad can pull the page past either end for a moment. macOS brings it back smoothly by itself.
@@ -669,7 +752,9 @@ import SwiftUI
             if let request = navigation,valid(request) { restoreNavigation(request) }
             else if let anchor { restoreReading(anchor) }
             reconcile(width:width)
-            if !changed { revealNewEditor() }
+            if !changed { returnToEditor();revealNewEditor() }
+            // Something above grew: the reader is now simply further up.
+            if heldNearEnd,!NativeScrollVisibility.isAtBottom(content:document.bounds,visible:scroll.documentVisibleRect,flipped:true) { heldNearEnd = false }
             lastClip = scroll.documentVisibleRect;retainedAnchor = captureAnchor()
 #if DEBUG
             traceViewport("commit-end",anchor:anchor)
@@ -706,6 +791,12 @@ import SwiftUI
                     orderedRows.insert(row,at:0)
                 } else { orderedRows.append(row) }
             }
+            // Sound goes on while its message is scrolled out of sight, as in other chat apps.
+            if let playing = parent?.model.playingInlineAudioPostIDs,!playing.isEmpty {
+                orderedRows += document.containers.keys.filter { $0.messageID.map(playing.contains) == true && !orderedRows.contains($0) && document.canonicalRows.contains($0) }
+            }
+            noteSheet()
+            orderedRows += sheetRows.filter { document.containers[$0] != nil && keepsForSheet($0) && !orderedRows.contains($0) }
             let wanted = Set(orderedRows)
             for row in Array(document.containers.keys) where !wanted.contains(row) {
                 document.containers.removeValue(forKey:row)?.clear()
@@ -808,6 +899,11 @@ import SwiftUI
             }
             return lease.row
         }
+        private func returnToEditor() {
+            guard let parent,parent.model.parkedEditScrollRequest != nil,parent.model.editorIsOutOfView(inThread:parent.inThread),editorLease != nil else { return }
+            parent.model.parkedEditScrollRequest = nil
+            editorLease?.needsInitialReveal = true;editorLease?.takesKeyboard = true
+        }
         private func revealNewEditor() {
             func editorField(in view: NSView) -> NativeComposerText.SizingScroll? {
                 if let field = view as? NativeComposerText.SizingScroll { return field }
@@ -819,6 +915,7 @@ import SwiftUI
             let frame = field.convert(field.bounds, to: document)
             let clip = scroll.documentVisibleRect
             editorLease?.needsInitialReveal = false
+            if lease.takesKeyboard { editorLease?.takesKeyboard = false;_ = document.window?.makeFirstResponder(field.documentView) }
             guard frame.minY < clip.minY || frame.maxY > clip.maxY else { return }
             // Opening Edit takes precedence over the message that originally
             // centered this page. Subsequent scrolling still belongs to the reader.
@@ -970,6 +1067,17 @@ import SwiftUI
             container.revision = revision;container.width = width;container.needsMeasure = true
             container.host?.frame = container.bounds
         }
+        /// The message box is locked during an edit, so an edit that was scrolled away needs a notice.
+        private func reportHiddenEditor(in document:Document,clip:NSRect) {
+            guard let parent else { return }
+            var hidden:NativeHiddenMessageEditor?
+            if let lease = editorLease,!lease.needsInitialReveal,let index = document.canonicalRows.firstIndex(of:lease.row) {
+                let rect = document.rect(ofRow:index)
+                if rect.intersection(clip).height < min(20,rect.height) { hidden = .init(owner:lease.owner,inThread:parent.inThread) }
+            }
+            guard hidden != nil || parent.model.hiddenMessageEditor?.inThread == parent.inThread,parent.model.hiddenMessageEditor != hidden else { return }
+            parent.model.hiddenMessageEditor = hidden
+        }
         private func reportViewport() {
             guard current(),let parent,let document,let scroll,let scope = state.scope else { return }
             let source = parent.source
@@ -980,7 +1088,12 @@ import SwiftUI
                 return document.rect(ofRow:index).intersects(clip) && document.containers[row]?.host != nil
             } ?? false
             let bottom = lastVisible && NativeScrollVisibility.isAtBottom(content:document.bounds,visible:clip,flipped:true)
-            if lastReportedBottom != bottom { lastReportedBottom = bottom;parent.onBottomChanged(bottom) }
+            // Every new message at the end counts, not only arriving there.
+            let newest = bottom ? (source.items.last ?? source.root)?.id : nil
+            if lastReportedBottom != bottom || newest != lastReportedNewest {
+                lastReportedBottom = bottom;lastReportedNewest = newest;parent.onBottomChanged(bottom)
+            }
+            reportHiddenEditor(in:document,clip:clip)
             var firstVisible: Int64?, messageTop: CGFloat = 0
             defer { if !parent.inThread { parent.paging?.date.show(firstVisible, messageTop: messageTop, model: parent.model, reader: scope.token) } }
             var reported = false

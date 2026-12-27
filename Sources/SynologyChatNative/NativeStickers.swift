@@ -8,6 +8,9 @@ import SwiftUI
     @Published private(set) var error: String?
     private var api: ChatAPIClient?
     @Published private(set) var generation = UUID()
+    @Published private(set) var retries = 0
+    /// After an outage, stickers that could not load are asked for again.
+    func retryMissing() { retries += 1 }
     private var manifest: [String: ChatStickerSprite] = [:]
     private var loadTask: Task<Void, Never>?
     private var spriteTasks: [String: Task<CGImage, Error>] = [:]
@@ -100,7 +103,8 @@ struct NativeStickerImage: View {
             if let loaded, loaded.key == key { Image(nsImage: loaded.image).resizable().interpolation(.high).scaledToFit() }
             else { Image(systemName: "face.smiling").foregroundColor(NativeChatColors.muted) }
         }.frame(width: size, height: size).accessibilityLabel(assets.sticker(name)?.displayName ?? name)
-            .task(id: key) {
+            .task(id: key + ":\(assets.retries)") {
+                if loaded?.key == key { return }
                 guard let image = await assets.image(name), !Task.isCancelled else { return }
                 loaded = (key, image)
             }
@@ -195,6 +199,7 @@ struct NativeStickerPicker: View {
             choose(items[index].name); return true
         }
         selectedSticker = NativeEmojiPickerNavigation.move(selected: current, count: items.count, columns: 3, command: command).map { items[$0].name }
+        NativeAnnouncement.post(items.first { $0.name == selectedSticker }?.displayName)
         return true
     }
 }

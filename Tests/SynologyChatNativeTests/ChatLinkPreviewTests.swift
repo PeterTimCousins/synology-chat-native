@@ -73,7 +73,7 @@ import XCTest
         let valid = try post(links: #"[{"url":"https://example.test/","image_prop":{"width":48,"height":32}}]"#)
         let dimensions = try XCTUnwrap(valid.url_props?.first?.image_prop)
         XCTAssertEqual(dimensions.width,48);XCTAssertEqual(dimensions.height,32);XCTAssertTrue(dimensions.isSmall)
-        for metadata in [#"{"width":0,"height":20}"#,#"{"width":20,"height":-1}"#,#"{"width":16001,"height":1}"#,#"{"width":8000,"height":8000}"#,#"{"width":"48","height":32}"#,#"{"width":1.5,"height":32}"#,#"{"width":48}"#,"[]","null"] {
+        for metadata in [#"{"width":0,"height":20}"#,#"{"width":20,"height":-1}"#,#"{"width":16001,"height":1}"#,#"{"width":8001,"height":8000}"#,#"{"width":"48","height":32}"#,#"{"width":1.5,"height":32}"#,#"{"width":48}"#,"[]","null"] {
             let value = try post(links: "[{\"url\":\"https://example.test/\",\"title\":\"Retained title\",\"image_prop\":\(metadata)}]")
             XCTAssertEqual(value.url_props?.first?.title,"Retained title");XCTAssertNil(value.url_props?.first?.image_prop)
             XCTAssertEqual(value.message,"Synthetic https://example.test/page")

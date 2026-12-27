@@ -39,6 +39,7 @@ struct NativeArchiveAttachmentView:View {
     @State private var saveFailure:String?
     @State private var saved:String?
     @State private var saving = false
+    @State private var transferring = false
     @State private var previewTask:Task<Void,Never>?
     @State private var saveTask:Task<Void,Never>?
     @State private var panel:NSSavePanel?
@@ -51,6 +52,7 @@ struct NativeArchiveAttachmentView:View {
     @State private var password = ""
     @State private var unlockFailure = false
     @State private var pdfRevision = 0
+    @State private var searchingPDF = false
     init(model:NativeChatPreviewModel,kind:ChatArchiveKind,name:String,archive:ChatArchive,post:ChatPost,context:[ChatPost],
          rootID: Int64?, hasOlder: Bool, hasNewer: Bool, loadPage: @escaping (ChatArchivePageDirection, Bool) async throws -> ChatPost?, showMessage: @escaping (ChatPost) -> Void) {
         self.rootID = rootID;self.hasOlder = hasOlder;self.hasNewer = hasNewer;self.loadPage = loadPage
@@ -116,7 +118,7 @@ struct NativeArchiveAttachmentView:View {
                 }
                 .keyboardShortcut("j",modifiers:[.command,.shift])
                 .disabled(!canShowMessage)
-                Button { close() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archived attachment").keyboardShortcut(.cancelAction)
+                Button { close() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archived attachment").keyboardShortcut(searchingPDF ? nil : .cancelAction)
             }.buttonStyle(NativeToolbarButtonStyle()).padding(16)
             Divider()
             ZStack {
@@ -167,7 +169,7 @@ struct NativeArchiveAttachmentView:View {
                 if let saved { Text(saved).font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 if let saveFailure { Text(saveFailure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 Spacer()
-                if saving { ProgressView().controlSize(.small);Button("Cancel save") { saveTask?.cancel();panel?.cancel(nil) } }
+                if saving { ProgressView().controlSize(.small);Button("Cancel save") { NativeCancelSaveClick.perform { saveTask?.cancel();panel?.cancel(nil) } } }
                 else {
                     Button("Save original") { save(open:false) }
                     Button("Save & open") { save(open:true) }
@@ -204,8 +206,8 @@ struct NativeArchiveAttachmentView:View {
         switch value {
         case .quickLook(let document): NativeOfficePreviewView(document:document).id(ObjectIdentifier(document))
         case .text(let text):
-            if current.file_props?.is_snippet == true { NativeCodeEditor(text:.constant(text),filename:filename,editable:false,wrap:wrap,findRequest:findRequest,label:"Archived document text") }
-            else { NativeTextDocumentView(text:text,wrap:wrap,findRequest:findRequest) }
+            if current.file_props?.is_snippet == true { NativeCodeEditor(text:.constant(text),filename:filename,editable:false,wrap:wrap,findRequest:findRequest,label:"Archived document text",searching:$searchingPDF) }
+            else { NativeTextDocumentView(text:text,wrap:wrap,findRequest:findRequest,searching:$searchingPDF) }
         case .media(let media):NativeMediaPlayerView(playback:media,retry:{ load(retrying: true) })
         case .pdf(let pdf):
             if pdf.isLocked {
@@ -216,8 +218,8 @@ struct NativeArchiveAttachmentView:View {
                     Button("Unlock PDF") { unlock(pdf) }
                 }.id(pdfRevision)
             } else {
-                NativeSearchablePDF(document:pdf,command:pdfCommand,page:$page,findRequest:findRequest,openLink:{ url in
-                    guard model.connected,model.accountGeneration == session,model.canReadArchive(archive),let destination = ChatMessageLinks.webURL(url.absoluteString) else { return };NSWorkspace.shared.open(destination)
+                NativeSearchablePDF(document:pdf,command:pdfCommand,page:$page,findRequest:findRequest,searching:$searchingPDF,openLink:{ url in
+                    guard model.accountGeneration == session,model.canReadArchive(archive) else { return };NativePDFLinks.open(url)
                 }).id(ObjectIdentifier(pdf))
             }
         }
@@ -229,7 +231,9 @@ struct NativeArchiveAttachmentView:View {
     private func retireContent() {
         mediaRetryState = nil
         cancelPaging()
-        request = UUID();previewTask?.cancel();saveTask?.cancel();panel?.cancel(nil)
+        request = UUID();previewTask?.cancel();panel?.cancel(nil)
+        // A running save goes on without this window, as in the other viewers. The model says how it ended.
+        if !transferring { saveTask?.cancel() }
         content?.dispose();content = nil;imagePreview.image = nil;password = "";saved = nil;failure = nil;saveFailure = nil;loading = false
     }
     private func unlock(_ pdf:PDFDocument) { unlockFailure = !pdf.unlock(withPassword:password);password = "";pdfRevision += 1 }
@@ -262,7 +266,7 @@ struct NativeArchiveAttachmentView:View {
     private func load(retrying: Bool = false) {
         if !retrying { mediaRetryState = nil }
         else if case .media(let playback) = content { mediaRetryState = playback.retryState }
-        previewTask?.cancel();request = UUID();let id = request,post = current,epoch = model.archiveContentEpoch
+        previewTask?.cancel();request = UUID();let id = request,post = current,epoch = model.archiveContentEpoch(of:archive)
         paused = reduceMotion
         content?.dispose();content = nil;imagePreview.image = nil;failure = nil;saved = nil;saveFailure = nil;page = 1;password = "";unlockFailure = false;pdfCommand = .init()
         let imageFile = model.isArchiveImage(post,archive:archive),kindOfDocument = documentKind
@@ -273,36 +277,41 @@ struct NativeArchiveAttachmentView:View {
             defer { if request == id { loading = false } }
             do {
                 let bytes = try await model.archivedAttachmentPreview(kind:kind,name:name,archive:archive,post:post,maximumBytes:imageFile ? 32 * 1024 * 1024 : kindOfDocument!.limit,expectedAccount:session)
-                try Task.checkCancellation();guard request == id,model.accountGeneration == session,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
+                try Task.checkCancellation();guard request == id,model.accountGeneration == session,model.archiveContentEpoch(of:archive) == epoch,model.canReadArchive(archive) else { return }
                 if imageFile {
                     guard let decoded = try await NativeViewerImage.load(bytes,original:true) else {
                         throw ChatAPIError.invalidResponse
                     }
                     guard !Task.isCancelled,request == id,model.accountGeneration == session,
-                          model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
+                          model.archiveContentEpoch(of:archive) == epoch,model.canReadArchive(archive) else { return }
                     imagePreview.image = decoded
                 } else if let kindOfDocument {
                     let filename = NativeDocumentKind.previewFilename(model.archiveFilename(post, archive: archive), file: post.file_props)
                     let decoded = try await NativeDocumentContent.load(bytes,kind:kindOfDocument,filename:filename,isSnippet:post.file_props?.is_snippet == true)
-                    guard !Task.isCancelled,request == id,model.accountGeneration == session,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { decoded.dispose();return }
-                    if case .media(let media) = decoded, let mediaRetryState { media.restore(mediaRetryState) }
+                    guard !Task.isCancelled,request == id,model.accountGeneration == session,model.archiveContentEpoch(of:archive) == epoch,model.canReadArchive(archive) else { decoded.dispose();return }
+                    if case .media(let media) = decoded {
+                        // The controls of a recording in the conversation are behind this window.
+                        media.onPlay = { [weak model] in model?.pauseRecordings() }
+                        if let mediaRetryState { media.restore(mediaRetryState) }
+                    }
                     content = decoded
                 }
             } catch is CancellationError { }
-            catch { if request == id { failure = (error as? ChatTransferError)?.errorDescription ?? NativeLocalizedStrings.text("Could not preview this archived attachment. Retry or save the original.") } }
+            catch { if request == id { failure = (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("Could not preview this archived attachment. Retry or save the original.") } }
         }
     }
     private func save(open:Bool) {
         guard !saving,model.canOpenArchiveAttachment(current,archive:archive) else { return };cancelPaging();saving = true;saved = nil;saveFailure = nil
-        let post = current,expected = session,epoch = model.archiveContentEpoch
+        let post = current,expected = session,epoch = model.archiveContentEpoch(of:archive)
         saveTask = Task { @MainActor in
-            defer { saving = false;panel = nil;saveTask = nil }
+            defer { saving = false;transferring = false;panel = nil;saveTask = nil }
             let filename = model.archiveFilename(post, archive: archive)
             let proposed = await model.suggestedDownloadDestination(filename: filename)
-            guard !Task.isCancelled, model.accountGeneration == expected, model.archiveContentEpoch == epoch,
+            guard !Task.isCancelled, model.accountGeneration == expected, model.archiveContentEpoch(of:archive) == epoch,
                   current.id == post.id, model.canOpenArchiveAttachment(post, archive: archive) else { return }
             var destination:URL? = proposed
-            if model.downloadPreferences.asksWhereToSave {
+            let asks = model.downloadPreferences.asksWhereToSave
+            if asks {
                 let chooser = NSSavePanel()
                 panel = chooser
                 chooser.title = open ? "Save and open archived attachment" : "Save archived attachment"
@@ -312,13 +321,18 @@ struct NativeArchiveAttachmentView:View {
                 destination = accepted ? chooser.url : nil
             }
             do {
-                try Task.checkCancellation();guard let url = destination,model.accountGeneration == expected,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
-                try await model.saveArchivedAttachment(kind:kind,name:name,archive:archive,post:post,to:url,expectedAccount:expected)
-                try Task.checkCancellation();guard model.accountGeneration == expected,model.archiveContentEpoch == epoch,model.canReadArchive(archive) else { return }
-                saved = "Saved " + url.lastPathComponent
-                if open { await model.openSavedAttachment(at: url, postID: post.id, expectedAccount: expected) }
+                try Task.checkCancellation();guard let url = destination,model.accountGeneration == expected,model.archiveContentEpoch(of:archive) == epoch,model.canReadArchive(archive) else { return }
+                transferring = true
+                let file = try await model.saveArchivedAttachment(kind:kind,name:name,archive:archive,post:post,to:url,chosen:asks,expectedAccount:expected)
+                try Task.checkCancellation();guard model.accountGeneration == expected,model.archiveContentEpoch(of:archive) == epoch,model.canReadArchive(archive) else { return }
+                saved = "Saved " + file.lastPathComponent
+                let note = { @MainActor () -> Void in
+                    guard !asks, let record = model.downloadHistory.first(where: { $0.postID == post.id && $0.state == .saved && $0.destination == file }) else { return }
+                    model.noteSavedDownload(record.id, at: file)
+                }
+                if open { await model.openSavedAttachment(at: file, postID: post.id, expectedAccount: expected, declined: note) } else { note() }
             } catch is CancellationError { }
-            catch { saveFailure = "Could not save the archived attachment. Refresh the archive and try again." }
+            catch { saveFailure = (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("Could not save the archived attachment. Refresh the archive and try again.") }
         }
     }
 }

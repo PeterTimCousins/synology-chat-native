@@ -15,6 +15,8 @@ struct ChatNotificationMessage: Equatable {
     var showsImage = false
     /// The conversation accepts messages, so the notification offers Reply and Mark as Read.
     var allowsReply = false
+    /// Until the conversation is known, a reply to it is never written to disk.
+    var encrypted = true
 
     static func make(event: ChatLiveEvent, preferences: ChatNotificationPreferences?,
                      currentUserID: Int64?, visibleChannelID: Int64?, visibleThreadID: Int64? = nil, channelTitle: String, contentIsEncrypted: Bool = false, now:Date = Date(),accountTimeZone:TimeZone? = nil,personalReminderChannelID:Int64? = nil,language:NativeInterfaceLanguage = NativeInterfaceLanguageRuntime.current,bundle:Bundle? = nil,
@@ -49,6 +51,9 @@ struct ChatNotificationDestination: Equatable {
     let channelID: Int64
     let postID: Int64
     let threadID: Int64?
+    /// Server time of the notified message, or zero.
+    let postTime: Double
+    let encrypted: Bool
 
     init?(userInfo: [AnyHashable: Any]) {
         guard let scope = userInfo["nativeAccountScope"] as? String, ChatNotificationAccountScope.isValid(scope),
@@ -60,6 +65,8 @@ struct ChatNotificationDestination: Equatable {
         guard rawThread.isEmpty || (thread != nil && thread! > 0) else { return nil }
         accountScope = scope; channelID = channel; postID = post
         threadID = thread == post ? nil : thread
+        postTime = (userInfo["nativePostTime"] as? String).flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } ?? 0
+        encrypted = userInfo["nativeEncrypted"] as? String != "0"
     }
 }
 
@@ -115,6 +122,8 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
     private let attentionOverride: (() -> Void)?
     private let applicationIsActive: () -> Bool
     private var readReview = ChatNotificationReadReview()
+    /// Deleted messages, which must not appear when their notification is still being prepared.
+    private var withdrawn: Set<Int64> = []
     var onDelivery: ((NativeNotificationDiagnostic) -> Void)?
     var onOpen: ((ChatNotificationDestination) -> Void)?
     var onReply: ((ChatNotificationDestination, String) -> Void)?
@@ -156,16 +165,18 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
         readReview = .init()
         removeObsoleteDelivered(keepSameAccount: true)
     }
-    func suspendAccount() { authorizationAttempt = UUID(); deliverySession.suspend() }
+    func suspendAccount() { authorizationAttempt = UUID(); deliverySession.suspend(); withdrawn = [] }
 
     /// Install before authentication finishes so a launch triggered by a click can queue its destination.
     func prepareForResponses() {
         if center.delegate !== self { previousDelegate = center.delegate; center.delegate = self; center.setNotificationCategories(Self.categories()) }
     }
 
+    /// macOS has not asked this person yet, so notifications that were on elsewhere are off here.
+    private(set) var neverAsked = false
     func enable(requestPermission: Bool = true) async {
         let attempt = UUID()
-        authorizationAttempt = attempt
+        authorizationAttempt = attempt; neverAsked = false
         do {
             var status = UNAuthorizationStatus.denied
             if let authorizeOverride { status = try await authorizeOverride() ? .authorized : .denied }
@@ -176,7 +187,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
             } else { status = await currentPermission() ?? .notDetermined }
             guard attempt == authorizationAttempt, !Task.isCancelled else { return }
             // macOS was never asked, for example on a new Mac. Asking needs the person's own click.
-            guard status != .notDetermined else { enabled = false; statusState = .disabled; return }
+            guard status != .notDetermined else { enabled = false; statusState = .disabled; neverAsked = true; return }
             if submitOverride == nil { prepareForResponses() }
             // Refused by macOS is not the same as switched off here: delivery resumes once it is allowed.
             enabled = true
@@ -223,7 +234,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
 
     func reset() {
         authorizationAttempt = UUID()
-        deliverySession.reset()
+        deliverySession.reset(); withdrawn = []
         removeObsoleteDelivered(keepSameAccount: false)
     }
 
@@ -261,6 +272,34 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
             let listed = items.map { ChatDeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo, date: $0.date) }
             Task { @MainActor in remove(listed) }
         }
+    }
+
+    /// The sender deleted this message or the first message of this thread, so its text must not stay readable.
+    func withdraw(postID: Int64, channelID: Int64) {
+        withdrawn.insert(postID)
+        guard let scope = deliverySession.scope else { return }
+        func remove(_ items: [ChatDeliveredNotification]) {
+            removeRequests(items.filter { item in
+                guard item.identifier.hasPrefix("native-api:"), let destination = ChatNotificationDestination(userInfo: item.userInfo) else { return false }
+                return destination.accountScope == scope && destination.channelID == channelID && (destination.postID == postID || destination.threadID == postID)
+            }.map(\.identifier))
+        }
+        if let deliveredOverride { Task { remove(await deliveredOverride()) }; return }
+        guard let center = initializedCenter else { return }
+        center.getDeliveredNotifications { items in
+            let listed = items.map { ChatDeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo, date: $0.date) }
+            Task { @MainActor in remove(listed) }
+        }
+    }
+    private func isWithdrawn(_ message: ChatNotificationMessage) -> Bool {
+        withdrawn.contains(message.postID) || message.threadID.map(withdrawn.contains) == true
+    }
+
+    /// VoiceOver does not mention a new row while the person stays in the message box.
+    func announceVisible(_ message: ChatNotificationMessage) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, applicationIsActive(), !isWithdrawn(message), let app = NSApp else { return }
+        NSAccessibility.post(element: app.mainWindow ?? app as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: message.body, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     /// True when the message was read here or on another device since its event arrived.
@@ -318,6 +357,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
             deliveryLog.notice("Notification not submitted: local alerts disabled")
             return
         }
+        guard !isWithdrawn(message) else { return }
         guard let ticket = deliverySession.reserve(postID: message.postID) else {
             deliveryLog.notice("Notification not submitted: account inactive or event already reserved")
             return
@@ -327,11 +367,13 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
         // unread update, so a captured count here could restore stale state.
         content.title = message.title
         content.body = message.body
+        // One group for each conversation in Notification Center.
+        content.threadIdentifier = "\(ticket.scope):\(message.channelID)"
         if message.sound { content.sound = .default }
         if message.allowsReply { content.categoryIdentifier = Self.replyCategory }
         content.userInfo = ["nativeChannelID": String(message.channelID), "nativePostID": String(message.postID),
                             "nativeThreadID": message.threadID.map(String.init) ?? "", "nativeAccountScope": ticket.scope,
-                            "nativePostTime": String(message.postTime), "nativeDeliveryEpoch": ticket.epoch.uuidString]
+                            "nativePostTime": String(message.postTime), "nativeEncrypted": message.encrypted ? "1" : "0", "nativeDeliveryEpoch": ticket.epoch.uuidString]
         let imageFile = image.flatMap(NativeNotificationImage.write)
         if let imageFile, let attachment = try? UNNotificationAttachment(identifier: "image", url: imageFile) { content.attachments = [attachment] }
         let request = UNNotificationRequest(identifier: ticket.identifier, content: content, trigger: nil)
@@ -342,7 +384,7 @@ final class NativeChatNotifications: NSObject, ObservableObject, UNUserNotificat
             do {
                 if let submitOverride { try await submitOverride(request) }
                 else { try await center.add(request) }
-                guard deliverySession.complete(ticket) else { removeRequests([request.identifier]); return }
+                guard deliverySession.complete(ticket), !isWithdrawn(message) else { removeRequests([request.identifier]); return }
                 deliveryLog.notice("Notification accepted by macOS")
                 if isBlocked { await refreshPermission() }
                 bounceDockIcon()

@@ -15,4 +15,12 @@ enum NativeImagePreview {
               ] as CFDictionary) else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
+    /// For pictures of websites anybody can link to: away from the main thread, and nothing the picture viewer would refuse.
+    static func load(_ data: Data, maximumPixelSize: Int = 640) async -> NSImage? {
+        guard !Task.isCancelled, let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= NativeViewerImage.maximumPixels / height else { return nil }
+        return decode(data, maximumPixelSize: maximumPixelSize)
+    }
 }

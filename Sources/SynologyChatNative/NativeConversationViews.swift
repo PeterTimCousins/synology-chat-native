@@ -18,6 +18,7 @@ struct NativeNewConversationView: View {
     @State private var madeChannel = false
     @State private var showsDeactivated = false
     @State private var keysNotice: String?
+    @FocusState private var searchFocused: Bool
     #if DEBUG
     static func renderFixture(model:NativeChatPreviewModel,snapshot:ChatQuickSwitchSnapshot,selected:Set<Int64>,encrypted:Bool,showsDeactivated:Bool = false)->Self {
         var view = Self(model:model);view._showsDeactivated = State(initialValue:showsDeactivated);view._snapshot = State(initialValue:snapshot);view._selected = State(initialValue:selected);view._encrypted = State(initialValue:encrypted);return view
@@ -40,6 +41,7 @@ struct NativeNewConversationView: View {
                 Text("New conversation").nativeDialogTitle();Spacer()
                 Button { load() } label:{ Image(systemName:"arrow.clockwise") }.buttonStyle(NativeToolbarButtonStyle()).accessibilityLabel("Refresh people and conversations").help("Refresh people and conversations").disabled(loading || working)
             }
+            NativeWaitingNotificationNotice(model:model).padding(.horizontal,-20)
             if showsDeactivated || snapshot?.deactivatedConversations().isEmpty == false {
                 Picker("Show",selection:$showsDeactivated) {
                     Text("People").tag(false)
@@ -55,8 +57,8 @@ struct NativeNewConversationView: View {
             }
             HStack(spacing:8) {
                 Image(systemName:"magnifyingglass").foregroundColor(NativeChatColors.muted)
-                TextField("Find a person",text:$query).textFieldStyle(.plain).accessibilityLabel("Find a person")
-            }.padding(10).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator,lineWidth:1)).disabled(loading || working)
+                TextField("Find a person",text:$query).textFieldStyle(.plain).accessibilityLabel("Find a person").focused($searchFocused)
+            }.padding(10).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator,lineWidth:1)).disabled(working)
             if !showsDeactivated {
             Group {
                 if selectedPeople.isEmpty { HStack { Text("Select one or more people").font(.nativeDetail).foregroundColor(NativeChatColors.muted);Spacer() } }
@@ -101,9 +103,9 @@ struct NativeNewConversationView: View {
                 .overlay { if people.isEmpty && !loading { Text(query.isEmpty ? "No people available" : "No matching people").foregroundColor(NativeChatColors.muted).allowsHitTesting(false) } }
             }
             if let recovery = model.conversationStartRecoveryError { Text(recovery).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
-            if !model.pendingConversationStarts.isEmpty { Text("An earlier start needs verification. Refresh checks for its result without sending another request.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if !model.pendingConversationStarts.isEmpty,!working { NativePendingConversationStarts(model:model) }
             if encrypted,let failure = model.encryptedConversationRecoveryError { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
-            if encrypted,!model.pendingEncryptedConversationStarts.isEmpty { Text("An encrypted start needs review. Close this window and use Pending actions before trying again.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if encrypted,!working,!model.pendingEncryptedConversationStarts.isEmpty { Text("An encrypted start needs review. Close this window and use Pending actions before trying again.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
             if selected.count > ChatConversationLimit.maximumPeers { Text(offersChannel ? "Conversations are limited to 9 people, including you. Create a private channel for a larger group." : "Conversations are limited to 9 people, including you. Choose fewer people to continue.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             if snapshot?.isIncomplete == true { NativeIncompleteDestinationsNotice() }
             if let error { Text(error).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
@@ -113,13 +115,16 @@ struct NativeNewConversationView: View {
                 Spacer()
                 Button("Cancel") { task?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
                 if !showsDeactivated {
-                Button(working ? "Opening…" : "Open conversation") { review() }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.defaultAction)
+                Button(working ? "Opening…" : "Open conversation") { review() }.buttonStyle(NativeSendButtonStyle())
+                    // Return ends a search. It must not start a conversation before the person has been picked.
+                    .keyboardShortcut(searchFocused && !query.isEmpty ? nil : .defaultAction)
                     .disabled(selected.isEmpty || snapshot == nil || loading || working || !model.canInteract || model.channelManagementBusy || model.quickSwitcherBusy || encrypted && (!model.pendingEncryptedConversationStarts.isEmpty || model.encryptedConversationRecoveryError != nil))
                 }
             }
         }.padding(20).frame(width: 540, height: 680).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .interactiveDismissDisabled(working)
-            .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; load() }
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:working ? .submission : selected.isEmpty ? nil : .openEditor))
+            .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; searchFocused = true; load() }
             .onDisappear { task?.cancel(); model.conversationLibraryVisible = false }
             .onChange(of: model.accountGeneration) { if $0 != epoch { dismiss() } }
             .onChange(of: model.connected) { if !$0 { dismiss() } }
@@ -227,7 +232,7 @@ struct NativeNewConversationView: View {
         keysNotice = NativeLocalizedStrings.object("Removed because they have not set up Chat encryption: %@", removed.map { model.displayName($0) }.sorted().joined(separator: ", "))
     }
     private func message(_ error: Error) -> String {
-        (error as? ChatTransferError)?.errorDescription ?? (error as? ChatAPIError)?.errorDescription ?? NativeLocalizedStrings.text("Could not verify the conversation. Refresh before trying again.")
+        (error as? ChatTransferError)?.errorDescription ?? (error as? ChatAPIError)?.errorDescription ?? (error as? ChatCryptoError)?.errorDescription ?? NativeLocalizedStrings.text("Could not verify the conversation. Refresh before trying again.")
     }
 }
 
@@ -240,7 +245,7 @@ struct ChatConversationMember: Identifiable {
     }
 
     func matches(_ query: String, format: ChatNameFormat) -> Bool {
-        query.isEmpty || name(format).localizedCaseInsensitiveContains(query)
+        query.isEmpty || name(format).matchesName(query)
             || user.map { ChatNameFormat.matches($0, query: query) } == true
     }
 
@@ -363,7 +368,7 @@ struct NativeConversationMembersView: View {
                         Button("Cancel", role: .cancel) { }
                     } message: { Text("People can only be added to channels. You can review everything before anything changes.") }
             } else if !loading,channel.encrypted,!model.canRead(channel.id) {
-                Text("Unlock this encrypted conversation to add people.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                Text(model.unreadableReason(channel.id,whenLocked:NativeLocalizedStrings.text("Unlock this encrypted conversation to add people."))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
         }.padding(20).frame(width: 460, height: 460).background(NativeChatColors.canvas)
             .foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()

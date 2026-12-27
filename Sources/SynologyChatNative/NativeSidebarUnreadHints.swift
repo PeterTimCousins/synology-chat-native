@@ -33,14 +33,16 @@ enum NativeSidebarUnread {
 struct NativeSidebarUnreadHints: View {
     let rows: [NativeSidebarUnread.Row]
     let expand: (ChatSidebarGroup) -> Void
+    var chooseOpenRow: () -> Void = {}
     @StateObject private var scroller: NativeSidebarScroller
-    init(rows: [NativeSidebarUnread.Row], scroller: NativeSidebarScroller? = nil, expand: @escaping (ChatSidebarGroup) -> Void) {
-        self.rows = rows; self.expand = expand; _scroller = StateObject(wrappedValue: scroller ?? NativeSidebarScroller())
+    init(rows: [NativeSidebarUnread.Row], scroller: NativeSidebarScroller? = nil, chooseOpenRow: @escaping () -> Void = {}, expand: @escaping (ChatSidebarGroup) -> Void) {
+        self.rows = rows; self.expand = expand; self.chooseOpenRow = chooseOpenRow; _scroller = StateObject(wrappedValue: scroller ?? NativeSidebarScroller())
     }
 
     var body: some View {
         ZStack {
             NativeSidebarScrollProbe(scroller: scroller, rows: rows).allowsHitTesting(false).accessibilityHidden(true)
+                .onAppear { scroller.watchClicks(chooseOpenRow) }.onDisappear { scroller.stopWatchingClicks() }
             VStack {
                 if scroller.hints.above != nil { button("Unread mentions above", image: "arrow.up") { scroller.reveal(above: true, expand: expand) } }
                 Spacer(minLength: 0)
@@ -63,7 +65,26 @@ struct NativeSidebarUnreadHints: View {
     private var rows: [NativeSidebarUnread.Row] = []
     private var pending: Int64?
     private var observers: [NSObjectProtocol] = []
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    private var clicks: Any?
+    deinit { observers.forEach(NotificationCenter.default.removeObserver); if let clicks { NSEvent.removeMonitor(clicks) } }
+
+    /// A List does not report a click on the row that is selected already, but takes the keyboard for it.
+    func watchClicks(_ chooseOpenRow: @escaping () -> Void) {
+        stopWatchingClicks()
+        clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            if self?.isOpenRow(at: event.locationInWindow, in: event.window) == true {
+                // After the table has taken the keyboard, and the box that had it has said so.
+                DispatchQueue.main.async { DispatchQueue.main.async(execute: chooseOpenRow) }
+            }
+            return event
+        }
+    }
+    func stopWatchingClicks() { if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil }
+    func isOpenRow(at point: NSPoint, in window: NSWindow?) -> Bool {
+        guard let table, let window, table.window === window, window.attachedSheet == nil else { return false }
+        let place = table.convert(point, from: nil), row = table.row(at: place)
+        return row >= 0 && row == table.selectedRow && table.visibleRect.contains(place)
+    }
 
     func update(_ rows: [NativeSidebarUnread.Row], probe: NSView) {
         self.rows = rows

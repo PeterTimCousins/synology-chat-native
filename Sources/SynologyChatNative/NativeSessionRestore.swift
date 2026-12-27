@@ -38,7 +38,7 @@ enum NativeConnectOutcome: Equatable {
     /// How long a hidden app may wait before it shows that it is not signed in.
     nonisolated static let longestHiddenWait: TimeInterval = 300
 
-    private let watchNetwork: NetworkWatch
+    let watchNetwork: NetworkWatch
     private let sleep: (TimeInterval) async throws -> Void
     private var key = UUID()
     private var task: Task<NativeConnectOutcome, Never>?

@@ -15,8 +15,9 @@ struct NativeApplicationLauncherView:View {
     private var dirty:Bool {snapshot.map {$0.applications.map(\.appname) != applications.map(\.appname)} ?? false}
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            HStack {Text("Synology apps").nativeDialogTitle();Spacer();NativeRefreshButton {if dirty {confirmDiscard = true} else {run()}}.disabled(busy);NativeCloseButton {if dirty {confirmDiscard = true} else {dismiss()}}.disabled(busy)}
+            HStack {Text("Synology apps").nativeDialogTitle();Spacer();NativeRefreshButton {if dirty {confirmDiscard = true} else {run()}}.disabled(busy);NativeCloseButton {if dirty {confirmDiscard = true} else {dismiss()}}.keyboardShortcut(.cancelAction).disabled(busy)}
             Text("Open applications available to your account in your default browser. Use the arrows to arrange this shared Synology launcher.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
+            if model.connectedThroughRelay {Text("Apps can’t be opened over the QuickConnect relay. Connect to your NAS directly to open them.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
             if snapshot != nil {
                 if applications.isEmpty {Label("No applications available",systemImage:"square.grid.2x2").padding(.vertical,24)}
                 else {
@@ -26,7 +27,7 @@ struct NativeApplicationLauncherView:View {
                                 HStack(alignment:.center,spacing:12) {
                                     Image(systemName:Self.symbol(app.appname)).font(.title2).frame(width:30).foregroundColor(NativeChatColors.muted)
                                     VStack(alignment:.leading,spacing:5) {HStack {Text(app.name.isEmpty ? app.appname : app.name).font(.nativeHeading);if let badge = app.badge,badge > 0 {Text(badge > 999 ? "999+" : String(badge)).font(.system(size: 12, weight: .semibold)).padding(.horizontal,7).padding(.vertical,2).background(NativeChatColors.selected).clipShape(Capsule()).accessibilityLabel("\(badge) unread")}};if !app.description.isEmpty {Text(app.description).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(2)}}
-                                    if !model.launcherCanOpen(app) {Text("Open this route from the official client").font(.nativeDetail).foregroundColor(NativeChatColors.warning)}
+                                    if !model.launcherCanOpen(app),!model.connectedThroughRelay {Text("Open this route from the official client").font(.nativeDetail).foregroundColor(NativeChatColors.warning)}
                                     Spacer()
                                     Button {move(index,-1)} label:{Image(systemName:"arrow.up")}.accessibilityLabel("Move \(app.name) up").disabled(busy || index == 0)
                                     Button {move(index,1)} label:{Image(systemName:"arrow.down")}.accessibilityLabel("Move \(app.name) down").disabled(busy || index == applications.count-1)

@@ -95,7 +95,7 @@ struct NativeScheduledCreationRecoveryView:View {
     private func job(_ value:ChatScheduledMessage)->some View {
         VStack(alignment:.leading,spacing:8) {
             Text(model.formattedDate(value.date)).font(.nativeHeading)
-            Text(value.message).textSelection(.enabled)
+            Text(verbatim: ChatMentions.named(value.message, names: model.mentionNames)).textSelection(.enabled)
         }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
     }
     private func load() {

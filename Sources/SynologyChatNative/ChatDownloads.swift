@@ -119,6 +119,10 @@ final class ChatDownloadProgressRelay: @unchecked Sendable {
     private static var usualFolder: URL? { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first }
     var initialFolder: URL? { lastFolder ?? Self.usualFolder }
     var usesOwnFolder: Bool { lastFolder.map { $0.standardizedFileURL.path != Self.usualFolder?.standardizedFileURL.path } == true }
+    var ownFolderIsAvailable: Bool {
+        var directory: ObjCBool = false
+        return lastFolder.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &directory) && directory.boolValue } == true
+    }
     static func standard() -> ChatDownloadPreferences { .init(defaults: .standard) }
     func chooseFolder(_ url: URL) {
         guard ChatSavedDownloadFile.validDestination(url) else { return }
@@ -128,6 +132,8 @@ final class ChatDownloadProgressRelay: @unchecked Sendable {
         let folder = destination.deletingLastPathComponent()
         // Saving to the usual Downloads folder is not a choice of another one.
         guard destination.isFileURL, folder.standardizedFileURL != initialFolder?.standardizedFileURL else { return }
+        // Downloads stands in for a chosen folder that is not connected now.
+        if usesOwnFolder, !ownFolderIsAvailable, folder.standardizedFileURL.path == Self.usualFolder?.standardizedFileURL.path { return }
         chooseFolder(folder)
     }
     func reset() { lastFolder = nil; defaults?.removeObject(forKey: Self.folderKey) }
@@ -155,14 +161,16 @@ enum ChatSavedDownloadFile {
         var stem = name.substring(to: split), suffix = name.substring(from: split)
         var candidate = folder.appendingPathComponent(name as String, isDirectory: false)
         // A second save can begin while the first is still writing its temporary file.
-        let reserved = Set(pending.map { $0.standardizedFileURL })
+        // Most volumes treat "Report" and "report" as one name.
+        func key(_ url: URL) -> String { url.standardizedFileURL.path.precomposedStringWithCanonicalMapping.lowercased() }
+        let reserved = Set(pending.map(key))
         var number = 0
         var copy = ""
         while !Task.isCancelled {
             var entry = stat()
             let exists = lstat(candidate.path, &entry) == 0
             let tooLong = !exists && errno == ENAMETOOLONG
-            if exists || reserved.contains(candidate.standardizedFileURL) {
+            if exists || reserved.contains(key(candidate)) {
                 number += 1
                 copy = number == 1 ? " copy" : " copy " + String(number)
             } else if tooLong, !stem.isEmpty || !suffix.isEmpty {

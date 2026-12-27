@@ -38,6 +38,7 @@ struct ChatReactionKind: Hashable, Identifiable, CaseIterable, RawRepresentable 
     private static let byName = Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0) })
     static func matching(query: String, category: String?, skinTone: Int) -> [Self] {
         let words = query.lowercased().replacingOccurrences(of: ":", with: "").split(whereSeparator: { $0.isWhitespace || $0 == "_" })
+        if words.isEmpty, query.contains(where: { !$0.isWhitespace }) { return [] }
         return allCases.filter { value in
             if !words.isEmpty { return words.allSatisfy { value.rawValue.contains($0) || value.displayName.lowercased().contains($0) } }
             return (category == nil || value.category == category) &&
@@ -63,6 +64,11 @@ struct ChatReactionKind: Hashable, Identifiable, CaseIterable, RawRepresentable 
         return visible.sorted {
             $0.offset == $1.offset ? $0.kind.rawValue < $1.kind.rawValue : $0.offset < $1.offset
         }.map(\.kind)
+    }
+    /// Whether Return takes the first suggestion. ":D", ":o" and "Room:A" are ordinary text, and a name has to begin as typed.
+    static func isUnfinishedName(_ query: String, after text: Substring, suggestions: [Self]) -> Bool {
+        guard query.count > 1, query == query.lowercased(), text.last.map({ $0.isLetter || $0.isNumber }) != true else { return false }
+        return suggestions.first?.rawValue.hasPrefix(query) == true
     }
     static func visibleInlineEmoji(named name: String) -> Self? {
         guard let kind = byName[name.lowercased()], kind.category != "flags" else { return nil }

@@ -16,8 +16,8 @@ final class ChatHashtagCompletionTests: XCTestCase {
         XCTAssertNotNil(trigger("#" + String(repeating: "👀", count: 16)))
         XCTAssertNil(trigger("#" + String(repeating: "👀", count: 17)))
     }
-    func testCodeAndLinkLabelsNeverSuggestTags() {
-        for value in ["`#topic", "``#topic", "```swift\n` #topic", "[a #topic"] { XCTAssertNil(trigger(value), value) }
+    func testCodeNeverSuggestsTags() {
+        for value in ["`#topic", "``#topic", "```swift\n` #topic"] { XCTAssertNil(trigger(value), value) }
         XCTAssertNotNil(trigger("```swift\n` literal\n``` #topic"))
     }
     func testReplacementPreservesUnicodeAndSuffixAtMidTokenCaret() throws {

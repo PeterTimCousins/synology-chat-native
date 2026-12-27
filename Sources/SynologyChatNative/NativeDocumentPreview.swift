@@ -8,13 +8,18 @@ enum NativeDocumentKind:Equatable {
     var isMedia:Bool { self == .audio || self == .video }
     static func forAttachment(_ file: ChatFileProperties?, filename: String) -> Self? {
         if file?.is_snippet == true { return .text }
+        // TypeScript and TV recordings share this ending.
+        if (filename as NSString).pathExtension.lowercased() == "ts",
+           file?.mediaType?.hasPrefix("video/") == true || (file?.size ?? 0) > Int64(Self.text.limit) { return nil }
         return forFilename(previewFilename(filename, file: file))
     }
 
     /// Use the NAS format for decoding an extensionless attachment, keeping its
     /// original name for display and export.
     static func previewFilename(_ filename: String, file: ChatFileProperties?) -> String {
-        guard (filename as NSString).pathExtension.isEmpty else { return filename }
+        // "Scan 2026.12.24" and "Minutes v1. final" have a dot, but no type.
+        let ending = (filename as NSString).pathExtension
+        guard ending.isEmpty || ending.contains(" ") || ending.utf8.allSatisfy({ (48...57).contains($0) }) else { return filename }
         switch file?.mediaType {
         case "pdf", "application/pdf": return "attachment.pdf"
         case "txt", "text/plain": return "attachment.txt"
@@ -31,7 +36,7 @@ enum NativeDocumentKind:Equatable {
         if NativeOfficePreviewFormat.supportedExtensions.contains(ext) { return .quickLook }
         if ["mp4","m4v","mov","webm"].contains(ext) { return .video }
         if ["mp3","m4a","aac","wav","aif","aiff","flac","ogg","opus","caf"].contains(ext) { return .audio }
-        if ["txt","md","csv","tsv","log","json","xml","yaml","yml","ini","conf","swift","js","css","html","py","sql"].contains(ext) { return .text }
+        if ["txt","md","csv","tsv","log","json","xml","yaml","yml","ini","conf","swift","js","css","html","py","sql","go","rs","sh","bash","zsh","ts","tsx","jsx","rb","java","c","h","cc","cpp","hpp","cs","kt","kts","php","m","mm","pl","lua","r","dart","scala","vue","scss","less","toml","cfg","properties","env","gradle","bat","ps1","diff","patch","rst","tex","srt","vtt","graphql","proto"].contains(ext) { return .text }
         return nil
     }
 }
@@ -83,6 +88,7 @@ struct NativeDocumentPreview:View {
     @State private var password = ""
     @State private var unlockFailure:String?
     @State private var unlockRevision = UUID()
+    @State private var searchingPDF = false
     var body:some View {
         GeometryReader { geometry in
         VStack(spacing:0) {
@@ -116,7 +122,7 @@ struct NativeDocumentPreview:View {
                     .accessibilityLabel("Open PDF in new window").help("Open PDF in new window")
                     .keyboardShortcut("o", modifiers: .command)
                 }
-                Button { model.closeDocumentPreview() } label: { Image(systemName:"xmark") }.accessibilityLabel(kind?.isMedia == true ? "Close media player" : "Close document").keyboardShortcut(.cancelAction)
+                Button { model.closeDocumentPreview() } label: { Image(systemName:"xmark") }.accessibilityLabel(kind?.isMedia == true ? "Close media player" : "Close document").keyboardShortcut(searchingPDF ? nil : .cancelAction)
                 }.fixedSize(horizontal:true,vertical:false)
             }.buttonStyle(NativeToolbarButtonStyle()).padding(16)
             Divider().overlay(NativeChatColors.separator)
@@ -134,8 +140,8 @@ struct NativeDocumentPreview:View {
                     case .quickLook(let document): NativeOfficePreviewView(document:document).id(ObjectIdentifier(document))
                     case .media(let media):NativeMediaPlayerView(playback:media,retry:{ model.retryDocumentPreview() })
                     case .text(let text):
-                        if model.documentPreviewPost?.file_props?.is_snippet == true { NativeCodeEditor(text:.constant(text),filename:model.documentPreviewPost.map(model.attachmentName) ?? "Untitled.txt",editable:false,wrap:wrap,findRequest:findRequest,label:"Document text") }
-                        else { NativeTextDocumentView(text:text,wrap:wrap,findRequest:findRequest) }
+                        if model.documentPreviewPost?.file_props?.is_snippet == true { NativeCodeEditor(text:.constant(text),filename:model.documentPreviewPost.map(model.attachmentName) ?? "Untitled.txt",editable:false,wrap:wrap,findRequest:findRequest,label:"Document text",searching:$searchingPDF) }
+                        else { NativeTextDocumentView(text:text,wrap:wrap,findRequest:findRequest,searching:$searchingPDF) }
                     case .pdf(let pdf):
                         if pdf.isLocked {
                             VStack(spacing:14) {
@@ -146,15 +152,16 @@ struct NativeDocumentPreview:View {
                                 Button("Unlock PDF") { unlock(pdf) }.buttonStyle(NativeSendButtonStyle())
                             }.id(unlockRevision)
                         } else {
-                            NativeSearchablePDF(document:pdf,command:pdfCommand,page:$page,findRequest:findRequest,openLink:{ url in
-                                guard let post = model.documentPreviewPost,model.connected,model.canRead(post.channel_id),let destination = ChatMessageLinks.webURL(url.absoluteString) else { return }
-                                NSWorkspace.shared.open(destination)
+                            NativeSearchablePDF(document:pdf,command:pdfCommand,page:$page,findRequest:findRequest,searching:$searchingPDF,openLink:{ url in
+                                guard let post = model.documentPreviewPost,model.canRead(post.channel_id) else { return }
+                                NativePDFLinks.open(url)
                             }).id(ObjectIdentifier(pdf))
                         }
                     }
                 }
             }
             Divider().overlay(NativeChatColors.separator)
+            if let post = model.documentPreviewPost { NativeSaveResult(post:post,model:model).padding(.horizontal,16).padding(.top,8) }
             HStack(spacing:12) {
                 if let post = model.documentPreviewPost {
                     Text(verbatim: model.plainMessageText(post)).font(.nativeDetail).foregroundColor(NativeChatColors.muted).lineLimit(2)
@@ -162,7 +169,7 @@ struct NativeDocumentPreview:View {
                     HStack(spacing:12) {
                     if model.downloading.contains(post.id) {
                         ProgressView().controlSize(.small)
-                        Button("Cancel save") { model.cancelDownload(postID:post.id) }
+                        Button("Cancel save") { NativeCancelSaveClick.perform { model.cancelDownload(postID:post.id) } }
                     } else {
                         Group {
                             Button("Save original") { Task { await model.saveAttachment(post) } }
@@ -241,6 +248,22 @@ class NativeTextReaderScrollView: NSScrollView {
     /// The page reaches under the title bar. macOS would otherwise reserve space for it here and hide the content.
     override var automaticallyAdjustsContentInsets: Bool { get { false } set { super.automaticallyAdjustsContentInsets = false } }
     private var dragPosition: NativeTextReadingPosition?
+    /// Told a moment later, because the bar can open while SwiftUI is updating.
+    var searching: Binding<Bool>?
+    override var isFindBarVisible: Bool {
+        didSet { if isFindBarVisible != oldValue { reportSearching(isFindBarVisible) } }
+    }
+    func reportSearching(_ value: Bool) {
+        guard let searching else { return }
+        DispatchQueue.main.async { if searching.wrappedValue != value { searching.wrappedValue = value } }
+    }
+    /// Escape in the text closes the search first. False when there is none.
+    func closeFindBar() -> Bool {
+        guard isFindBarVisible, let view = documentView as? NSTextView else { return false }
+        let action = NSMenuItem(); action.tag = NSTextFinder.Action.hideFindInterface.rawValue
+        view.performTextFinderAction(action)
+        return true
+    }
 
     private var wrappedReader: NSTextView? {
         guard let view = documentView as? NSTextView, !view.isEditable,
@@ -278,14 +301,22 @@ class NativeTextReaderScrollView: NSScrollView {
     }
 }
 
+private final class NativeReaderTextView: NSTextView {
+    override func cancelOperation(_ sender: Any?) {
+        if (enclosingScrollView as? NativeTextReaderScrollView)?.closeFindBar() != true { nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender) }
+    }
+}
+
 struct NativeTextDocumentView:NSViewRepresentable {
     let text:String
     let wrap:Bool
     let findRequest:Int
+    var searching:Binding<Bool>? = nil
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context:Context) -> NSScrollView {
         let scroll = NativeTextReaderScrollView();scroll.drawsBackground = false;scroll.hasVerticalScroller = true;scroll.hasHorizontalScroller = true;scroll.autohidesScrollers = true
-        let view = NSTextView();view.isEditable = false;view.isSelectable = true;view.isRichText = false;view.drawsBackground = false
+        scroll.searching = searching
+        let view = NativeReaderTextView();view.isEditable = false;view.isSelectable = true;view.isRichText = false;view.drawsBackground = false
         view.font = .monospacedSystemFont(ofSize:13,weight:.regular);view.textColor = NSColor.labelColor;view.textContainerInset = NSSize(width:20,height:20)
         view.isVerticallyResizable = true;view.maxSize = NSSize(width:CGFloat.greatestFiniteMagnitude,height:CGFloat.greatestFiniteMagnitude)
         view.usesFindBar = true;view.string = text;view.setAccessibilityLabel("Document text")
@@ -331,7 +362,10 @@ struct NativeTextDocumentView:NSViewRepresentable {
         }
     }
 
-    static func dismantleNSView(_ scroll:NSScrollView,coordinator:Coordinator) { (scroll.documentView as? NSTextView)?.string = "" }
+    static func dismantleNSView(_ scroll:NSScrollView,coordinator:Coordinator) {
+        (scroll as? NativeTextReaderScrollView)?.reportSearching(false)
+        (scroll.documentView as? NSTextView)?.string = ""
+    }
     final class Coordinator { var findRequest = 0 }
 }
 
@@ -460,6 +494,7 @@ private final class NativeAttachmentPDFView: PDFView, PDFPageOverlayViewProvider
     }
 
     func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> NSView? {
+        NativePDFDocumentView.lockForms(on: page)
         let outline = NativePDFFindOutline()
         outline.reader = view
         outline.page = page
@@ -530,7 +565,12 @@ struct NativePDFDocumentView:NSViewRepresentable {
         displayDocument(in: view)
         return view
     }
+    /// Only the original file can be saved from here, so a form does not take text it would lose.
+    static func lockForms(on page: PDFPage) {
+        for field in page.annotations where field.type == PDFAnnotationSubtype.widget.rawValue.replacingOccurrences(of: "/", with: "") && !field.isReadOnly { field.isReadOnly = true }
+    }
     private func displayDocument(in view: PDFView) {
+        if let document, !document.isLocked, document.pageCount > 0, let first = document.page(at: min(max(1, initialPage), document.pageCount) - 1) { Self.lockForms(on: first) }
         view.document = document
         view.autoScales = true
         guard let document, document.pageCount > 0,

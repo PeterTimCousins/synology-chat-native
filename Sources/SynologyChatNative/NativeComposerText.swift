@@ -18,7 +18,8 @@ enum ChatComposerEdit {
         let range = valid ?? text.endIndex..<text.endIndex
         let prefix = text[..<range.lowerBound]; let suffix = text[range.upperBound...]
         let before = separated && prefix.last.map({ !$0.isWhitespace }) == true ? " " : ""
-        let after = separated && (suffix.first.map({ !$0.isWhitespace }) ?? true) ? " " : ""
+        // A line break ends the line being written; the insertion point stays in front of it.
+        let after = separated && (suffix.first.map({ !$0.isWhitespace || $0.isNewline }) ?? true) ? " " : ""
         let value = before + token + after
         let edited = String(prefix) + value + String(suffix)
         let existingSeparator = separated && after.isEmpty && suffix.first?.isWhitespace == true ? String(suffix.first!).utf16.count : 0
@@ -42,6 +43,8 @@ struct NativeComposerText: NSViewRepresentable {
         fileprivate weak var view: ComposerTextView?
         /// The height that an inline editor's field had last.
         var fieldHeight: CGFloat?
+
+        var hasKeyboard: Bool { view.map { $0.window?.firstResponder === $0 } ?? false }
 
         /// AppKit can hold provisional input before the draft binding receives it.
         var markedSource: String? {
@@ -124,6 +127,8 @@ struct NativeComposerText: NSViewRepresentable {
     var literalHighlights: LiteralHighlights?
     var resolvePastedMentions: ((String, NSRange, Int) -> ChatExactMentions.PastedMentions?)?
     var typedMentions: ((String, Int) -> [ChatExactMentions.TypedMention])?
+    /// Copied people arrive as the names that were visible, never as "@u:12".
+    var pastesPlainNames = false
     var acceptsInput: () -> Bool = { true }
     var editorTarget: EditorTarget?
     var onAttachmentInput:((NativeComposerAttachmentInput)->Void)? = nil
@@ -131,11 +136,16 @@ struct NativeComposerText: NSViewRepresentable {
     var onSubmit: (() -> Void)? = nil
     /// Dialog fields leave Tab to keyboard navigation.
     var tabMovesFocus = false
+    /// The text is one line: Return never adds another, not even with Shift.
+    var returnAlwaysSubmits = false
     var onCompletionKey: ((NativeComposerCompletionKey) -> Bool)? = nil
     var onClosingEmoji: ((String, NSRange) -> (NSRange, ChatReactionKind)?)? = nil
     var onHeightChanged:((CGFloat)->Void)? = nil
     @Environment(\.isEnabled) private var enabled
     @AppStorage(NativeDesktopPreferences.checksSpellingKey) private var checksSpelling = true
+    @AppStorage(NativeDesktopPreferences.correctsSpellingKey) private var correctsSpelling = false
+    @AppStorage(NativeDesktopPreferences.smartQuotesKey) private var smartQuotes = false
+    @AppStorage(NativeDesktopPreferences.smartDashesKey) private var smartDashes = false
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView {
         makeComposerView(coordinator:context.coordinator)
@@ -147,14 +157,18 @@ struct NativeComposerText: NSViewRepresentable {
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         let view = ComposerTextView(frame: .zero)
         view.isRichText = false; view.isEditable = enabled; view.allowsUndo = true; view.drawsBackground = false
-        view.isAutomaticQuoteSubstitutionEnabled = false; view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false; view.isContinuousSpellCheckingEnabled = checksSpelling
+        applySubstitutions(to: view); view.isContinuousSpellCheckingEnabled = checksSpelling
+        view.onSubstitutionsChanged = { [weak coordinator, weak view] in
+            guard let parent = coordinator?.parent, let view else { return }
+            parent.correctsSpelling = view.isAutomaticSpellingCorrectionEnabled
+            parent.smartQuotes = view.isAutomaticQuoteSubstitutionEnabled; parent.smartDashes = view.isAutomaticDashSubstitutionEnabled
+        }
         view.onSpellCheckingChanged = { [weak coordinator] checks in coordinator?.parent.checksSpelling = checks }
         view.submitAction = { [weak coordinator] in
             guard let coordinator, coordinator.parent.enabled else { return nil }
             return coordinator.parent.onSubmit
         }
-        view.tabMovesFocus = tabMovesFocus
+        view.tabMovesFocus = tabMovesFocus; view.returnAlwaysSubmits = returnAlwaysSubmits
         view.font = .systemFont(ofSize: 14); view.textColor = NSColor.labelColor
         view.insertionPointColor = .labelColor; view.textContainerInset = NSSize(width: 4, height: 4)
         view.isVerticallyResizable = true; view.isHorizontallyResizable = false
@@ -162,7 +176,7 @@ struct NativeComposerText: NSViewRepresentable {
         view.textContainer?.widthTracksTextView = true
         view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         view.displaysInlineEmoji = onClosingEmoji != nil || editorTarget != nil
-        view.mentionNames = mentionNames
+        view.mentionNames = mentionNames; view.pastesPlainNames = pastesPlainNames
         view.literalHighlights = { [weak coordinator] source, allowsMultiword in
             coordinator?.parent.literalHighlights?(source, allowsMultiword) ?? []
         }
@@ -197,7 +211,7 @@ struct NativeComposerText: NSViewRepresentable {
             let source = projection?.source ?? view.string
             guard source.utf8.elementsEqual(coordinator.parent.text.utf8) else { return }
             let selection = projection?.sourceRange(view.selectedRange()) ?? view.selectedRange()
-            let edit = ChatComposerEdit.format(style, text: source, selection: selection)
+            let edit = ChatComposerEdit.format(style, text: source, selection: selection, names: view.mentionNames)
             coordinator.parent.text = edit.text; coordinator.parent.selection = edit.selection
             coordinator.parent.focused.wrappedValue = true
         }
@@ -209,12 +223,17 @@ struct NativeComposerText: NSViewRepresentable {
         coordinator.configureHeightReporter(scroll:scroll,view:view)
         return scroll
     }
+    private func applySubstitutions(to view: ComposerTextView) {
+        if view.isAutomaticSpellingCorrectionEnabled != correctsSpelling { view.isAutomaticSpellingCorrectionEnabled = correctsSpelling }
+        if view.isAutomaticQuoteSubstitutionEnabled != smartQuotes { view.isAutomaticQuoteSubstitutionEnabled = smartQuotes }
+        if view.isAutomaticDashSubstitutionEnabled != smartDashes { view.isAutomaticDashSubstitutionEnabled = smartDashes }
+    }
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         coordinator.detachHeightReporter()
         guard let view = scroll.documentView as? ComposerTextView else { return }
         if coordinator.parent.editorTarget?.view === view { coordinator.parent.editorTarget?.view = nil }
         view.acceptsInput = { false }
-        view.submitAction = { nil }; view.followDraft = nil; view.onSpellCheckingChanged = nil
+        view.submitAction = { nil }; view.followDraft = nil; view.onSpellCheckingChanged = nil; view.onSubstitutionsChanged = nil
         view.onClosingEmoji = nil; view.onCompletionKey = nil; view.delegate = nil; view.onFocusChanged = nil; view.onFormat = nil;view.onAttachmentInput = nil;view.unregisterDraggedTypes()
         view.undoManager?.removeAllActions(); view.string = ""
     }
@@ -232,6 +251,7 @@ struct NativeComposerText: NSViewRepresentable {
         context.coordinator.heldText = ""
         context.coordinator.shownText = text
         if view.isContinuousSpellCheckingEnabled != checksSpelling { view.isContinuousSpellCheckingEnabled = checksSpelling }
+        applySubstitutions(to: view)
         let namesChanged = view.mentionNames != mentionNames
         view.mentionNames = mentionNames
         var projection = view.emojiProjection
@@ -372,6 +392,16 @@ struct NativeComposerText: NSViewRepresentable {
         func textDidEndEditing(_ notification: Notification) { if !updating { parent.focused.wrappedValue = false } }
     }
     final class SizingScroll:NSScrollView {
+        /// Inside a list, a field with nothing more to scroll must not hold the wheel.
+        override func scrollWheel(with event: NSEvent) {
+            let delta = event.scrollingDeltaY
+            if abs(delta) > abs(event.scrollingDeltaX), let parent = superview?.enclosingScrollView {
+                let bounds = contentView.constrainBoundsRect(contentView.bounds)
+                let next = contentView.constrainBoundsRect(bounds.offsetBy(dx: 0, dy: delta > 0 ? -1 : 1))
+                if abs(next.minY - bounds.minY) <= 0.5 / (window?.backingScaleFactor ?? 1) { return parent.scrollWheel(with: event) }
+            }
+            super.scrollWheel(with: event)
+        }
         /// The page reaches under the title bar. macOS would otherwise reserve space for it here and hide the content.
         override var automaticallyAdjustsContentInsets: Bool { get { false } set { super.automaticallyAdjustsContentInsets = false } }
         var onSizingLayout:(()->Void)?
@@ -399,11 +429,16 @@ struct NativeComposerText: NSViewRepresentable {
         /// The current send or save action while Return submits, otherwise nil.
         var submitAction: () -> (() -> Void)? = { nil }
         var tabMovesFocus = false
+        var returnAlwaysSubmits = false
         var onSpellCheckingChanged: ((Bool) -> Void)?
         override func toggleContinuousSpellChecking(_ sender: Any?) {
             super.toggleContinuousSpellChecking(sender)
             onSpellCheckingChanged?(isContinuousSpellCheckingEnabled)
         }
+        var onSubstitutionsChanged: (() -> Void)?
+        override func toggleAutomaticSpellingCorrection(_ sender: Any?) { super.toggleAutomaticSpellingCorrection(sender); onSubstitutionsChanged?() }
+        override func toggleAutomaticQuoteSubstitution(_ sender: Any?) { super.toggleAutomaticQuoteSubstitution(sender); onSubstitutionsChanged?() }
+        override func toggleAutomaticDashSubstitution(_ sender: Any?) { super.toggleAutomaticDashSubstitution(sender); onSubstitutionsChanged?() }
         // A menu can change the active editor before SwiftUI updates isEditable.
         // Consult its current owner at AppKit's text mutation boundary as well.
         var acceptsInput: () -> Bool = { true }
@@ -412,6 +447,7 @@ struct NativeComposerText: NSViewRepresentable {
         private var applyingCandidate = false
         private var hasNativeEdit = false
         var mentionNames: [Int64: String] = [:]
+        var pastesPlainNames = false
         var literalHighlights: LiteralHighlights?
 
         /// A visual attribute keeps text editing and selection at native UTF-16
@@ -605,6 +641,28 @@ struct NativeComposerText: NSViewRepresentable {
                 }
             }
         }
+        /// The selected text with its exact people, when it names any.
+        private var copiedDraft: NativeDraftPasteboard? {
+            guard let projection = emojiProjection, !projection.cutsMention(selectedRange()) else { return nil }
+            let source = (projection.source as NSString).substring(with: projection.sourceRange(selectedRange()))
+            return NativeDraftPasteboard(source: source, names: mentionNames)
+        }
+        override var writablePasteboardTypes: [NSPasteboard.PasteboardType] {
+            super.writablePasteboardTypes + (copiedDraft == nil ? [] : [NativeDraftPasteboard.type])
+        }
+        override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            guard type == NativeDraftPasteboard.type else { return super.writeSelection(to: pasteboard, type: type) }
+            return copiedDraft?.write(to: pasteboard) ?? false
+        }
+        /// People copied from this app, if every one of them would show as a name where the text is pasted.
+        private func pastedMentions(_ pasteboard: NSPasteboard) -> String? {
+            guard !pastesPlainNames, !hasMarkedText(), let source = NativeDraftPasteboard.read(from: pasteboard, names: mentionNames), let projection = emojiProjection else { return nil }
+            let range = projection.sourceRange(selectedRange())
+            let result = NativeComposerTokens.display((projection.source as NSString).replacingCharacters(in: range, with: source), attributes: plainAttributes, mentionNames: mentionNames)
+            var people = 0
+            ChatMentions.forEachPerson(in: source) { _, _ in people += 1 }
+            return NativeComposerTokens(result).mentionCount(in: NSRange(location: range.location, length: source.utf16.count)) == people ? source : nil
+        }
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
             followDraft?()
             guard canReceiveInput else { return false }
@@ -612,7 +670,7 @@ struct NativeComposerText: NSViewRepresentable {
             guard type == .string || type.rawValue == "NSStringPboardType" else {
                 return super.readSelection(from: pasteboard, type: type)
             }
-            guard let value = pasteboard.string(forType: type) else { return false }
+            guard let value = pastedMentions(pasteboard) ?? pasteboard.string(forType: type) else { return false }
             guard !value.isEmpty else { return true }
             // Synology's message field normalizes clipboard text before replacing the selection.
             let pasted = value.replacingOccurrences(of: "\u{00a0}", with: " ", options: .literal)
@@ -635,7 +693,7 @@ struct NativeComposerText: NSViewRepresentable {
                 let replaced = resolved == nil && expected.utf8.elementsEqual(next.source.utf8) ? range : nil
                 let display = NativeComposerTokens.display(resolved?.text ?? next.source, attributes: plainAttributes, preserving: storage,
                                                           replacing: replaced, excludingMentionSelection: selectedRange(), mentionNames: mentionNames)
-                replacePresentationWithUndo(display, selection: NativeComposerTokens(display).displayRange(resolved?.selection ?? caret))
+                replacePresentationWithUndo(NativeComposerTokens.usingKnownSpelling(display), selection: NativeComposerTokens(display).displayRange(resolved?.selection ?? caret))
                 var accepted = resolved?.multiwordRanges ?? []
                 let delta = (resolved?.text.utf16.count ?? next.source.utf16.count) - next.source.utf16.count
                 for span in spans {
@@ -693,7 +751,8 @@ struct NativeComposerText: NSViewRepresentable {
                 // prepare. Accept only the copy we can still stage at release.
                 guard sender.draggingSourceOperationMask.contains(.copy),
                       attachmentDragOperation(sender.draggingPasteboard) == .copy else { return false }
-                onAttachmentInput?(NativeComposerAttachmentReader.read(sender.draggingPasteboard))
+                onAttachmentInput?(NativePromisedFiles(sender.draggingPasteboard).map(NativeComposerAttachmentInput.promised)
+                    ?? NativeComposerAttachmentReader.read(sender.draggingPasteboard))
                 return true
             }
             return super.performDragOperation(sender)
@@ -759,8 +818,8 @@ struct NativeComposerText: NSViewRepresentable {
             guard [36, 76].contains(event.keyCode), isEditable, !hasMarkedText(), acceptsInput(),
                   let submit = submitAction() else { return false }
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if modifiers == .shift { insertNewline(nil); return true }
-            guard modifiers.isEmpty else { return false }
+            if modifiers == .shift, !returnAlwaysSubmits { insertNewline(nil); return true }
+            guard modifiers.isEmpty || modifiers == .shift else { return false }
             // Holding the key down must not submit text typed after the first press.
             if !event.isARepeat { submit() }
             return true

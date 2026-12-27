@@ -89,13 +89,21 @@ extension ChatAPIClient {
     /// the recovery record before dispatch, including any failed readback.
     func createCalendarTask(_ draft: ChatCalendarTaskDraft, list: ChatCalendar, owner: String,
                             checkSession: () throws -> Void = {}) async throws -> ChatCalendarTask {
+        try await confirmCalendarTask(sendCalendarTask(draft, list: list), draft, list: list, owner: owner, checkSession: checkSession)
+    }
+    /// Only this request creates something. A refused check afterwards does not mean that nothing was created.
+    func sendCalendarTask(_ draft: ChatCalendarTaskDraft, list: ChatCalendar) async throws -> Int64 {
         struct Receipt: Decodable { let evt_id: Int64 }
         let receipt: Receipt = try await perform(requestForCall(api: "SYNO.Cal.Todo", method: "create", version: 5, parameters: draft.parameters(list: list)))
+        return receipt.evt_id
+    }
+    func confirmCalendarTask(_ id: Int64, _ draft: ChatCalendarTaskDraft, list: ChatCalendar, owner: String,
+                             checkSession: () throws -> Void = {}) async throws -> ChatCalendarTask {
         try checkSession()
-        guard receipt.evt_id > 0 else { throw ChatAPIError.invalidResponse }
-        let task: ChatCalendarTask = try await perform(requestForCall(api: "SYNO.Cal.Todo", method: "get", version: 5, parameters: ["evt_id": .integer(receipt.evt_id)]))
+        guard id > 0 else { throw ChatAPIError.invalidResponse }
+        let task: ChatCalendarTask = try await perform(requestForCall(api: "SYNO.Cal.Todo", method: "get", version: 5, parameters: ["evt_id": .integer(id)]))
         try checkSession()
-        guard task.evt_id == receipt.evt_id, try task.matches(draft, list: list, owner: owner) else { throw ChatAPIError.invalidResponse }
+        guard task.evt_id == id, try task.matches(draft, list: list, owner: owner) else { throw ChatAPIError.invalidResponse }
         return task
     }
 }

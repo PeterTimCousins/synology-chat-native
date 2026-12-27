@@ -176,9 +176,9 @@ import SwiftUI
         XCTAssertEqual(model.selection, 25, "A channel made from another form does not take over the window")
         server.refuse = ["invite": 105]
         do { try await model.addPeople([try user(20, model)], to: made); XCTFail("Accepted a refused invitation") } catch { XCTAssertFalse(model.addingFailure(error).isEmpty) }
-        XCTAssertNotNil(model.pendingInvitations[made.id])
-        do { try await model.addPeople([try user(20, model)], to: made); XCTFail("Repeated an unconfirmed invitation") } catch { }
-        XCTAssertEqual(server.writes.map(\.method), ["create", "join", "invite"])
+        XCTAssertNil(model.pendingInvitations[made.id], "A clear refusal is not an unconfirmed invitation")
+        do { try await model.addPeople([try user(20, model)], to: made); XCTFail("Accepted a refused invitation") } catch { }
+        XCTAssertEqual(server.writes.map(\.method), ["create", "join", "invite", "invite"])
         _ = try await renderEvidence(NativeCreateChannelView.renderFixture(model: model, encrypted: false, created: made, addFailure: "Membership could not be confirmed."), name: "channel-created-partial", width: 520, height: 260)
     }
     func testEncryptedChannelKeepsOnlyPeopleWithKeysAndSealsTheKeyForThem() async throws {
@@ -230,7 +230,8 @@ import SwiftUI
             let review = try await model.invitationSnapshot(channelID: 23)
             do { try await model.archiveThenInvite([30], channelID: 23, reviewed: review); XCTFail("Invited without a confirmed archive") } catch { }
             do { try await model.archiveThenInvite([30], channelID: 23, reviewed: review); XCTFail("Repeated the archive") } catch { }
-            XCTAssertEqual(server.writes.map(\.method), ["archive"]); XCTAssertEqual(server.members[23], [10, 20])
+            // A clear refusal changed nothing and may be tried again. An unknown result may not.
+            XCTAssertEqual(server.writes.map(\.method), refused ? ["archive", "archive"] : ["archive"]); XCTAssertEqual(server.members[23], [10, 20])
         }
     }
     func testAFailedEncryptedInvitationIsReportedAfterTheArchiveAndNotRepeated() async throws {
@@ -557,7 +558,7 @@ import SwiftUI
         let server = try ParityServer(), model = try await makeModel(server, selection: 26); server.refuse = ["invite": 105]
         let review = try await model.loadPromotionSnapshot(channelID: 26)
         let outcome = try await model.convertConversation(review, draft: .init(name: "Project-team", mode: .convert, addedMemberIDs: [30]))
-        XCTAssertNotNil(outcome.addFailure); XCTAssertEqual(outcome.channel.type, "private"); XCTAssertTrue(model.pendingPromotions.isEmpty); XCTAssertNotNil(model.pendingInvitations[26])
+        XCTAssertNotNil(outcome.addFailure); XCTAssertEqual(outcome.channel.type, "private"); XCTAssertTrue(model.pendingPromotions.isEmpty); XCTAssertNil(model.pendingInvitations[26])
     }
     func testNewChannelFromAConversationInvitesAvailableMembersAndExtras() async throws {
         let server = try ParityServer(), model = try await makeModel(server, selection: 26)
@@ -1199,7 +1200,8 @@ private struct SheetHost<Sheet: View>: View {
             try await screen.settle()
             try await screen.press(button)
             try await screen.settle()
-            XCTAssertEqual(model.unfinishedWork, .form, text)
+            XCTAssertEqual(model.unfinishedWork, .openEditor, text)
+            XCTAssertFalse(model.hasUnsentDrafts, "\(text): nothing was changed in the editor")
             try clickNotification(model, channel: 26)
             try await screen.settle()
             XCTAssertEqual(model.selection, 25, text)
@@ -1216,7 +1218,7 @@ private struct SheetHost<Sheet: View>: View {
             let screen = ParityScreen(NativeAddMembersView.renderFixture(model: model, snapshot: snapshot, selected: selected, error: nil), width: 540, height: 600)
             defer { screen.close() }
             try await screen.settle()
-            XCTAssertEqual(model.unfinishedWork, selected.isEmpty ? nil : .form)
+            XCTAssertEqual(model.unfinishedWork, selected.isEmpty ? nil : .openEditor)
             guard !selected.isEmpty else { screen.close(); try await screen.settle(); continue }
             var holding = true
             server.holds = { _, method in holding && method == "invite" }

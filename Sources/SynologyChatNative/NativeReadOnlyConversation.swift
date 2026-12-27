@@ -60,6 +60,7 @@ extension NativeChatPreviewModel {
 struct NativeReadOnlyNotice: View {
     let conversation: NativeReadOnlyConversation
     let draft: String
+    var names: [Int64: String] = [:]
     var showScheduledMessages: (() -> Void)?
 
     var body: some View {
@@ -71,8 +72,7 @@ struct NativeReadOnlyNotice: View {
                     if !draft.isEmpty {
                         Text("Your draft is kept.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                         Button("Copy draft") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(draft, forType: .string)
+                            _ = NativeDraftPasteboard.write(draft, names: names, to: .general)
                         }
                     }
                     if let showScheduledMessages { Button("Scheduled messages…", action: showScheduledMessages) }

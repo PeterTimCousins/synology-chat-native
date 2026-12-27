@@ -200,6 +200,9 @@ private actor NativeAnimationReader {
 /// The playback cursor belongs to the view, so a gallery and thumbnail sharing
 /// an image can pause, resume or disappear independently.
 class NativePlaybackImageView: NSImageView {
+    /// An image view signs up for dropped pictures and then refuses them, which would keep
+    /// every file dropped on a picture from reaching the conversation behind it.
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
     var didFinishPlayback: (() -> Void)?
     private var frameIndex = 0
     private var completedLoops = 0

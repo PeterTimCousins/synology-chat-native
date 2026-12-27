@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum NativeComposerAttachmentInput {
-    case none, files([URL]), image(Data, String), items([NativeComposerAttachmentItem]), invalid(String)
+    case none, files([URL]), image(Data, String), items([NativeComposerAttachmentItem]), promised(NativePromisedFiles), invalid(String)
 }
 
 enum NativeComposerAttachmentItem: Sendable {
@@ -14,7 +14,7 @@ enum NativeComposerAttachmentItem: Sendable {
 /// The files that this app wrote for a review. Only this record makes a file ours: its name
 /// goes to the server and could belong to any file of the person.
 final class NativeGeneratedFiles: @unchecked Sendable {
-    enum Kind { case picture, screenshot, text }
+    enum Kind { case picture, screenshot, text, promised }
     static let shared = NativeGeneratedFiles()
     private let lock = NSLock()
     private var kinds: [URL: Kind] = [:]
@@ -27,7 +27,7 @@ enum NativeComposerAttachmentReader {
     static let maximumImageBytes = 128 * 1024 * 1024
     static let imageTypes:[(NSPasteboard.PasteboardType,String)] = [(.png,"png"),(.init("public.jpeg"),"jpg"),(.init("com.compuserve.gif"),"gif"),(.tiff,"tiff")]
     static let promiseTypes:[NSPasteboard.PasteboardType] = [.init("com.apple.pasteboard.promised-file-content-type"),.init("com.apple.pasteboard.promised-file-url"),.init("Apple files promise pasteboard type"),.init("NSFilesPromisePboardType")]
-    static var types:[NSPasteboard.PasteboardType] { [.fileURL] + imageTypes.map(\.0) + promiseTypes }
+    static var types:[NSPasteboard.PasteboardType] { [.fileURL] + imageTypes.map(\.0) + promiseTypes + NativePromisedFiles.types.filter { !promiseTypes.contains($0) } }
     static func hasAttachment(_ pasteboard:NSPasteboard) -> Bool { pasteboard.availableType(from:types) != nil }
 
     enum PasteContent { case standard, attachment, richTextWithImage }

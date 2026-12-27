@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A file caption or snippet description. It offers the same names, hashtags and
-/// emoji as a message, but never commands, and Return always starts a new line.
+/// emoji as a message, but never commands. Return starts a new line unless the dialog sends with it.
 struct NativeCaptionField: View {
     @ObservedObject var model: NativeChatPreviewModel
     let channelID: Int64
@@ -11,6 +11,8 @@ struct NativeCaptionField: View {
     let placeholder: LocalizedStringKey
     let label: String
     var insertsPlainNames = false
+    var submit: (() -> Void)? = nil
+    var returnAlwaysSubmits = false
     /// Escape closes suggestions first, then the dialog that owns this field.
     let cancel: () -> Void
     @State private var selection = NSRange(location: NSNotFound, length: 0)
@@ -27,7 +29,7 @@ struct NativeCaptionField: View {
                                        focused: focused, label: label,
                                        help: NativeLocalizedStrings.text("Type @ to mention someone. Press Tab to move to the next control."),
                                        minimumHeight: 28, maximumHeight: 84, automaticallySizes: true,
-                                       isCaption: true, insertsPlainNames: insertsPlainNames, onCancel: cancel, editorTarget: editorTarget)
+                                       isCaption: true, insertsPlainNames: insertsPlainNames, onCancel: cancel, onSubmit: submit, returnAlwaysSubmits: returnAlwaysSubmits, editorTarget: editorTarget)
         }
         .padding(6)
         .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))

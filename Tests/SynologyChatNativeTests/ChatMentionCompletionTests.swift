@@ -57,7 +57,9 @@ final class ChatMentionCompletionTests: XCTestCase {
         XCTAssertNil(trigger("@u:6", caret: 2))
     }
     func testCodeAndMarkdownLabelsStayLiteral() {
-        for text in ["`@Pe", "``@Pe", "```\n@Pe", "```swift\n` @Pe", "[Hello @Pe", "[Hello @Pe](https://example.test)"] { XCTAssertNil(trigger(text, caret: text.firstIndex(of: "]").map { text[..<$0].utf16.count }), text) }
+        for text in ["`@Pe", "``@Pe", "```\n@Pe", "```swift\n` @Pe"] { XCTAssertNil(trigger(text), text) }
+        // The reader shows square brackets as ordinary text, with the name in them.
+        XCTAssertNotNil(trigger("[Hello @Pe"))
         XCTAssertNotNil(trigger("`code` @Pe"))
         XCTAssertNotNil(trigger("``code ` literal`` @Pe"))
         XCTAssertNotNil(trigger("```swift\n`code\n``` @Pe"))
@@ -77,7 +79,7 @@ final class ChatMentionCompletionTests: XCTestCase {
                 XCTAssertTrue(recognizes("`array[index` "))
                 XCTAssertFalse(recognizes("```swift" + ending + "` " + ending))
                 XCTAssertTrue(recognizes("```swift" + ending + "[inside" + ending + "``` "))
-                XCTAssertFalse(recognizes("[label "))
+                XCTAssertTrue(recognizes("[label "))
             }
         }
     }
@@ -101,7 +103,7 @@ final class ChatMentionCompletionTests: XCTestCase {
         let source = ":rocket: @u:20 @u:30 @u:100 @u:20x ` @u:20 ` [ @u:20 ]"
         let display = NativeComposerTokens.display(source, attributes: [:], mentionNames: [20: name, 30: name])
         let rocket = try XCTUnwrap(ChatReactionKind(rawValue: "rocket")).emoji
-        XCTAssertEqual(display.string, rocket + " @" + name + " @" + name + " @u:100 @u:20x ` @u:20 ` [ @u:20 ]")
+        XCTAssertEqual(display.string, rocket + " @" + name + " @" + name + " @u:100 @u:20x ` @u:20 ` [ @" + name + " ]")
         let projection = NativeComposerTokens(display)
         XCTAssertEqual(projection.source, source)
         for id in ["@u:20", "@u:30"] {
@@ -129,7 +131,7 @@ final class ChatMentionCompletionTests: XCTestCase {
         XCTAssertEqual(token.query, "roc")
         XCTAssertEqual(token.range, NSRange(location: prefix.utf16.count, length: 8))
         XCTAssertEqual(emoji(":ROCKET:")?.query, "ROCKET")
-        for text in [":", "10:30", "@u:100", "https://host:rock", "[x](https://host:rock", "‘ \u{5c}:rock", "`:rock", "[label :rock", "mailto:rock"] {
+        for text in [":", "10:30", "@u:100", "https://host:rock", "[x](https://host:rock", "‘ \u{5c}:rock", "`:rock", "mailto:rock"] {
             XCTAssertNil(emoji(text), text)
         }
     }
@@ -390,8 +392,8 @@ final class ChatMentionChoiceTests: XCTestCase {
                 .map { (source as NSString).substring(with: $0) }
         }
         let draft = "@OPS @u:7 @Twin @HERE @CHANNEL @Night Shift ` @ops ` [ @OPS ] <https://example.test| @ops >"
-        XCTAssertEqual(labels(draft, encrypted), ["@OPS", "@u:7", "@HERE"])
-        XCTAssertEqual(labels(draft, encrypted, joinedWords: true), ["@OPS", "@u:7", "@HERE", "@Night Shift"])
+        XCTAssertEqual(labels(draft, encrypted), ["@OPS", "@u:7", "@HERE", "@OPS"])
+        XCTAssertEqual(labels(draft, encrypted, joinedWords: true), ["@OPS", "@u:7", "@HERE", "@Night Shift", "@OPS"])
         XCTAssertEqual(labels(draft, group), ["@CHANNEL"])
         XCTAssertEqual(labels("@channel @here", try channel("anonymous")), [])
         XCTAssertEqual(labels("@Ops", try channel("private", encrypted: true, closed: true)), [])
@@ -478,7 +480,7 @@ final class ChatMentionChoiceTests: XCTestCase {
         XCTAssertEqual(ids("@Twin", 5, in: room), [])
         XCTAssertEqual(ids("@Ann", 4, in: encrypted), [])
         XCTAssertEqual(ids("code ` @Ann `", 10, in: room), [])
-        XCTAssertEqual(ids("[ @Ann ]", 6, in: room), [])
+        XCTAssertEqual(ids("[ @Ann ]", 6, in: room), ["@u:6"])
         XCTAssertEqual(ids("mail@Ann", 8, in: room), [])
     }
 

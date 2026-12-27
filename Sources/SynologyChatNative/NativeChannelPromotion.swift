@@ -21,7 +21,9 @@ struct NativeChannelPromotionView: View {
         return view
     }
     #endif
-    private var pending: ChatChannelPromotionAttempt? { model.pendingPromotions[channelID] }
+    /// This window's own request is running, so its record is not an earlier attempt.
+    @State private var converting = false
+    private var pending: ChatChannelPromotionAttempt? { converting ? nil : model.pendingPromotions[channelID] }
     private var unfinishedWork: NativeUnfinishedWork? {
         guard result == nil else { return nil }
         if busy, reviewing { return .submission }
@@ -62,6 +64,8 @@ struct NativeChannelPromotionView: View {
                     Text(draft.mode.detail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
                     TextField("Channel name", text: $draft.name).accessibilityLabel("Private channel name")
+                    Text("Up to 64 characters. Use hyphens instead of spaces.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                    if !draft.normalized.name.isEmpty, let validation = ChatNamedChannelInput.validationError(name: draft.normalized.name, purpose: draft.normalized.purpose) { Text(validation).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal: false, vertical: true) }
                     NativePurposeField(title: "Purpose (optional)", text: $draft.purpose, label: NativeLocalizedStrings.text("Private channel purpose"))
                     Picker("Message history", selection: $draft.mode) { ForEach(modes) { Text($0.title).tag($0) } }
                     Text(draft.mode.detail).font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
@@ -82,7 +86,7 @@ struct NativeChannelPromotionView: View {
                     Text("Add more people (optional)").font(.nativeHeading)
                     NativePeoplePicker(model: model, people: candidates(snapshot), selected: $draft.addedMemberIDs, requiresKeys: snapshot.channel.encrypted, height: 130)
                 }
-                if needsNewEncryptedChannel, !model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
+                if needsNewEncryptedChannel, !converting, !model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
                     Text("Encrypted channel creation needs review. Check Pending actions first.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
                 }
                 let cannotInvite = model.cannotAddPeople && !model.peopleToInvite(from: snapshot, draft: draft).isEmpty
@@ -105,7 +109,7 @@ struct NativeChannelPromotionView: View {
                 }
             }
             if let error { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-            if busy { ProgressView("Checking conversation…") }
+            if busy { ProgressView(converting ? "Converting…" : "Checking conversation…") }
         }.padding(20).frame(width: 550).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).nativeChatAppearance().tint(NativeChatColors.accent)
             .disabled(busy || model.channelManagementBusy).interactiveDismissDisabled(busy)
             .modifier(NativeUnfinishedWorkTracking(model: model, work: unfinishedWork))
@@ -137,10 +141,10 @@ struct NativeChannelPromotionView: View {
         }
     }
     private func run(checkOnly: Bool) {
-        guard !busy,epoch == model.accountGeneration else { return }; let expected = epoch;busy = true; error = nil
+        guard !busy,epoch == model.accountGeneration else { return }; let expected = epoch;busy = true; converting = !checkOnly; error = nil
         let reviewed = draft
         task = Task { @MainActor in
-            defer { busy = false }
+            defer { busy = false; converting = false }
             do {
                 try Task.checkCancellation();guard expected == model.accountGeneration else { throw CancellationError() }
                 if checkOnly { result = try await model.checkPromotionStatus(channelID: channelID,expectedGeneration:expected) }

@@ -9,19 +9,22 @@ struct NativeCodeEditor:NSViewRepresentable {
     var findRequest = 0
     let label:String
     let forwardsVerticalScrollAtEdges: Bool
+    /// Takes one file dropped on the text. Without it, files are refused rather than inserted as a path.
+    var dropFile: ((URL) -> Void)?
+    var searching: Binding<Bool>?
     // Binding equality can hide a canonically equivalent Unicode replacement
     // from SwiftUI. Keep a byte revision so the existing NSTextView is updated.
     private let contentRevision:Data
-    init(text:Binding<String>,filename:String,editable:Bool = true,wrap:Bool = false,findRequest:Int = 0,label:String,forwardsVerticalScrollAtEdges:Bool = false) {
+    init(text:Binding<String>,filename:String,editable:Bool = true,wrap:Bool = false,findRequest:Int = 0,label:String,forwardsVerticalScrollAtEdges:Bool = false,dropFile:((URL)->Void)? = nil,searching:Binding<Bool>? = nil) {
         _text = text;self.filename = filename;self.editable = editable;self.wrap = wrap;self.findRequest = findRequest;self.label = label
-        self.forwardsVerticalScrollAtEdges = forwardsVerticalScrollAtEdges
+        self.forwardsVerticalScrollAtEdges = forwardsVerticalScrollAtEdges;self.dropFile = dropFile;self.searching = searching
         contentRevision = ChatSnippetRevision.digest(text.wrappedValue)
     }
     @Environment(\.isEnabled) private var enabled
     func makeCoordinator()->Coordinator { Coordinator(self) }
     func makeNSView(context:Context)->NSScrollView {
         let scroll = CodeScrollView();scroll.drawsBackground = false;scroll.hasVerticalScroller = true;scroll.autohidesScrollers = true
-        scroll.forwardsVerticalScrollAtEdges = forwardsVerticalScrollAtEdges
+        scroll.forwardsVerticalScrollAtEdges = forwardsVerticalScrollAtEdges;scroll.searching = searching
         let storage = NSTextStorage(),layout = NSLayoutManager(),container = NSTextContainer(size:.zero)
         layout.addTextContainer(container);storage.addLayoutManager(layout)
         let view = CodeTextView(frame:.zero,textContainer:container)
@@ -43,6 +46,7 @@ struct NativeCodeEditor:NSViewRepresentable {
         let oldFilename = context.coordinator.parent.filename;context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
         view.isEditable = editable && enabled
+        (view as? CodeTextView)?.dropFile = dropFile
         context.coordinator.updateSource(text, filenameChanged: oldFilename != filename)
         if view.textContainer?.widthTracksTextView != wrap { (scroll as? CodeScrollView)?.resetResizePosition() }
         let position = NativeTextReadingPosition(in: view, changingWrapTo: wrap)
@@ -214,6 +218,33 @@ struct NativeCodeEditor:NSViewRepresentable {
                (self.string as NSString).substring(with: replacementRange) == " " {
                 super.insertText("  ", replacementRange: replacementRange)
             } else { super.insertText(string, replacementRange: replacementRange) }
+        }
+
+        override func cancelOperation(_ sender: Any?) {
+            if (enclosingScrollView as? NativeTextReaderScrollView)?.closeFindBar() != true { super.cancelOperation(sender) }
+        }
+
+        var dropFile: ((URL) -> Void)?
+        /// Nil for a drag without files, which the text view handles itself.
+        private func fileOperation(_ sender: NSDraggingInfo) -> NSDragOperation? {
+            guard sender.draggingPasteboard.types?.contains(.fileURL) == true else { return nil }
+            return isEditable && dropFile != nil && sender.draggingPasteboard.pasteboardItems?.count == 1
+                && sender.draggingSourceOperationMask.contains(.copy) ? .copy : []
+        }
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileOperation(sender) ?? super.draggingEntered(sender) }
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileOperation(sender) ?? super.draggingUpdated(sender) }
+        override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            fileOperation(sender).map { $0 == .copy } ?? super.prepareForDragOperation(sender)
+        }
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            guard let operation = fileOperation(sender) else { return super.performDragOperation(sender) }
+            guard operation == .copy, let data = sender.draggingPasteboard.pasteboardItems?.first?.data(forType: .fileURL),
+                  let file = try? ChatAttachmentSelection.localReference(data) else { return false }
+            dropFile?(file)
+            return true
+        }
+        override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+            if sender.flatMap(fileOperation) == nil { super.concludeDragOperation(sender) }
         }
 
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {

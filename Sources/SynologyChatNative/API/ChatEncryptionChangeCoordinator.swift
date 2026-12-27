@@ -132,12 +132,17 @@ typealias ChatEncryptionWriteJournal = ChatAccountActionJournal<ChatEncryptionWr
         activate(scope: scope, ownerID: ownerID)
     }
     /// The caller must supply a fresh account/generation-guarded strict read.
-    /// Original state, read failures and unknown outcomes cannot dismiss intent.
+    /// Original state, read failures and unknown outcomes cannot dismiss intent. Only the person can, with `acknowledge`.
     func reconcile(_ snapshot: ChatEncryptionManagementSnapshot, inventory: ChatEncryptionManagement.Inventory? = nil) throws {
         guard !busy, recoveryError == nil, snapshot.owner.userID == ownerID,
               let pending, (pending.kind != .reset && pending.kind != .renewal) || snapshot.accountScope == scope,
               pending.confirmed(in: snapshot), pending.confirmsInventory(inventory) else { return }
         try journal.remove(pending); self.pending = nil
+    }
+    /// Clears only the saved warning, after the person checked the outcome. Nothing is sent.
+    func acknowledge(_ record: ChatEncryptionWriteRecord) throws {
+        guard !busy, recoveryError == nil, pending == record else { throw ChatAPIError.connection }
+        try journal.remove(record); pending = nil
     }
     func perform(_ change: ChatEncryptionChange, original: ChatEncryptionManagementSnapshot,
                  read: () async throws -> ChatEncryptionManagementSnapshot,
@@ -202,8 +207,7 @@ typealias ChatEncryptionWriteJournal = ChatAccountActionJournal<ChatEncryptionWr
             try journal.remember(intent)
             pending = intent
             try current()
-            dispatched = true
-            try await dispatch(plan, connectionID)
+            try await NativeChatPreviewModel.dispatching(&dispatched) { try await dispatch(plan, connectionID) }
             try current()
             let after = try await read()
             try current()

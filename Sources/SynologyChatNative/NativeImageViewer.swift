@@ -105,6 +105,7 @@ struct NativeImageViewer: View {
                     }.id(post.id)
                 }
                 NativeMessageSafetyNotice(post: post)
+                NativeSaveResult(post: post, model: model).padding(.horizontal, 16).padding(.top, 8)
             }
             HStack(spacing: 10) {
                 Button { model.moveViewerImage(by: -1) } label: { Image(systemName: "chevron.left") }
@@ -115,9 +116,11 @@ struct NativeImageViewer: View {
                     Spacer(minLength: 8)
                     if model.downloading.contains(post.id) {
                         ProgressView().controlSize(.small)
-                        Button("Cancel save") { model.cancelDownload(postID: post.id) }
+                        Button("Cancel save") { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } }
                     } else {
                         Group {
+                            if model.imageCopy?.postID == post.id { ProgressView().controlSize(.small).accessibilityLabel("Copying image…") }
+                            Button("Copy image") { Task { await model.copyImage(post) } }.disabled(!model.canCopyImage(post) || model.imageCopy?.postID == post.id)
                             Button("Save original") { Task { await model.saveAttachment(post) } }
                             Button("Save & open") {
                                 Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) }

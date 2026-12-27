@@ -9,6 +9,8 @@ struct NativeReminderEditor:View {
     @State private var original:Double?
     @State private var busy = false
     @State private var uncertain = false
+    /// Another client changed this reminder, so saving needs its present time first.
+    @State private var outdated = false
     @State private var failure:String?
     @State private var task:Task<Void,Never>?
     @State private var session = -1
@@ -24,7 +26,7 @@ struct NativeReminderEditor:View {
                 NativeCappedMessage(height:190) { NativeMessageSummary(post:post,model:model,hashtagAction:.inactive,offersFileActions:false,maximumImageWidth:220) }
             }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
             if original != nil {
-                NativeFutureTimePicker(label: "Remind at", dateLabel: "Reminder time", date: $date, delay: $delay)
+                NativeFutureTimePicker(label: "Remind at", dateLabel: "Reminder time", date: $date, delay: $delay, now: { model.scheduleNow })
                 if delay != nil {
                     Text("Only you receive this reminder. The delay starts when you save it.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else {
@@ -42,7 +44,7 @@ struct NativeReminderEditor:View {
                 if busy { ProgressView().controlSize(.small) }
                 if (original ?? 0) > 0 { Button("Remove reminder",role:.destructive) { change(remove:true) }.disabled(busy || uncertain || !model.canChangeReminder(post)) }
                 Spacer()
-                if uncertain || original == nil { Button("Refresh") { load() }.disabled(busy) }
+                if uncertain || outdated || original == nil { Button("Refresh") { load() }.disabled(busy) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
                 Button("Save reminder") { change(remove:false) }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.return,modifiers:.command)
                     .disabled(busy || uncertain || original == nil || (delay == nil && (try? ChatReminderTime.future(date, now: model.scheduleNow)) == nil) || !((original ?? 0) > 0 ? model.canChangeReminder(post) : model.canRemind(post)))
@@ -70,7 +72,7 @@ struct NativeReminderEditor:View {
                     delay = .tenMinutes
                 }
                 original = time
-                uncertain = false
+                uncertain = false;outdated = false
             }
             catch is CancellationError { }
             catch { failure = "Could not load this reminder. Refresh to try again." }
@@ -89,8 +91,15 @@ struct NativeReminderEditor:View {
                 try Task.checkCancellation()
                 dismiss()
             }
-            catch is CancellationError { }
-            catch { failure = error.localizedDescription;uncertain = true }
+            catch is CancellationError {
+                if !Task.isCancelled,model.accountGeneration == session { failure = NativeLocalizedStrings.text("Nothing was changed. Check the connection and try again.") }
+            }
+            catch {
+                failure = error.localizedDescription
+                // Unless the answer was lost, nothing changed, so the person can correct the time and save again.
+                let result = error as? ChatReminderFailure
+                uncertain = result?.uncertain == true;outdated = result?.uncertain == false
+            }
         }
     }
 }
@@ -103,6 +112,7 @@ struct NativeRemindersView:View {
     @State private var query = ""
     @State private var busy = false
     @State private var loaded = false
+    @State private var changedMeanwhile = false
     @State private var uncertainAction = false
     @State private var failure:String?
     @State private var task:Task<Void,Never>?
@@ -113,7 +123,7 @@ struct NativeRemindersView:View {
     @State private var expanded:Set<Int64> = []
     @State private var previewOwner = UUID()
     private var channels:[ChatChannel] { model.channels.filter { model.canBrowseReminders(channelID:$0.id) } }
-    private var filtered:[ChatReminder] { rows.filter { query.isEmpty || model.plainMessageText($0.post).localizedCaseInsensitiveContains(query) || (model.names[$0.post.creator_id] ?? "").localizedCaseInsensitiveContains(query) || ($0.post.file_props?.name ?? "").localizedCaseInsensitiveContains(query) } }
+    private var filtered:[ChatReminder] { rows.filter { query.isEmpty || model.plainMessageText($0.post).matchesName(query) || (model.names[$0.post.creator_id] ?? "").matchesName(query) || ($0.post.file_props?.name ?? "").matchesName(query) } }
     var body:some View {
         VStack(spacing:0) {
             HStack {
@@ -130,7 +140,7 @@ struct NativeRemindersView:View {
             if let failure { Text(failure).foregroundColor(NativeChatColors.warning).font(.nativeInterface).frame(maxWidth:.infinity,alignment:.leading).padding(16) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
-                    if busy { ProgressView("Loading reminders…").frame(maxWidth:.infinity).padding(30) }
+                    if busy && rows.isEmpty { ProgressView("Loading reminders…").frame(maxWidth:.infinity).padding(30) }
                     if loaded && !busy && filtered.isEmpty {
                         VStack(spacing:12) {
                             Image(systemName:"bell").font(.system(size:30))
@@ -146,8 +156,10 @@ struct NativeRemindersView:View {
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
             .onAppear { session = model.accountGeneration;model.watchCollection(previewOwner,channelID:nil);model.setConversationSheet(previewOwner,presented:true);model.conversationLibraryVisible = true;channelID = channels.first(where:{ $0.id == model.selection })?.id ?? channels.first?.id ?? 0;load() }
             .onDisappear { request = UUID();task?.cancel();task = nil;rows = [];model.stopWatchingCollection(previewOwner);model.setConversationSheet(previewOwner,presented:false);model.conversationLibraryVisible = false }
-            .onChange(of:channelID) { _ in load() }
-            .onChange(of:model.reminderRevision) { _ in if !busy,!model.reminderBusy,editing == nil,removing == nil { load() } }
+            .onChange(of:channelID) { _ in rows = [];loaded = false;load() }
+            .onChange(of:model.reminderRevision) { _ in reload() }
+            .onReceive(model.collectionResyncs) { if $0 == model.accountGeneration { reload() } }
+            .onChange(of:busy || model.reminderBusy || removing != nil) { if !$0,changedMeanwhile { reload() } }
             .onChange(of:model.accountGeneration) { if $0 != session { dismiss() } }
             .onChange(of:model.connected) { if !$0 { dismiss() } }
             .onChange(of:model.channels) { _ in if !model.canBrowseReminders(channelID:channelID) { rows = [];dismiss() } }
@@ -186,11 +198,16 @@ struct NativeRemindersView:View {
         if model.navigateToMessage(channelID: reminder.post.channel_id, postID: reminder.id, threadID: reminder.post.isReply ? reminder.post.thread_id : nil) { dismiss() }
     }
     private func openImage(_ post:ChatPost) {
-        guard !busy,model.canReadSearchImage(post) else { return }
-        model.openSearchImage(post,context:rows.map(\.post),owner:previewOwner)
+        guard !busy,model.canReadCollectionImage(post) else { return }
+        model.openSearchImage(post,context:rows.map(\.post),owner:previewOwner,inCollection:true)
+    }
+    /// A change that arrives during another step is read once that step ends. Closing the editor always reads the list again.
+    private func reload() {
+        changedMeanwhile = busy || model.reminderBusy || editing != nil || removing != nil
+        if !changedMeanwhile { load() }
     }
     private func load() {
-        task?.cancel();let key = UUID();request = key;rows = [];loaded = false;failure = nil
+        task?.cancel();let key = UUID();request = key;failure = nil;changedMeanwhile = false
         guard channelID > 0 else { busy = false;return };busy = true
         task = Task { @MainActor in
             defer { if request == key { busy = false } }
@@ -210,8 +227,11 @@ struct NativeRemindersView:View {
                 guard model.accountGeneration == expected,channelID == channel else { return }
                 busy = false;load()
             }
-            catch is CancellationError { busy = false }
-            catch { busy = false;uncertainAction = true;failure = error.localizedDescription }
+            catch is CancellationError {
+                busy = false
+                if !Task.isCancelled,model.accountGeneration == expected { failure = NativeLocalizedStrings.text("Nothing was changed. Check the connection and try again.") }
+            }
+            catch { busy = false;uncertainAction = (error as? ChatReminderFailure)?.uncertain == true;failure = error.localizedDescription }
         }
     }
 }

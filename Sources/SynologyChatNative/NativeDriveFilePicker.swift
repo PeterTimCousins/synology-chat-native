@@ -78,6 +78,8 @@ struct NativeDriveFilePicker:View {
     @State private var uncertain = false
     @State private var failure:String?
     @State private var task:Task<Void,Never>?
+    /// Return was pressed in the search field while the list was still loading.
+    @State private var searchWaits = false
     @State private var epoch = -1
     @State private var channelID:Int64 = 0
     @State private var rootID:Int64?
@@ -109,12 +111,12 @@ struct NativeDriveFilePicker:View {
                 Spacer()
                 if let failure {Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)}
                 if busy {ProgressView("Preparing Drive link…")}
-                HStack {Button(uncertain ? "Refresh file" : "Back") {self.review = nil;uncertain = false;load()}.disabled(busy);Spacer();Button("Create link and add to message") {insert(review)}.disabled(busy || uncertain || access.scope != .keep || !model.canChooseDriveFiles(inThread:inThread))}
+                HStack {Button(uncertain ? "Refresh file" : "Back") {if uncertain {refresh(review)} else {self.review = nil;load()}}.disabled(busy);Spacer();Button("Create link and add to message") {insert(review)}.disabled(busy || uncertain || access.scope != .keep || !model.canChooseDriveFiles(inThread:inThread))}
             } else {
                 Picker("Location",selection:$location) {ForEach(ChatDriveLocation.allCases) {Text($0.title).tag($0)}}.disabled(busy).onChange(of:location) {_ in navigation = NativeDrivePickerNavigation();resetSearchFields();load()}
                 HStack {Button("Back") {navigation.back();restoreSearchFields();load()}.disabled(busy || !navigation.canGoBack);Text(navigation.path.folders.last?.name ?? navigation.search?.title ?? navigation.path.label?.name ?? location.title).font(.nativeHeading).lineLimit(1);Spacer();Button("Refresh") {load()}.disabled(busy)}
                 HStack {
-                    TextField("Search Drive",text:$searchText).onSubmit {search()}.disabled(busy)
+                    TextField("Search Drive",text:$searchText).onSubmit {search()}.disabled(writing)
                     Button("Search") {search()}.disabled(busy || !searchOptions.canSearch(for: searchText))
                     if navigation.search != nil {Button("Clear") {navigation.clearSearch();resetSearchFields();load()}.disabled(busy)}
                 }
@@ -264,10 +266,13 @@ struct NativeDriveFilePicker:View {
     }
     private func row(_ name:String,detail:String,symbol:String)->some View {HStack(spacing:12) {Image(systemName:symbol).frame(width:24).foregroundColor(NativeChatColors.muted);VStack(alignment:.leading,spacing:3) {Text(name).lineLimit(1).truncationMode(.middle);Text(detail).font(.nativeDetail).foregroundColor(NativeChatColors.muted)};Spacer()}.padding(10).contentShape(Rectangle())}
     private func load(more:Bool = false) {
-        guard !busy else {return};activity = .reading;failure = nil;let next = more ? offset : 0
+        guard !busy else {return};activity = .reading;failure = nil;searchWaits = false;let next = more ? offset : 0
         if !more {files = [];teams = [];labels = [];offset = 0;hasMore = false}
         task = Task { @MainActor in
-            defer {activity = nil}
+            defer {
+                activity = nil
+                if searchWaits, !Task.isCancelled {search()}
+            }
             do {
                 let page = try await model.loadDriveFiles(location:location,folderID:navigation.path.folders.last?.id,offset:next,channelID:channelID,rootID:rootID,epoch:epoch,labelID:navigation.path.folders.isEmpty ? navigation.path.label?.id : nil,query:navigation.listingQuery,searchOptions:navigation.listingOptions);try Task.checkCancellation()
                 guard !more || !(page.files.isEmpty && page.teams.isEmpty && page.labels.isEmpty && page.hasMore),!page.files.contains(where:{new in files.contains(where:{$0.id == new.id})}),!page.teams.contains(where:{new in teams.contains(where:{$0.id == new.id})}),!page.labels.contains(where:{new in labels.contains(where:{$0.id == new.id})}) else {throw ChatTransferError(interfaceKey:"Drive changed while loading. Refresh before continuing.")}
@@ -276,7 +281,7 @@ struct NativeDriveFilePicker:View {
         }
     }
     private func search() {
-        guard !busy else {return};let value = searchText.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !busy else {searchWaits = activity == .reading;return};let value = searchText.trimmingCharacters(in:.whitespacesAndNewlines)
         guard searchOptions.canSearch(for: searchText) else {return}
         let folder = navigation.searchFolder(at: location)
         var options = searchOptions
@@ -318,7 +323,22 @@ struct NativeDriveFilePicker:View {
         task = Task { @MainActor in
             defer {activity = nil}
             do {self.review = try await model.changeDriveAccess(review,draft:proposed);access = .init();savedAccess = true}
-            catch {uncertain = true;failure = error.localizedDescription+" Refresh to inspect current access before another change."}
+            catch let changed as ChatDriveAccessFailure where changed.uncertain || changed.stale {uncertain = true;failure = changed.message+(changed.stale ? "" : " Refresh to inspect current access before another change.")}
+            catch is CancellationError {}
+            catch {failure = error.localizedDescription}
+        }
+    }
+    /// Reads the same file again. The chosen access stays, so that it can be reviewed again.
+    private func refresh(_ review:ChatDriveReview) {
+        activity = .reading;failure = nil
+        task = Task { @MainActor in
+            defer {activity = nil}
+            do {
+                let value = try await model.refreshDriveReview(review);try Task.checkCancellation()
+                self.review = value;uncertain = false
+                if !scopes(value).contains(access.scope) {access = .init()}
+            } catch is CancellationError {}
+            catch {failure = error.localizedDescription}
         }
     }
     private func insert(_ review:ChatDriveReview) {

@@ -20,6 +20,7 @@ import SwiftUI
         var topResult: Int64?
         /// The rows are missing or no longer match the server.
         var needsSearch = false
+        var keepsRows = false
     }
 
     private(set) var state: State?
@@ -27,7 +28,8 @@ import SwiftUI
     private(set) var revision = UUID()
     private var changes: AnyCancellable?
     /// Tells an open search window that its rows may no longer exist.
-    let becameStale = PassthroughSubject<Void, Never>()
+    /// True when most rows are still right, so they can stay on screen until the new answer arrives.
+    let becameStale = PassthroughSubject<Bool, Never>()
 
     func remember(_ state: State, revision: UUID) {
         if revision == self.revision { self.state = state }
@@ -36,14 +38,20 @@ import SwiftUI
         state = nil
         revision = UUID()
     }
-    func markStale() {
-        if state?.searched == true { state?.needsSearch = true }
-        becameStale.send()
+    func markStale(keepingRows: Bool = false) {
+        if let known = state, known.searched { state?.keepsRows = keepingRows && (!known.needsSearch || known.keepsRows); state?.needsSearch = true }
+        becameStale.send(keepingRows)
+    }
+    /// A message changed in a conversation that is not open, so its new text is not known here.
+    func noteChange(of postID: Int64) {
+        guard state?.needsSearch == false, state?.pages.rows.contains(where: { $0.id == postID }) == true else { return }
+        state?.needsSearch = true; state?.keepsRows = true
     }
 
     /// Saved-message changes made while the search is closed belong in its rows too.
     func follow(_ collection: PassthroughSubject<ChatCollectionChange, Never>) {
         changes = collection.sink { [weak self] change in
+            if case .updated(let post) = change.state { self?.state?.pages.replace(with: post) }
             guard let self, case .updated(let post) = change.state, let saved = post.is_star,
                   let row = self.state?.pages.rows.first(where: { $0.id == post.id && $0.channel_id == post.channel_id }) else { return }
             let wasSaved = self.state?.confirmedBookmarks[row.id] ?? (row.is_star == true)

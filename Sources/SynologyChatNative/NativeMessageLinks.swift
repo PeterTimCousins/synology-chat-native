@@ -27,6 +27,8 @@ struct NativeMessageText: View {
     var inThread = false
     var expandExcerpt: (() -> Void)? = nil
     var hashtagAction: NativeHashtagAction = .message
+    /// The list this text is shown in, when a jump to a message would leave it in the way.
+    var closeList: (() -> Void)? = nil
     var mentionProfile: Binding<Int64?>?
     @StateObject private var website = NativeMessageWebsiteOpening()
     // AppKit restores the read-only field editor over a link when its sheet closes.
@@ -58,7 +60,7 @@ struct NativeMessageText: View {
         }
         .task(id: model.accountGeneration) { if textOverride == nil { await model.ensureCalendarDetection() } }
         .sheet(item: $calendarDestination, onDismiss: { textPresentation += 1 }) { date in NativeCalendarEventView(model: model, post: post, detected: date) }
-        .sheet(item: $hashtagDestination, onDismiss: { textPresentation += 1 }) { tag in NativeMessageSearchView(model:model,hashtag:tag.name,fixedChannelID:tag.channelID) }
+        .sheet(item: $hashtagDestination, onDismiss: { textPresentation += 1 }) { tag in NativeMessageSearchView(model:model,hashtag:tag.name,fixedChannelID:tag.channelID,didOpenMessage:closeList) }
         .onChange(of: mentionProfile?.wrappedValue) { id in
             if id == nil { textPresentation += 1 }
         }
@@ -84,9 +86,9 @@ struct NativeMessageText: View {
         if case .message = hashtagAction { inConversation = true }
         let large = textOverride == nil && inConversation && ChatMessageFormatting.isOnlyEmoji(blocks)
         return VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { item in
-                NativeFormattedMessageBlock(block: item.element, mentions: model.mentionNames, hashtagLinks: textOverride == nil && hashtagChannelID != nil, calendarLinks: textOverride == nil && model.calendarDetection == true && model.canReviewCalendarEvent(post),
-                    profileIDs: mentionProfile != nil && textOverride == nil ? model.mentionProfileIDs(for: post) : [])
+            ForEach(Array(ChatMessageFormatting.passages(blocks).enumerated()), id: \.offset) { item in
+                NativeFormattedMessageBlock(block: item.element.block, following: item.element.following, mentions: model.mentionNames, hashtagLinks: textOverride == nil && hashtagChannelID != nil, calendarLinks: textOverride == nil && model.calendarDetection == true && model.canReviewCalendarEvent(post),
+                    profileIDs: mentionProfile != nil && textOverride == nil ? model.mentionProfileIDs(for: post) : [], sent: post.date)
             }
         }.lineSpacing(3).font(large ? .system(size: 32) : nil)
     }
@@ -204,6 +206,9 @@ struct NativeLinkPreviewCard: View {
     var showsCopyMenu = false
     @State private var image: NSImage?
     @State private var favicon: NSImage?
+    /// What each picture was loaded for. A reconnect asks again only for a missing one.
+    @State private var imageSource = ""
+    @State private var faviconSource = ""
     @StateObject private var website = NativeMessageWebsiteOpening()
     @State private var video:ChatYouTubeVideo?
     @State private var playingRequested = false
@@ -218,6 +223,7 @@ struct NativeLinkPreviewCard: View {
         let target = $video
         website.begin(model:model,post:post,destination:destination,source:.card(item.index),open:{ checked in
             guard let parsed = ChatYouTubeVideo(url:checked) else { return false }
+            model.pauseRecordings()
             target.wrappedValue = parsed;return true
         })
     }
@@ -306,13 +312,17 @@ struct NativeLinkPreviewCard: View {
                 .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(NativeChatColors.separator))
                 .modifier(NativeLinkCardMenu(destination: showsCopyMenu ? destination : nil) { model.canRead(post.channel_id) })
-                .task(id: "\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.image ?? "")) {
-                    image = nil
+                .task(id: "\(model.linkPictureGeneration):\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.image ?? "")) {
+                    let source = "\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.image ?? "")
+                    if image != nil, imageSource == source { return }
+                    image = nil; imageSource = source
                     let loaded = await model.linkPreviewImage(for: post, preview: item.preview)
                     if !Task.isCancelled { image = loaded }
                 }
-                .task(id: "\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.favicon ?? "")) {
-                    favicon = nil
+                .task(id: "\(model.linkPictureGeneration):\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.favicon ?? "")) {
+                    let source = "\(post.id):\(item.index):\(model.accountGeneration):" + (item.preview.favicon ?? "")
+                    if favicon != nil, faviconSource == source { return }
+                    favicon = nil; faviconSource = source
                     let loaded = await model.linkPreviewFavicon(for: post, preview: item.preview)
                     if !Task.isCancelled { favicon = loaded }
                 }

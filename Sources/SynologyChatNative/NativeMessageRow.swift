@@ -36,7 +36,7 @@ private struct NativeMessageEditReviewView: View {
             ScrollView {
                 Group {
                     if text.isEmpty { Text("No text").italic().foregroundColor(NativeChatColors.muted) }
-                    else { Text(verbatim: text).textSelection(.enabled) }
+                    else { Text(verbatim: ChatMentions.named(text, names: model.mentionNames)).textSelection(.enabled) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
             .background(NativeChatColors.surface, in: RoundedRectangle(cornerRadius: 6))
@@ -163,6 +163,7 @@ struct NativeMessageRow: View {
                     guard editing, editedText != nil, model.messageEditorSession(owner: editorOwner) == session else { return }
                     editedText = value
                 })
+                if post.type == "file" { NativeMessageFileContent(post: post, model: model) }
                 // SwiftUI TextEditor.disabled leaves its AppKit first responder
                 // editable. The shared native control locks NSTextView itself,
                 // so keys typed during a pending save cannot be silently lost.
@@ -184,6 +185,9 @@ struct NativeMessageRow: View {
                         guard mayCancel(session: review.id), NativeComposerText.allowsComposerAction else { return }
                         editReview = review
                     }.buttonStyle(NativeDialogButtonStyle())
+                } else if !working, model.timeToChangePassed(post) {
+                    Text("The time allowed for changing this message has passed. You can copy your edited text before cancelling.")
+                        .font(.callout).foregroundColor(NativeChatColors.warning)
                 } else if !working, !model.canEditOrDeleteMessage(post) {
                     Text("Editing is unavailable with the current permissions or connection.").font(.callout).foregroundColor(NativeChatColors.muted)
                 }
@@ -296,6 +300,10 @@ struct NativeMessageRow: View {
                             await model.openThread(post)
                         }
                     }
+                }
+                if deletingMessage {
+                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Deleting…") }
+                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted).accessibilityElement(children: .combine)
                 }
             }
             }.backgroundPreferenceValue(NativeDisplayedReplyKey.self) { reply in
@@ -466,7 +474,7 @@ struct NativeMessageRow: View {
             return
         }
         // Outer spaces and blank lines are never sent, so changing only those saves nothing.
-        if let originalEditText, ChatMessageText.outgoing(text).utf8.elementsEqual(ChatMessageText.outgoing(originalEditText).utf8) {
+        if !model.editMayHaveBeenSaved(owner: editorOwner), let originalEditText, ChatMessageText.outgoing(text).utf8.elementsEqual(ChatMessageText.outgoing(originalEditText).utf8) {
             model.endMessageEditing(owner: editorOwner)
             return
         }
@@ -708,6 +716,11 @@ struct NativeMessageRow: View {
         return .init(title: "Preview attachment") { model.openDocumentPreview(post) }
     }
 
+    private var attachmentCopyCommand: NativeMessageCommands.Command? {
+        guard post.type == "file", post.file_props?.is_image == true else { return nil }
+        return .init(title: "Copy image", enabled: model.canCopyImage(post) && model.imageCopy?.postID != post.id) { Task { await model.copyImage(post) } }
+    }
+
     private var attachmentSaveCommand: NativeMessageCommands.Command? {
         guard hasAttachmentActions else { return nil }
         if model.downloading.contains(post.id),
@@ -739,10 +752,13 @@ struct NativeMessageRow: View {
             }
             let copy = NativeMessageCommands.Command(title: "Copy message", enabled: readable) {
                 guard let reference, account == model.accountGeneration else { return }
+                let clipboard = NSPasteboard.general.changeCount
                 Task { @MainActor in
                     do {
                         let source = try await model.resolveNotice(post, reference: reference)
-                        guard account == model.accountGeneration, model.canReadNotice(post, reference: reference) else { return }
+                        // Something copied while this was loading is newer.
+                        guard account == model.accountGeneration, model.canReadNotice(post, reference: reference),
+                              NSPasteboard.general.changeCount == clipboard else { return }
                         let text = post.systemEventText(names: model.names, replyAuthorID: source?.creator_id)
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
@@ -755,64 +771,65 @@ struct NativeMessageRow: View {
             return NativeMessageCommands(links: [], openLink: { _ in }, commands: [open, copy])
         }
         let account = model.accountGeneration
-        var commands: [NativeMessageCommands.Command] = [
-            .init(title: "View author profile…", enabled: model.connected && model.directory.first(where: { $0.user_id == post.displayAuthorID })?.canViewProfile == true) { profileUserID = post.displayAuthorID },
-            .init(title: "Remind me…", enabled: model.canRemind(post)) { showingReminder = true },
-            .init(title: "Forward message…", enabled: model.canForward(post)) { forwardSource = post },
-            .init(title: "Copy message", enabled: model.copyableMessageText(for: post) != nil) {
-                model.copyMessage(post, account: account)
-            }
-        ]
         let isReminder = post.props?.forward?.isReminder == true
-        if let attachmentSaveCommand { commands.insert(attachmentSaveCommand, at: 0) }
-        if let attachmentCommand { commands.insert(attachmentCommand, at: 0) }
-        if isReminder { commands.insert(reminderSourceCommand, at: 0) }
+        typealias Command = NativeMessageCommands.Command
+        var notice: [Command] = [], write: [Command] = [], organise: [Command] = [], details: [Command] = [], delete: [Command] = []
         if model.offersEncryptionSetup(post), !model.hasEncryptionKeyPair {
-            commands.insert(.init(title: "Set up encryption…", enabled: model.canSetUpEncryptionFromNotice) { model.requestEncryptionSetup() }, at: 0)
+            notice.append(.init(title: "Set up encryption…", enabled: model.canSetUpEncryptionFromNotice) { model.requestEncryptionSetup() })
         }
-        if model.canViewReadStatus(post) {
-            commands.append(.init(title: "Read by…") { participantDetails = .readStatus(unread: false) })
-            commands.append(.init(title: "Not read by…") { participantDetails = .readStatus(unread: true) })
-        }
+        if isReminder { notice.append(reminderSourceCommand) }
+        let attachment = [attachmentCommand, attachmentCopyCommand, attachmentSaveCommand].compactMap { $0 }
+
         if showsReplyAction, !isReminder {
-            commands.append(.init(title: "Reply in thread", enabled: !model.isEditingMessage && model.canOpenOrStartThread(post)) {
+            write.append(.init(title: "Reply in thread", enabled: !model.isEditingMessage && model.canOpenOrStartThread(post)) {
                 Task { guard !model.isEditingMessage else { return }; await model.openThread(post) }
             })
         }
-        if !post.isReply, model.canBrowsePinsAndFiles(post.channel_id) {
-            commands.append(.init(title: post.isPinned ? "Unpin message" : "Pin message", enabled: model.canPin(post)) {
-                Task { await model.setPinned(post, enabled: !post.isPinned) }
-            })
-        }
-        if model.pinStateNeedsRefresh.contains(post.id) {
-            commands.append(.init(title: "Verify pin state", enabled: !model.pendingMessageActions.contains(post.id)) {
-                Task { _ = await model.refreshPinState(post) }
-            })
-        }
-        commands.append(.init(title: post.is_star == true ? "Remove from saved messages" : "Save message", enabled: model.canAct(on: post)) {
-            Task { await model.setBookmark(post, enabled: post.is_star != true) }
-        })
-        if model.canViewPostHashtags(post) {
-            commands.append(.init(title: "Manage hashtags…") { showingPostHashtags = true })
-        }
-        commands.append(.init(title: "Reaction details…", enabled: model.canViewReactionDetails(post)) {
-            participantDetails = .reactions(nil)
-        })
         if !isReminder {
-            commands.append(.init(title: "Add reaction…", enabled: model.canChange(post)) { showingReactions = true })
-            commands.append(.init(title: "Toggle 👍 reaction", enabled: model.canChange(post)) { Task { await model.toggleThumbsUp(post) } })
+            write.append(.init(title: "Add reaction…", enabled: model.canChange(post)) { showingReactions = true })
+            write.append(.init(title: "Toggle 👍 reaction", enabled: model.canChange(post)) { Task { await model.toggleThumbsUp(post) } })
         }
+        write.append(.init(title: "Copy message", enabled: model.copyableMessageText(for: post) != nil) { model.copyMessage(post, account: account) })
+        write.append(.init(title: "Forward message…", enabled: model.canForward(post) && !model.isEditingMessage) { forwardSource = post })
         if model.canEditOrDeleteMessage(post) {
-            commands.append(.init(title: "Edit message", enabled: !model.isEditingMessage && (post.file_props?.is_snippet != true || model.canEditSnippet(post)), startsGroup: true) {
+            write.append(.init(title: "Edit message", enabled: !model.isEditingMessage && (post.file_props?.is_snippet != true || model.canEditSnippet(post))) {
                 guard !model.isEditingMessage else { return }
                 if post.file_props?.is_snippet == true {
                     if model.canEditSnippet(post) { editingSnippet = true }
                 } else { openMessageEditor() }
             })
-            commands.append(.init(title: "Delete message", destructive: true) {
+            delete.append(.init(title: "Delete message", destructive: true) {
                 deletionReview = model.reviewMessageDeletion(post, inThread: !showsReplyAction)
             })
         }
+
+        organise.append(.init(title: post.is_star == true ? "Remove from saved messages" : "Save message", enabled: model.canAct(on: post)) {
+            Task { await model.setBookmark(post, enabled: post.is_star != true) }
+        })
+        organise.append(.init(title: "Remind me…", enabled: model.canRemind(post)) { showingReminder = true })
+        if !post.isReply, model.canBrowsePinsAndFiles(post.channel_id) {
+            organise.append(.init(title: post.isPinned ? "Unpin message" : "Pin message", enabled: model.canPin(post)) {
+                Task { await model.setPinned(post, enabled: !post.isPinned) }
+            })
+        }
+        if model.pinStateNeedsRefresh.contains(post.id) {
+            organise.append(.init(title: "Verify pin state", enabled: !model.pendingMessageActions.contains(post.id)) {
+                Task { _ = await model.refreshPinState(post) }
+            })
+        }
+        if model.canViewPostHashtags(post) {
+            organise.append(.init(title: "Manage hashtags…") { showingPostHashtags = true })
+        }
+
+        if model.canViewReadStatus(post) {
+            details.append(.init(title: "Read by…") { participantDetails = .readStatus(unread: false) })
+            details.append(.init(title: "Not read by…") { participantDetails = .readStatus(unread: true) })
+        }
+        details.append(.init(title: "Reaction details…", enabled: model.canViewReactionDetails(post)) {
+            participantDetails = .reactions(nil)
+        })
+        details.append(.init(title: "View author profile…", enabled: model.connected && model.directoryUser(post.displayAuthorID)?.canViewProfile == true) { profileUserID = post.displayAuthorID })
+        let commands = NativeMessageCommands.grouped([notice, attachment, write, organise, details, delete])
         return NativeMessageCommands(links: editing ? [] : inlineLinks, openLink: { requestedLink = $0 }, commands: commands, copyLink: { url in
             // The menu may still be open after another account or a lock has taken over.
             guard account == model.accountGeneration, model.canRead(post.channel_id) else { return }
@@ -907,12 +924,21 @@ private struct NativeMessageDeletionView: View {
             } else {
                 Text("This removes your message from the conversation.")
             }
+            let excerpt = model.deletionExcerpt(review)
+            if !excerpt.isEmpty {
+                Text(verbatim: excerpt).font(.nativeInterface).foregroundColor(NativeChatColors.muted).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            if model.timeToChangePassed(review.post) {
+                Text("The time allowed for changing this message has passed.").foregroundColor(NativeChatColors.warning)
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
                 Button(review.includesReplies ? "Delete thread" : "Delete", role: .destructive) { finish(acknowledged) }
                     .disabled(!model.canConfirmMessageDeletion(review) || (review.includesReplies && !acknowledged))
-            }
+            }.buttonStyle(NativeDialogButtonStyle())
         }
         .padding(24)
         .frame(width: 410, alignment: .leading)
@@ -955,6 +981,7 @@ private struct AttachmentPreparationEscape: NSViewRepresentable {
                   event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
                   let window, window === event.window, window.attachedSheet == nil,
                   !(window.firstResponder is NativeComposerText.ComposerTextView),
+                  (window.firstResponder as? NSTextView)?.isFieldEditor != true,
                   (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return false }
             if !event.isARepeat { cancel?() }
             return true
@@ -1114,7 +1141,7 @@ struct NativeThreadView: View {
                     .disabled(model.isEditingMessage)
             }.nativeDialogBar().frame(height: besideConversation ? 56 : nil)
             Rectangle().fill(NativeChatColors.separator).frame(height: 1)
-            if let error = model.error, !besideConversation || (model.replies.isEmpty && !model.loadingThread) {
+            if let error = model.error, !besideConversation || (model.replies.isEmpty && !model.loadingThread && !model.threadIncomplete) {
                 Text(error).foregroundColor(NativeChatColors.warning).font(.callout).padding(16)
             }
             if !besideConversation {
@@ -1128,6 +1155,12 @@ struct NativeThreadView: View {
                         Task { await model.returnToLatestThreadReplies(reader: reader) }
                     }.disabled(model.loadingThread || model.isEditingMessage || preparingReplyAttachment)
                 }.font(.callout).padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            if model.threadIncomplete, !model.loadingThread, !model.loadingHistory, model.canInteract, model.threadContextIssue == nil {
+                HStack {
+                    Text("Some replies could not be loaded.")
+                    Button("Retry") { Task { await model.refreshOpenThreadPreservingReader() } }.disabled(model.isEditingMessage)
+                }.font(.callout).foregroundColor(NativeChatColors.muted).padding(.horizontal, 16).padding(.vertical, 8)
             }
             if let issue = model.threadContextIssue {
                 HStack {
@@ -1163,9 +1196,10 @@ struct NativeThreadView: View {
                     }
                 }
             NativeSlashReplies(model: model, rootID: model.threadRoot?.id)
+            NativeSendingMessages(model: model, rootID: model.threadRoot?.id)
             if let root = model.threadRoot { NativeUploadQueueView(model: model, channelID: root.channel_id, rootID: root.id) }
             if let readOnly = model.selectedChannel.flatMap(model.readOnlyConversation) {
-                NativeReadOnlyNotice(conversation: readOnly, draft: model.replyDraft).padding(16)
+                NativeReadOnlyNotice(conversation: readOnly, draft: model.replyDraft, names: model.mentionNames).padding(16)
             } else {
             VStack(alignment: .leading, spacing: 0) {
                 if showsFormatting {
@@ -1242,7 +1276,9 @@ struct NativeThreadView: View {
         }.frame(width:besideConversation ? nil : threadViewSize.width,height:besideConversation ? nil : threadViewSize.height)
             .frame(maxWidth:besideConversation ? .infinity : nil,maxHeight:besideConversation ? .infinity : nil).background(NativeChatColors.canvas)
             .onAppear { focusOpenedThread() }
-            .onChange(of: replyFocused) { replyFocusChanged($0) }
+            .onChange(of: replyFocused) { replyFocusChanged($0); if !$0 { model.composerLostFocus() } }
+            .onChange(of: model.replyDraft) { _ in model.replyEdited(focused: replyFocused) }
+            .onReceive(model.threadFocusRequests) { focusOpenedThread() }
             .foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .background(NativeWindowActivity { active in
                 windowActive = active; updateReadVisibility()
@@ -1259,6 +1295,10 @@ struct NativeThreadView: View {
             }
             .onChange(of: atBottom) { bottom in
                 if bottom && !model.threadViewingContext { unseenReplies.removeAll() }
+            }
+            // Everything was already on screen when the last replies loaded, so `atBottom` does not change.
+            .onChange(of: model.threadViewingContext) { context in
+                if !context && atBottom { unseenReplies.removeAll() }
             }
             .onChange(of: model.nativeThreadViewportToken) { _ in unseenReplies.removeAll() }
             .onChange(of: model.loadingThread) { loading in
@@ -1296,7 +1336,7 @@ struct NativeThreadView: View {
         }
         .sheet(isPresented:$showDrivePicker) {NativeDriveFilePicker(model:model,inThread:true)}
         .sheet(isPresented:$showNASPicker,onDismiss:{if let pendingNASSelection {model.stageNASFiles(pendingNASSelection)};pendingNASSelection = nil}) {NativeNASFilePicker(model:model,inThread:true) {pendingNASSelection = $0}}
-        .sheet(isPresented:Binding(get:{ model.attachmentBatch != nil && model.attachmentBatch?.rootID == model.threadRoot?.id },set:{ if !$0 { model.dismissAttachmentBatch() } })) {
+        .sheet(isPresented:Binding(get:{ model.presentsAttachmentReview(inThread:true) },set:{ if !$0 { model.dismissAttachmentBatch() } })) {
             if let batch = model.attachmentBatch { NativeAttachmentBatchView(model:model,batch:batch) }
         }
         .sheet(isPresented: Binding(get: { model.pollAttachmentOwner == nil && model.searchImageOwner == nil && model.imageViewerPost != nil }, set: { if !$0,model.pollAttachmentOwner == nil,model.searchImageOwner == nil { model.closeImageViewer() } })) {
@@ -1307,14 +1347,15 @@ struct NativeThreadView: View {
             .interactiveDismissDisabled(preparingReplyAttachment)
     }
     /// A new window took the keyboard by itself. A panel has to ask for it.
+    /// The reply box takes text while another message is being sent, so that is no reason to leave the keyboard elsewhere.
     private func focusOpenedThread() {
-        guard besideConversation, model.canComposeInThread else { return }
+        guard besideConversation, !model.isEditingMessage, model.selectedConversationIsWritable else { return }
         replyFocused = true
     }
     private var replyAddMenu: some View {
         Menu {
             Group {
-                Button("From this Mac…") {Task {await model.chooseAttachment(inThread:true)}}
+                Button("From this Mac…") {Task {await model.chooseAttachment(inThread:true)}}.disabled(model.preparingComposerAttachment)
                 Button("Capture screenshot…") {model.captureScreenshot(inThread:true)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
                 Button("Capture without this window…") {model.captureScreenshot(inThread:true,capture:NativeScreenshotCapture.captureHidingApp)}.disabled(model.preparingComposerAttachment || model.attachmentBatch != nil)
                 Button("From NAS…") {showNASPicker = true}.disabled(!model.canChooseNASFiles(inThread:true))
@@ -1548,19 +1589,31 @@ struct NativeMessagePhoto: View {
             .focused($focus, equals: .open)
             .keyboardShortcut(focus == .open ? KeyboardShortcut(.space, modifiers: []) : nil)
             .accessibilityLabel(openLabel)
+            .overlay { NativeFileDragSource(post: post, model: model, help: canOpen ? NativeLocalizedStrings.text("Open image") : nil, open: canOpen ? open : nil) }
+            .overlay(alignment: .bottomTrailing) {
+                if model.imageCopy?.postID == post.id {
+                    ProgressView().controlSize(.small).padding(6).background(.regularMaterial, in: Circle()).padding(8)
+                        .allowsHitTesting(false).accessibilityLabel("Copying image…")
+                }
+            }
             .overlay(alignment: .topTrailing) {
-                if model.canStartSavingAttachment(post) {
+                if model.canSaveAttachment(post) {
+                    // The button stays while it saves, so that a second click does not open the picture under it.
+                    let saving = model.downloading.contains(post.id), shown = saving || hovered || focus != nil
                     ZStack(alignment: .topTrailing) {
                         LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
                             .frame(height: 40)
-                            .opacity(hovered || focus != nil ? 1 : 0)
+                            .opacity(shown ? 1 : 0)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
-                        Button { Task { await model.saveAttachment(post) } } label: {
-                            Image(systemName: "arrow.down.to.line")
+                        Button {
+                            if saving { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } }
+                            else { Task { await model.saveAttachment(post) } }
+                        } label: {
+                            Image(systemName: saving ? "xmark" : "arrow.down.to.line")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
-                                .opacity(hovered || focus != nil ? 1 : 0)
+                                .opacity(shown ? 1 : 0)
                                 .frame(width: 28, height: 28)
                                 .contentShape(Rectangle())
                         }
@@ -1568,8 +1621,9 @@ struct NativeMessagePhoto: View {
                         .focusable()
                         .focused($focus, equals: .save)
                         .keyboardShortcut(focus == .save ? KeyboardShortcut(.space, modifiers: []) : nil)
-                        .accessibilityLabel("Save " + model.attachmentName(post))
-                        .help("Save attachment")
+                        .accessibilityLabel((saving ? "Cancel download of " : "Save ") + model.attachmentName(post))
+                        .help(saving ? "Cancel download" : "Save attachment")
+                        .disabled(!saving && !model.canStartSavingAttachment(post))
                         .padding(2)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1611,6 +1665,13 @@ struct NativeMessageHoverTracking: NSViewRepresentable {
         var pointer: (NSWindow) -> NSPoint = { $0.mouseLocationOutsideOfEventStream }
         private var area: NSTrackingArea?
         private var resigned: NSObjectProtocol?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            // Otherwise the area reaches into the next message and takes the pointer from it.
+            clipsToBounds = true
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -1663,6 +1724,7 @@ private struct PhotoHoverTracking: NSViewRepresentable {
 
     func makeNSView(context: Context) -> TrackingView {
         let view = TrackingView()
+        view.clipsToBounds = true
         view.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                             owner: view, userInfo: nil))
         view.setAccessibilityElement(false)

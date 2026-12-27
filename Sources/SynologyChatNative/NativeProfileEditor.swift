@@ -16,7 +16,6 @@ struct NativeProfileEditorView:View {
     @State private var request = UUID()
     @State private var epoch = -1
     @State private var confirmDiscard = false
-    @State private var closeAfterDiscard = false
     @State private var saving = false
     private var dirty:Bool { guard let snapshot else { return false };return nickname != snapshot.nickname || description != snapshot.description || email != snapshot.email }
     private var validation:String? {
@@ -28,8 +27,8 @@ struct NativeProfileEditorView:View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:12) {
                 Text("Edit profile").nativeDialogTitle();Spacer()
-                NativeRefreshButton { requestCloseOrRefresh(close:false) }.buttonStyle(NativeDialogButtonStyle()).disabled(busy)
-                NativeCloseButton { requestCloseOrRefresh(close:true) }.disabled(busy).keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
+                NativeRefreshButton { run() }.buttonStyle(NativeDialogButtonStyle()).disabled(busy)
+                NativeCloseButton { requestClose() }.disabled(busy).keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             NativeWaitingNotificationNotice(model:model)
@@ -64,10 +63,10 @@ struct NativeProfileEditorView:View {
                                 Text("\(description.utf16.count) / 256").font(.caption.monospacedDigit()).foregroundColor(description.utf16.count > 256 ? NativeChatColors.warning : NativeChatColors.muted)
                                     .accessibilityLabel("Description: \(description.utf16.count) of 256 characters")
                             }.padding(.top,10)
-                            TextEditor(text:$description).font(.nativeInterface).scrollContentBackground(.hidden).padding(8).frame(height:116)
+                            NativePurposeEditor(text:$description,label:NativeLocalizedStrings.text("Profile description"),font:.systemFont(ofSize:NativeChatMetrics.interface),inset:.zero).padding(8).frame(height:116)
                                 .background(NativeChatColors.canvas).clipShape(RoundedRectangle(cornerRadius:8))
                                 .overlay(RoundedRectangle(cornerRadius:8).stroke(NativeChatColors.separator))
-                                .accessibilityLabel("Profile description").disabled(busy || !snapshot.policy.allows("description"))
+                                .disabled(busy || !snapshot.policy.allows("description"))
                             if !snapshot.policy.allows("description") { Text("Your administrator manages your description.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                             Text("Email address").font(.nativeHeading).padding(.top,10)
                             TextField("name@example.com",text:$email).textFieldStyle(.plain).font(.nativeInterface).padding(12)
@@ -103,8 +102,9 @@ struct NativeProfileEditorView:View {
             }.padding(20)
         }.frame(width:600,height:660).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(busy || dirty)
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:busy && saving ? .submission : dirty ? .form : nil))
             .confirmationDialog("Discard unsaved profile changes?",isPresented:$confirmDiscard,titleVisibility:.visible) {
-                Button(closeAfterDiscard ? "Discard and close" : "Discard and refresh",role:.destructive) { if closeAfterDiscard { dismiss() } else { run() } }
+                Button("Discard and close",role:.destructive) { dismiss() }
                 Button("Keep editing",role:.cancel) { }
             }
             .onAppear { epoch = model.accountGeneration;model.setConversationSheet(sheetID, presented: true);run() }
@@ -112,10 +112,9 @@ struct NativeProfileEditorView:View {
             .onChange(of:model.accountGeneration) { if $0 != epoch { dismiss() } }
             .onChange(of:model.connected) { if !$0 { dismiss() } }
     }
-    private func requestCloseOrRefresh(close:Bool) {
-        if dirty { closeAfterDiscard = close;confirmDiscard = true }
-        else if close { dismiss() } else { run() }
-    }
+    private func requestClose() { if dirty { confirmDiscard = true } else { dismiss() } }
+    /// Refreshing keeps a field that was changed here and not saved.
+    static func refreshed(_ typed:String,loaded:String?,current:String) -> String { loaded.map { $0 != typed } == true ? typed : current }
     private func run(save:Bool = false) {
         guard !busy else { return };busy = true;saving = save;failure = nil;let key = UUID();request = key
         let name = nickname,desc = description,address = email
@@ -126,7 +125,10 @@ struct NativeProfileEditorView:View {
                 let value:ChatProfileEditSnapshot
                 if save,let snapshot { var draft = ChatProfileTextDraft(snapshot);draft.nickname = name;draft.description = desc;draft.email = address;value = try await model.saveProfileText(draft,original:snapshot) }
                 else { value = try await model.loadEditableProfile() }
-                try Task.checkCancellation();guard request == key else { return };snapshot = value;nickname = prefillNickname ? initialNickname ?? value.nickname : value.nickname;description = value.description;email = value.email
+                try Task.checkCancellation();guard request == key else { return }
+                let loaded = save ? nil : snapshot
+                snapshot = value;nickname = prefillNickname ? initialNickname ?? value.nickname : Self.refreshed(name,loaded:loaded?.nickname,current:value.nickname)
+                description = Self.refreshed(desc,loaded:loaded?.description,current:value.description);email = Self.refreshed(address,loaded:loaded?.email,current:value.email)
                 if save { onSaved?() }
             } catch is CancellationError { }
             catch { if request == key { failure = error.localizedDescription } }

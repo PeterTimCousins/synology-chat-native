@@ -3,9 +3,14 @@ import SwiftUI
 
 /// Shared native chat surfaces. Kept separate from the preserved wrapper's CSS.
 enum NativeChatColors {
-    private static func adaptive(_ name: String, dark: (Double, Double, Double), light: (Double, Double, Double)) -> Color {
+    /// `strongDark` and `strongLight` are for people who ask macOS to increase contrast.
+    private static func adaptive(_ name: String, dark: (Double, Double, Double), light: (Double, Double, Double),
+                                 strongDark: (Double, Double, Double)? = nil, strongLight: (Double, Double, Double)? = nil) -> Color {
         Color(nsColor: NSColor(name: NSColor.Name("ChatNative." + name)) { appearance in
-            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            let match = appearance.bestMatch(from: [.darkAqua, .aqua, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua])
+            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+            let strong = match == .accessibilityHighContrastDarkAqua || match == .accessibilityHighContrastAqua || NativeIncreasedContrast.shared.isOn
+            let rgb = isDark ? (strong ? strongDark : nil) ?? dark : (strong ? strongLight : nil) ?? light
             return NSColor(srgbRed: rgb.0/255, green: rgb.1/255, blue: rgb.2/255, alpha: 1)
         })
     }
@@ -13,17 +18,17 @@ enum NativeChatColors {
     static let canvas = adaptive("canvas", dark: (31,32,35), light: (255,255,255))
     /// The sidebar around the page. It is dark in both themes, so views in it also need `nativeSidebarAppearance()`.
     static let sidebar = adaptive("sidebar", dark: (20,20,22), light: (20,20,22))
-    static let sidebarSelected = adaptive("sidebarSelected", dark: (46,46,51), light: (46,46,51))
-    static let sidebarHover = adaptive("sidebarHover", dark: (33,33,37), light: (33,33,37))
+    static let sidebarSelected = adaptive("sidebarSelected", dark: (46,46,51), light: (46,46,51), strongDark: (82,82,90), strongLight: (82,82,90))
+    static let sidebarHover = adaptive("sidebarHover", dark: (33,33,37), light: (33,33,37), strongDark: (58,58,64), strongLight: (58,58,64))
     static let surface = adaptive("surface", dark: (43,44,48), light: (247,247,248))
     static let elevated = adaptive("elevated", dark: (56,57,62), light: (236,236,240))
     static let text = adaptive("text", dark: (241,241,243), light: (28,28,32))
-    static let muted = adaptive("muted", dark: (168,170,179), light: (95,96,105))
-    static let separator = adaptive("separator", dark: (58,59,64), light: (228,228,232))
-    static let messageHover = adaptive("messageHover", dark: (38,39,43), light: (247,247,248))
+    static let muted = adaptive("muted", dark: (168,170,179), light: (95,96,105), strongDark: (208,210,217), strongLight: (60,61,68))
+    static let separator = adaptive("separator", dark: (58,59,64), light: (228,228,232), strongDark: (134,136,144), strongLight: (128,129,136))
+    static let messageHover = adaptive("messageHover", dark: (38,39,43), light: (247,247,248), strongDark: (54,55,60), strongLight: (232,232,236))
     /// Links, selection and keyboard focus. Nothing else is blue.
     static let accent = adaptive("accent", dark: (124,204,248), light: (10,111,165))
-    static let selected = adaptive("selected", dark: (36,68,90), light: (226,242,254))
+    static let selected = adaptive("selected", dark: (36,68,90), light: (226,242,254), strongDark: (28,88,128), strongLight: (178,216,244))
     /// The one main action in a window.
     static let fill = adaptive("fill", dark: (239,239,241), light: (37,37,40))
     static let onFill = adaptive("onFill", dark: (27,27,31), light: (255,255,255))
@@ -33,6 +38,18 @@ enum NativeChatColors {
     /// Something went wrong or needs a look. Dark enough to read on the white page.
     static let warning = adaptive("warning", dark: (244,178,104), light: (150,78,0))
     static let code = adaptive("code", dark: (240,160,120), light: (176,48,32))
+}
+
+/// A window with a fixed light or dark theme does not always say that more contrast is wanted, so this asks macOS.
+final class NativeIncreasedContrast {
+    static let shared = NativeIncreasedContrast()
+    /// Settable for tests.
+    var isOn = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    private init() {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isOn = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        }
+    }
 }
 
 /// Text is 13 points for the interface and 14 for what is read. Spacing is in steps of 4.

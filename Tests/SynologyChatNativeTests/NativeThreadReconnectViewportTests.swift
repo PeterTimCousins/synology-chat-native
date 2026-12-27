@@ -231,7 +231,7 @@ import XCTest
         XCTAssertEqual(model.posts.map(\.id),Array(Int64(500)..<510));XCTAssertEqual(model.threadRoot?.id,9000)
         XCTAssertFalse(model.connected);XCTAssertFalse(host.window.isVisible)
         XCTAssertEqual(ThreadReconnectProtocol.unknown,[]);XCTAssertEqual(ThreadReconnectProtocol.writes,0)
-        XCTAssertEqual(ThreadReconnectProtocol.pages.suffix(2),["anchor:140","latest"])
+        XCTAssertEqual(ThreadReconnectProtocol.pages.suffix(3),["anchor:140","latest","161"])
         if let native = document as? NativeVirtualTimeline.Document {
             XCTAssertEqual(native.debugDiagnostics["host_order_is_canonical"] as? Bool,true)
             XCTAssertLessThanOrEqual(native.debugDiagnostics["max_hosted_cells"] as? Int ?? Int.max,32)
@@ -248,7 +248,7 @@ import XCTest
         XCTAssertEqual(first(host)?.id,baseline.id)
         XCTAssertEqual(try XCTUnwrap(first(host)?.offset),baseline.offset,accuracy:1/host.window.backingScaleFactor)
         await host.model.refreshOpenThreadPreservingReader()
-        XCTAssertEqual(ThreadReconnectProtocol.pages.suffix(2),["anchor:140","latest"],"The actual viewport report must keep the visible reader as the next API anchor")
+        XCTAssertEqual(ThreadReconnectProtocol.pages.suffix(3),["anchor:140","latest","161"],"The actual viewport report must keep the visible reader as the next API anchor")
         XCTAssertEqual(ThreadReconnectProtocol.writes,0);XCTAssertEqual(ThreadReconnectProtocol.unknown,[])
     }
     func testWrongThreadViewportTicketsAndMainViewportCannotRetargetVirtualReconnect() async throws { try await scenario(virtual:true,invalidCallbacks:true) }
@@ -443,12 +443,13 @@ private final class ThreadReconnectProtocol:URLProtocol {
             Self.pages.append("anchor:"+anchor)
             if Self.holdAnchor { Self.pending.append(self);return };respond();return
         }
-        guard fields["prev_count"] == "30",["0","1"].contains(fields["next_count"]),[nil,"189","160","130","100"].contains(fields["post_id"]) else { Self.unknown.append("unexpected-page:\(fields)");fail();return }
+        guard fields["prev_count"] == "30",["0","1"].contains(fields["next_count"]),[nil,"189","161","160","130","100"].contains(fields["post_id"]) else { Self.unknown.append("unexpected-page:\(fields)");fail();return }
         Self.pages.append(fields["post_id"] ?? "latest");respond()
     }
     @MainActor private func respond() {
         let ids:[Int]
         if fields["next_count"] == "15",let raw = fields["post_id"],let anchor = Int(raw) { ids = Array((anchor-15)...(anchor+15)) }
+        else if fields["post_id"] == "161" { ids = Array(131...160) }
         else if fields["post_id"] == "160" { ids = Array(130...159) }
         else if fields["post_id"] == "130" { ids = Array(100...129) }
         else if fields["post_id"] == "100" { ids = Array(93...99) }

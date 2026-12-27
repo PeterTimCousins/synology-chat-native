@@ -34,7 +34,11 @@ struct NativeSearchSuggestions:View {
                     }.padding(6)
                 }.frame(height:menuHeight)
                     .onAppear { if let selected,suggestions.indices.contains(selected) { proxy.scrollTo(suggestions[selected].id,anchor:.center) } }
-                    .onChange(of:selected) { index in if let index,suggestions.indices.contains(index) { proxy.scrollTo(suggestions[index].id,anchor:.center) } }
+                    .onChange(of:selected) { index in
+                        guard let index,suggestions.indices.contains(index) else { return }
+                        proxy.scrollTo(suggestions[index].id,anchor:.center)
+                        NativeAnnouncement.post([suggestions[index].label,suggestions[index].explanation].compactMap { $0 }.joined(separator:", "))
+                    }
             }
             if showsLimitHint { Text("Type more to narrow these matches.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(.horizontal,10).padding(.bottom,6) }
         }.background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:10))

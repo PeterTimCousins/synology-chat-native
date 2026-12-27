@@ -85,14 +85,14 @@ struct NativeMessageSummary: View {
             if let name = model.stickerName(post) { NativeStickerImage(assets: model.stickers, name: name, size: 120) }
             else { Label("Sticker unavailable", systemImage: "face.smiling").foregroundColor(NativeChatColors.muted) }
         } else if !post.message.isEmpty {
-            NativeMessageText(post: post, model: model, expandExcerpt: expandExcerpt, hashtagAction: hashtagAction)
+            NativeMessageText(post: post, model: model, expandExcerpt: expandExcerpt, hashtagAction: hashtagAction, closeList: closeList)
         } else if post.type != "file", post.type != "vote", model.botAttachments(for: post).isEmpty {
             Text("Conversation event").font(.callout).foregroundColor(NativeChatColors.muted)
         }
     }
 
     @ViewBuilder private var attachment: some View {
-        if model.canReadSearchImage(post) {
+        if model.canReadCollectionImage(post) {
             if offersFileActions {
                 NativeMessagePhoto(post: post, model: model, openLabel: "Open image: " + model.attachmentName(post), open: openImage)
                     .frame(maxWidth: maximumImageWidth, alignment: .leading)
@@ -114,18 +114,22 @@ struct NativeMessageSummary: View {
                 }
                 Spacer()
                 if offersFileActions {
-                    if let openDocument, model.canPreviewSearchDocument(post) || model.canPreviewDocument(post) {
+                    if let openDocument, model.canPreviewCollectionDocument(post) || model.canPreviewDocument(post) {
                         Button(model.documentKind(post)?.isMedia == true ? "Play" : "Preview", action: openDocument)
                             .buttonStyle(NativeToolbarButtonStyle())
                             .accessibilityLabel((model.documentKind(post)?.isMedia == true ? "Play " : "Preview ") + model.attachmentName(post))
                     }
-                    if post.file_props?.name?.isEmpty == false {
+                    if model.downloading.contains(post.id) {
+                        ProgressView().controlSize(.small)
+                        Button("Cancel save") { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } }.buttonStyle(NativeToolbarButtonStyle())
+                    } else if post.file_props?.name?.isEmpty == false {
                         Button("Save") { Task { await model.saveAttachment(post) } }.buttonStyle(NativeToolbarButtonStyle())
                             .accessibilityHint(Text(verbatim: model.attachmentName(post)))
                             .disabled(!model.canStartSavingAttachment(post))
                     }
                 }
             }.padding(10).background(NativeChatColors.elevated.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: 8))
+            if offersFileActions { NativeSaveResult(post: post, model: model) }
         }
     }
 
@@ -230,8 +234,8 @@ struct NativeCappedMessage<Content: View>: View {
     }
 }
 
-/// The image and document viewers a list opens for its own rows. They close when the message
-/// changes or the list goes away; the model closes them when access to the conversation is lost.
+/// The image and document viewers a list opens for its own rows. They close when the message is
+/// deleted or the list goes away; the model closes them when the file changes or access is lost.
 struct NativeListPreviews: ViewModifier {
     @ObservedObject var model: NativeChatPreviewModel
     let owner: UUID
@@ -246,7 +250,6 @@ struct NativeListPreviews: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(model.collectionChanges) { model.closeCollectionPreviews(owner: owner, changed: $0) }
-            .onReceive(model.collectionResyncs) { if $0 == model.accountGeneration { model.closeCollectionPreviews(owner: owner) } }
             .onChange(of: model.accountGeneration) { _ in model.closeCollectionPreviews(owner: owner) }
             .onDisappear { model.closeCollectionPreviews(owner: owner) }
             .sheet(isPresented: Binding(get: { showsImage }, set: { if !$0, showsImage { model.closeImageViewer() } })) {

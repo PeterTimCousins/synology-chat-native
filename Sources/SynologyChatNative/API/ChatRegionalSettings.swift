@@ -1,18 +1,18 @@
 import Foundation
 
-struct ChatDesktopPersonalSettings:Decodable {
+struct ChatDesktopPersonalSettings:Decodable, Equatable {
     let Personal:[String:ChatJSON]
     var language:String { Personal["lang"]?.string ?? "def" }
     var dateFormat:String { Personal["dateFormat"]?.string ?? "system" }
     var timeFormat:String { Personal["timeFormat"]?.string ?? "system" }
 }
-struct ChatRegionalDefaults:Decodable {
-    struct Values:Decodable { let date_format:String?;let time_format:String? }
+struct ChatRegionalDefaults:Decodable, Equatable {
+    struct Values:Decodable, Equatable { let date_format:String?;let time_format:String? }
     let Session:Values
 }
 enum ChatTimePrecision { case minutes, seconds, milliseconds }
 
-struct ChatRegionalDisplay {
+struct ChatRegionalDisplay: Equatable {
     let personal:ChatDesktopPersonalSettings
     let defaults:ChatRegionalDefaults
     static let dateFormats = ["Y-m-d","Y/m/d","Y.m.d","d-m-Y","d/m/Y","d.m.Y","m-d-Y","m/d/Y","m.d.Y"]

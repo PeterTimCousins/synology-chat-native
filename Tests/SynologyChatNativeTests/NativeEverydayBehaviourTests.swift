@@ -116,7 +116,8 @@ import XCTest
         }
         model.replyFromNotification(try destination(model), text: "On my way")
         try await server.wait("returned") { model.drafts[24] == "On my way" && model.selection == 24 }
-        XCTAssertNotNil(model.error)
+        // Loading the opened conversation clears `error`, so the reason is a notice.
+        XCTAssertEqual(model.visibleNotices.last?.reply?.channelID, 24)
         // A reply that waited too long for the connection is not sent behind the writer's back.
         let before = server.calls.filter { $0 == "SYNO.Chat.Post.create" }.count
         model.selectConversation(23)

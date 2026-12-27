@@ -61,18 +61,23 @@ struct NativeThreadSummary: View {
         let key: NativeLatestReplyKey?
         let change: UUID
     }
+    private func belongs(_ known: NativeLatestReplyKey?, to key: NativeLatestReplyKey?) -> Bool {
+        guard let known, let key else { return false }
+        return known.account == key.account && known.encryption == key.encryption && known.channel == key.channel && known.root == key.root
+    }
     @State private var change = UUID()
     @State private var loaded: Lookup?
     @State private var latest: ChatLatestReply?
 
     var body: some View {
         let lookup = Lookup(key: model.latestReplyKey(for: post), change: change)
-        let reply = loaded == lookup ? latest.flatMap { model.deletedPostIDs.contains($0.post_id) ? nil : $0 } : nil
+        // The last known reply stays while a newer one is being read.
+        let reply = belongs(loaded?.key, to: lookup.key) ? latest.flatMap { model.deletedPostIDs.contains($0.post_id) ? nil : $0 } : nil
         let author = reply.map { model.authorLabel($0.creator_id) }
         let description = reply.flatMap { value in author.map { model.latestReplyDescription(author: $0, date: value.date) } }
         HStack(spacing: 6) {
             if let reply, let author, let description {
-                NativeUserAvatar(avatars: model.avatars, user: model.directory.first { $0.user_id == reply.creator_id },
+                NativeUserAvatar(avatars: model.avatars, user: model.directoryUser(reply.creator_id),
                                  name: model.names[reply.creator_id] ?? author, size: 18)
                 Text(verbatim: description).font(.caption).foregroundColor(NativeChatColors.muted)
                     .lineLimit(2).accessibilityHidden(true)
@@ -84,10 +89,17 @@ struct NativeThreadSummary: View {
         .padding(.vertical, 2)
         .task(id: lookup) {
             guard let key = lookup.key else { latest = nil; loaded = nil; return }
-            let value = await model.latestReply(for: post, key: key)
-            guard !Task.isCancelled else { return }
-            latest = value
-            loaded = lookup
+            if !belongs(loaded?.key, to: key) { latest = nil }
+            // The reply count promises a reply, so an empty answer is asked for again a few times.
+            for delay: UInt64 in [0, 5, 20] {
+                if delay > 0 { try? await Task.sleep(nanoseconds: delay * 1_000_000_000) }
+                guard !Task.isCancelled else { return }
+                let value = await model.latestReply(for: post, key: key)
+                guard !Task.isCancelled else { return }
+                loaded = lookup
+                if let value { latest = value; return }
+            }
+            latest = nil
         }
         .onReceive(model.threadListChanges) { event in
             if event.channelID == post.channel_id, event.threadID == post.id { change = UUID() }

@@ -193,7 +193,8 @@ import XCTest
         EncryptionManagementFixtureProtocol.pair = fresh
         try await model.refreshUserProfiles()
         request.finish(response)
-        do { _ = try await oldStrict.value; XCTFail("Old strict read overwrote newer profile keys") } catch is CancellationError { }
+        let reread = try await oldStrict.value
+        XCTAssertEqual(reread.owner.pair.public_key, fresh.public_key, "The old answer is dropped and the keys are read again")
         XCTAssertEqual(model.encryptionKeyPair?.public_key, fresh.public_key)
         XCTAssertEqual(model.encryptionKeyPair?.private_key_enc, fresh.private_key_enc)
         XCTAssertTrue(EncryptionManagementFixtureProtocol.writes.isEmpty)

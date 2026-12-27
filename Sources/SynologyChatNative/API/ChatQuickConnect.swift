@@ -31,14 +31,16 @@ struct ChatQuickConnectAddress: Equatable {
         let isSubdomain = host.hasSuffix(".quickconnect.to") || host.hasSuffix(".quickconnect.cn")
         guard isRoot || isSubdomain else { return nil }
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.user == nil, url.password == nil,
-              url.port == nil else { throw ChatQuickConnectError.invalidID }
+              isSubdomain || url.port == nil else { throw ChatQuickConnectError.invalidID }
         let pieces = url.path.split(separator: "/")
         let labels = host.split(separator: ".")
-        let id = isRoot ? pieces.first.map(String.init) : labels.first.map(String.init)
+        // An address copied from the browser can lead straight to the NAS, as in 192-168-1-5.id.direct.quickconnect.to.
+        let isDirect = labels.count == 5 && labels[2] == "direct"
+        let id = isRoot ? pieces.first.map(String.init) : labels[isDirect ? 1 : 0].description
         // A browser may show the region after the ID, as in id.us2.quickconnect.to.
         let hasRegion = labels.count == 4 && labels[1].range(of: "^[a-z]+[0-9]*$", options: .regularExpression) != nil
-        guard let id, validID(id), isRoot ? pieces.count == 1 : pieces.isEmpty,
-              isRoot || labels.count == 3 || hasRegion else { throw ChatQuickConnectError.invalidID }
+        guard let id, validID(id), !isRoot || pieces.count == 1,
+              isRoot || labels.count == 3 || isDirect || hasRegion else { throw ChatQuickConnectError.invalidID }
         return .init(id: id, discoveryHost: host.hasSuffix(".cn") ? "global.quickconnect.cn" : "global.quickconnect.to", isBareID: false)
     }
 }
@@ -286,6 +288,16 @@ final class ChatServerResolver {
     static func legacyIdentity(_ serverID: String) -> String {
         // Compatibility checksum used by Synology's connector, not a password hash or TLS substitute.
         Insecure.MD5.hash(data: Data(serverID.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether the address in use still leads to this NAS. A slow answer counts as none, because another way may be faster.
+    static func stillAnswers(_ address: URL, expected: String, network: URLSession, within limit: UInt64 = 3_000_000_000) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await matchesIdentity(address, expected: expected, network: network) }
+            group.addTask { try? await Task.sleep(nanoseconds: limit); return false }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
+        }
     }
 
     static func matchesIdentity(_ candidate: URL, expected: String, network: URLSession) async -> Bool {

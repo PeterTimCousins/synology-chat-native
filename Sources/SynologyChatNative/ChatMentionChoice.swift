@@ -78,15 +78,17 @@ enum ChatMentionChoice: Identifiable {
     /// Match in order against either name. The official picker prefers a
     /// shorter span, then a match beginning nearer the start of the name.
     static func matches(_ choices: [Self], query: String) -> [Self] {
+        // The rows show "@name", so the sign can be typed too.
+        let query = query.hasPrefix("@") ? String(query.dropFirst()) : query
         if query.isEmpty { return choices }
-        let matcher = ChatSearchMatch(query: query)
+        let matcher = ChatSearchMatch(query: query.withoutAccents)
         let ranked = choices.compactMap { choice -> (choice: Self, score: Double, name: String)? in
             let names: [String]
             switch choice {
             case .person(let user, _): names = [user.username ?? "", user.nickname]
             case .channel, .here: names = [String(choice.id.dropFirst())]
             }
-            guard let best = names.map(matcher.score).filter({ $0 != 0 }).max() else { return nil }
+            guard let best = names.map({ matcher.score($0.withoutAccents) }).filter({ $0 != 0 }).max() else { return nil }
             return (choice, best, names[0])
         }
         return ranked.sorted {

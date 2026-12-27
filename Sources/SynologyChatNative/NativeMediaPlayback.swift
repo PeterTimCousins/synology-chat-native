@@ -25,7 +25,9 @@ struct NativeAudioVolume: Equatable {
     var duration: Double { endTime.seconds }
     @Published private(set) var failure:String?
     @Published private(set) var time:Double = 0
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false { didSet { if isPlaying, !oldValue { onPlay?() } } }
+    /// Whoever holds several recordings pauses the others. The video controls start playback by themselves.
+    var onPlay: (() -> Void)?
     @Published private(set) var audioVolume = NativeAudioVolume()
     var volume: Float { audioVolume.level }
     @Published private(set) var rate:Float = 1
@@ -33,6 +35,9 @@ struct NativeAudioVolume: Equatable {
     private var playingObservation:NSKeyValueObservation?
     private var statusObservation:NSKeyValueObservation?
     private var failureObserver:NSObjectProtocol?
+    private var endObserver:NSObjectProtocol?
+    /// The length of some files is only an estimate, so the sound can end before it.
+    private var ended = false
     struct RetryState {
         var shouldPlay = false
         var position: Double = 0
@@ -43,6 +48,8 @@ struct NativeAudioVolume: Equatable {
 
     private weak var sequentialMedia: ChatSequentialMediaRead?
     private var audioPaused = false { didSet { updateSequentialPlayback() } }
+    /// Sound is only started and paused here, so its own pause counts before what AVPlayer still reports. A video has the system's controls.
+    private var running: Bool { player.rate > 0 && !(kind == .audio && audioPaused) }
     private var pendingSeek: (id: UUID, position: Double)? { didSet { updateSequentialPlayback() } }
 
     private func updateSequentialPlayback() {
@@ -55,7 +62,7 @@ struct NativeAudioVolume: Equatable {
         var currentVolume = audioVolume
         currentVolume.set(player.volume)
         return RetryState(shouldPlay: playingBeforeFailure ?? (isPlaying || player.rate > 0),
-                          position: replayRequest != nil ? 0 : (current.isFinite ? current : time), volume: currentVolume,
+                          position: replayRequest != nil ? 0 : ended ? duration : (current.isFinite ? current : time), volume: currentVolume,
                           muted: player.isMuted, speed: player.defaultRate)
     }
 
@@ -96,9 +103,11 @@ struct NativeAudioVolume: Equatable {
         playingObservation = player.observe(\.timeControlStatus,options:[.new]) { [weak self] _,_ in
             Task { @MainActor [weak self] in
                 guard let self,!self.disposed else { return }
+                // AVPlayer can still report the start that a pause has just ended. Taken for a new start, it would stop the other recording.
+                if self.player.rate > 0,!self.running { self.player.pause() }
                 // Read current state rather than publishing an old queued KVO
                 // snapshot over a newer play/pause or pending replay intent.
-                self.isPlaying = self.replayRequest != nil || self.player.rate > 0
+                self.isPlaying = self.replayRequest != nil || self.running
             }
         }
         statusObservation = item.observe(\.status,options:[.new]) { [weak self] item,_ in
@@ -109,6 +118,13 @@ struct NativeAudioVolume: Equatable {
         resourceLoader?.onFailure = { [weak self] in self?.reportFailure() }
         failureObserver = NotificationCenter.default.addObserver(forName:.AVPlayerItemFailedToPlayToEndTime,object:item,queue:.main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.reportFailure() }
+        }
+        endObserver = NotificationCenter.default.addObserver(forName:.AVPlayerItemDidPlayToEndTime,object:item,queue:.main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                // A video is started again by the system's controls, which would leave this set.
+                guard let self,!self.disposed,self.kind == .audio,self.pendingSeek == nil,self.replayRequest == nil,self.player.rate == 0 else { return }
+                self.ended = true
+            }
         }
     }
     static func stream(kind: NativeDocumentKind, filename: String, byteCount: Int64, sequential: ChatSequentialMediaRead? = nil,
@@ -163,14 +179,17 @@ struct NativeAudioVolume: Equatable {
             throw ChatTransferError(interfaceKey:"This media could not be played. Try again, or save the original to open it in another app.")
         }
     }
+    func pause() {
+        guard !disposed,replayRequest != nil || isPlaying || player.rate > 0 else { return }
+        audioPaused = true
+        replayRequest = nil;player.pause();isPlaying = false
+    }
     func togglePlayback() {
         guard !disposed,failure == nil else { return }
-        if replayRequest != nil || player.rate > 0 {
-            audioPaused = true
-            replayRequest = nil;player.pause();isPlaying = false;return
-        }
+        if replayRequest != nil || running { pause();return }
         audioPaused = false
-        if time >= duration {
+        if time >= duration || ended {
+            ended = false
             pendingSeek = nil
             let request = UUID();replayRequest = request;isPlaying = true
             let completion:(Bool)->Void = { [weak self] done in
@@ -188,7 +207,7 @@ struct NativeAudioVolume: Equatable {
     func seek(to seconds:Double) {
         guard !disposed,seconds.isFinite else { return }
         let wasReplaying = replayRequest != nil
-        replayRequest = nil
+        replayRequest = nil;ended = false
         time = min(duration,max(0,seconds))
         let target = time == duration ? endTime : CMTime(seconds: time, preferredTimescale: 1_000_000_000)
         let request = UUID()
@@ -239,6 +258,7 @@ struct NativeAudioVolume: Equatable {
         playingObservation?.invalidate();playingObservation = nil
         statusObservation?.invalidate();statusObservation = nil
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) };failureObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) };endObserver = nil
         resourceLoader?.dispose(); resourceLoader = nil
         if let file { NativeMediaTemporaryFiles.shared.remove(file) }
     }
@@ -247,6 +267,7 @@ struct NativeAudioVolume: Equatable {
         playingObservation?.invalidate()
         statusObservation?.invalidate()
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         player.pause();player.replaceCurrentItem(with:nil)
         if let resourceLoader { Task { @MainActor in resourceLoader.dispose() } }
         if let file { NativeMediaTemporaryFiles.shared.remove(file) }

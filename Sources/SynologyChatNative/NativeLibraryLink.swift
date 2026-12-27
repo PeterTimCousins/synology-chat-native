@@ -14,6 +14,10 @@ struct NativeLibraryLink: View {
         let linkID: String
         let imageURL: String
     }
+    private struct ImageRequest: Equatable {
+        let source: ImageSource?
+        let generation: Int
+    }
     @State private var loadedImage: (source: ImageSource, image: NSImage)?
     private var imageSource: ImageSource? {
         guard let url = entry.preview.image, model.canShowLibraryLinkImage(entry) else { return nil }
@@ -40,6 +44,7 @@ struct NativeLibraryLink: View {
         website.begin(model:model,post:entry.post,destination:entry.destination,source:.library(entry.rawURL),open:{ checked in
             guard model.accountGeneration == account,model.canBrowseLibraryLink(entry),
                   let video = ChatYouTubeVideo(url:checked) else { return false }
+            model.pauseRecordings()
             target.wrappedValue = .init(video:video);return true
         })
     }
@@ -100,7 +105,8 @@ struct NativeLibraryLink: View {
         }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(NativeChatColors.separator))
             .accessibilityElement(children: .contain).accessibilityIdentifier("conversation-library-link-" + entry.id)
-            .task(id: source) {
+            .task(id: ImageRequest(source: source, generation: model.linkPictureGeneration)) {
+                if let source, loadedImage?.source == source { return }
                 loadedImage = nil
                 guard let source, let image = await model.libraryLinkImage(entry),
                       !Task.isCancelled, imageSource == source else { return }
@@ -115,11 +121,9 @@ struct NativeLibraryLink: View {
             .onChange(of:model.libraryLinkIsUnsafe(entry)) { _ in clearPlayback() }
             .onChange(of:entry.rawURL) { _ in clearPlayback() }
             .onChange(of:entry.post.id) { _ in clearPlayback() }
-            .onChange(of:entry.post.update_at) { _ in clearPlayback() }
             .onReceive(model.collectionChanges) { change in
-                if change.accountGeneration == model.accountGeneration,change.channelID == entry.post.channel_id,change.postID == entry.post.id { clearPlayback() }
+                if case .deleted = change.state,change.accountGeneration == model.accountGeneration,change.channelID == entry.post.channel_id,change.postID == entry.post.id { clearPlayback() }
             }
-            .onReceive(model.collectionResyncs) { if $0 == model.accountGeneration { clearPlayback() } }
             .onDisappear { loadedImage = nil;clearPlayback() }
     }
 }

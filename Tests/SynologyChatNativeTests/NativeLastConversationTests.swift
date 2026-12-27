@@ -145,13 +145,18 @@ import XCTest
         XCTAssertTrue(model.visibleNotices.isEmpty)
     }
 
-    func testAClosedConversationReturnsToTheOneBeforeIt() async throws {
+    func testAConversationClosedByAnotherPersonLeavesForThePrivateSpaceWithoutTheKeyboard() async throws {
         let model = await launch()
         model.selection = 23; model.selection = 24; model.loadSelection()
         try await server.wait("live") { model.liveStatus == .live }
+        XCTAssertFalse(model.movedByApp)
         server.channels.removeLast()
         server.sockets.last?.push(#"42["client.channel.close",{"channel_id":24}]"#)
-        try await server.wait("closed") { model.selection == 23 }
+        try await server.wait("closed") { model.selection == 5 }
+        XCTAssertTrue(model.movedByApp, "Typing must not go on in a conversation nobody chose")
+        XCTAssertEqual(model.visibleNotices.map(\.text), ["This conversation is no longer available."])
         XCTAssertTrue(model.connected)
+        model.selection = 23
+        XCTAssertFalse(model.movedByApp)
     }
 }

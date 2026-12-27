@@ -65,7 +65,9 @@ import XCTest
             XCTAssertEqual(batch.items.map(\.caption),["Edited review caption"])
             XCTAssertEqual(model.drafts,main);XCTAssertEqual(model.threadDrafts,replies);XCTAssertEqual(model.selection,93)
             XCTAssertNotNil(model.error);XCTAssertFalse(model.sending)
-            model.dismissAttachmentBatch();XCTAssertEqual(model.drafts,main);XCTAssertEqual(model.threadDrafts,replies)
+            model.dismissAttachmentBatch()
+            XCTAssertEqual(inThread ? model.replyDraft : model.draft,"Edited review caption","What was written in the review returns to its composer")
+            if inThread { XCTAssertEqual(model.drafts,main) } else { XCTAssertEqual(model.threadDrafts,replies) }
         }
     }
     func testLocalAndNASAppendsShareWholeReviewLimitAndKeepStateOnOverflow() {

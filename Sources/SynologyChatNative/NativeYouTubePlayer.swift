@@ -53,6 +53,15 @@ enum NativeYouTubePlayerPolicy {
               url.path == "/embed/"+video.id else { return false }
         return true
     }
+    /// A title or logo somebody clicked in the player opens in the browser, without what the player adds about this app.
+    static func externalDestination(_ url:URL)->URL? {
+        guard url.scheme == "https",url.user == nil,url.password == nil,url.port == nil || url.port == 443,
+              ["www.youtube.com","youtube.com","m.youtube.com","youtu.be"].contains(url.host?.lowercased() ?? ""),
+              var parts = URLComponents(url:url,resolvingAgainstBaseURL:false) else { return nil }
+        let kept = (parts.queryItems ?? []).filter { ["v","t","list","index"].contains($0.name) }
+        parts.queryItems = kept.isEmpty ? nil : kept;parts.fragment = nil
+        return parts.url
+    }
 }
 
 struct NativeYouTubeWebView:NSViewRepresentable {
@@ -65,6 +74,7 @@ struct NativeYouTubeWebView:NSViewRepresentable {
         config.processPool = WKProcessPool()
         config.mediaTypesRequiringUserActionForPlayback = .all
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        config.preferences.isElementFullscreenEnabled = true
         let view = WKWebView(frame:.zero,configuration:config)
         view.navigationDelegate = context.coordinator;view.uiDelegate = context.coordinator
         view.setAccessibilityLabel("YouTube video player")
@@ -74,6 +84,7 @@ struct NativeYouTubeWebView:NSViewRepresentable {
     func updateNSView(_ view:WKWebView,context:Context) { context.coordinator.parent = self }
     static func dismantleNSView(_ view:WKWebView,coordinator:Coordinator) {
         coordinator.retired = true
+        if view.fullscreenState != .notInFullscreen { view.closeAllMediaPresentations() }
         view.stopLoading();view.navigationDelegate = nil;view.uiDelegate = nil
         // Replacing the document destroys its media elements and stops playback.
         view.loadHTMLString("",baseURL:nil)
@@ -85,7 +96,10 @@ struct NativeYouTubeWebView:NSViewRepresentable {
         func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
             guard !retired,let url = action.request.url,action.targetFrame != nil,
                   NativeYouTubePlayerPolicy.allowsNavigation(url,video:parent.video,isMainFrame:action.targetFrame?.isMainFrame == true) else {
-                decisionHandler(.cancel);return
+                decisionHandler(.cancel)
+                if !retired,action.navigationType == .linkActivated || action.targetFrame == nil,
+                   let page = action.request.url.flatMap(NativeYouTubePlayerPolicy.externalDestination) { NSWorkspace.shared.open(page) }
+                return
             }
             decisionHandler(.allow)
         }

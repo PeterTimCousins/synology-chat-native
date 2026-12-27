@@ -1235,7 +1235,7 @@ import XCTest
         model.handleLiveEvent(.init(name:"client.post.delete",payload:.object(["channel_id":.integer(93),"post_id":.integer(92),"thread_id":.integer(1)])))
         held?.respond(response([reply(90),reply(91),reply(92)]));await pending.value
         XCTAssertEqual(model.replies.map(\.id),[89,90,91]);XCTAssertEqual(model.replies.last?.message,"Canonical later edit")
-        XCTAssertEqual(model.nativeThreadViewportToken,token);XCTAssertTrue(model.threadViewingContext)
+        XCTAssertEqual(model.nativeThreadViewportToken,token);XCTAssertFalse(model.threadViewingContext)
         XCTAssertFalse(model.canLoadNewerReplies);XCTAssertFalse(model.loadingThread)
     }
 }

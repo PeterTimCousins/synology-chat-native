@@ -48,12 +48,12 @@ struct NativeEncryptionRenewalView: View {
                 }
             }
             if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
-            if changes.pending != nil {
+            if changes.pending != nil, !busy, !changes.busy {
                 Text("An encryption change is awaiting confirmation. Return to Encryption settings and refresh. It will not be retried automatically.").foregroundColor(NativeChatColors.warning)
             }
             if busy { ProgressView() }
             HStack {
-                Button(confirmed ? "Done" : "Cancel") { task?.cancel(); password = ""; dismiss() }.keyboardShortcut(.cancelAction)
+                Button(confirmed ? "Done" : "Cancel") { task?.cancel(); password = ""; dismiss() }.keyboardShortcut(.cancelAction).disabled(changes.busy)
                 Spacer()
                 if !confirmed {
                     Button(review == nil ? "Check encrypted history" : "Renew encryption keys") { run() }
@@ -64,7 +64,9 @@ struct NativeEncryptionRenewalView: View {
         }.padding(20).frame(width: 580).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
             .nativeChatAppearance().tint(NativeChatColors.accent)
             .onAppear { account = model.accountGeneration }
-            .onDisappear { request = UUID(); task?.cancel(); password = ""; review = nil }
+            .interactiveDismissDisabled(changes.busy)
+            // A change that is being written must finish, or its result would be unknown.
+            .onDisappear { request = UUID(); if !changes.busy { task?.cancel() }; password = ""; review = nil }
             .onChange(of: model.accountGeneration) { if $0 != account { dismiss() } }
             .onChange(of: model.connected) { if !$0 { dismiss() } }
     }

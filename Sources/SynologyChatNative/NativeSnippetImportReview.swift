@@ -9,7 +9,7 @@ struct NativeSnippetImportReview:View {
         VStack(alignment:.leading,spacing:14) {
             Label("Import text file",systemImage:"doc.text").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
             Text(proposal.imported.filename).font(.nativeHeading).lineLimit(2).truncationMode(.middle)
-            Text("\(proposal.imported.lineCount) lines · \(proposal.imported.content.utf8.count.formatted()) bytes · \(NativeSnippetLanguage.forFilename(proposal.imported.filename).title)").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+            Text("\(proposal.imported.lineCount) \(proposal.imported.lineCount == 1 ? "line" : "lines") · \(proposal.imported.content.utf8.count.formatted()) bytes · \(NativeSnippetLanguage.forFilename(proposal.imported.filename).title)").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             NativeCodeEditor(text:.constant(preview),filename:proposal.imported.filename,editable:false,label:"Imported snippet preview").frame(minHeight:180,maxHeight:.infinity)
                 .clipShape(RoundedRectangle(cornerRadius:8))
             if NativeSnippetDraft.previewIsTruncated(proposal.imported.content) {

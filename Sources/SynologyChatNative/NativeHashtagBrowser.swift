@@ -9,7 +9,12 @@ struct NativeHashtagBrowser: View {
     @State private var selected: String?
     @State private var loading = false
     @State private var error: String?
-    private var visibleTags: [String] { tags.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) } }
+    private var visibleTags: [String] {
+        // The rows show "#topic", so the sign can be typed too.
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let name = typed.hasPrefix("#") ? String(typed.dropFirst()) : typed
+        return tags.filter { name.isEmpty || $0.matchesName(name) }
+    }
     var body: some View {
         if let selected {
             NativeMessageSearchView(model:model,hashtag:selected,fixedChannelID:channelID,backToHashtags:{ self.selected = nil })

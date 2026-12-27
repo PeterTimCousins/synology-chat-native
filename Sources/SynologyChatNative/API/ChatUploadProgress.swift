@@ -12,6 +12,8 @@ struct ChatUploadProgress: Equatable {
         guard sent > 0 else { return "Preparing attachment…" }
         let amount = ByteCountFormatter.string(fromByteCount: sent, countStyle: .file)
         guard total > 0 else { return "Uploading " + amount }
+        // The server still has to store the file and make its preview.
+        guard sent < total else { return "Finishing upload…" }
         return "Uploading " + amount + " of " + ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
     mutating func update(id: UUID, sent: Int64, total: Int64) {

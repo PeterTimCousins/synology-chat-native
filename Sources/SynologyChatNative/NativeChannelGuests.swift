@@ -32,7 +32,7 @@ struct NativeChannelGuestsView: View {
                 }
                 Spacer()
                 NativeRefreshButton { run() }.disabled(busy || actions.busy)
-                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction)
+                NativeCloseButton { dismiss() }.disabled(changing).keyboardShortcut(.cancelAction)
             }.nativeDialogBar()
             Divider()
             NativeWaitingNotificationNotice(model: model)
@@ -72,14 +72,16 @@ struct NativeChannelGuestsView: View {
             }
         }.frame(width: 650, height: 590).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
             .nativeChatAppearance().tint(NativeChatColors.accent)
-            .modifier(NativeUnfinishedWorkTracking(model: model, work: changing || actions.busy ? .submission : showEditor ? .form : nil))
+            // Hiding earlier messages comes before the invitation. Stopping between the two would leave only the first.
+            .interactiveDismissDisabled(changing)
+            .modifier(NativeUnfinishedWorkTracking(model: model, work: changing || actions.busy ? .submission : showEditor ? .openEditor : nil))
             .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; run() }
             .onDisappear { request = UUID(); task?.cancel(); model.conversationLibraryVisible = false }
             .onChange(of: model.accountGeneration) { if $0 != epoch { dismiss() } }
             .onChange(of: model.connected) { if !$0 { dismiss() } }
             .onChange(of: model.selection) { if $0 != channelID { dismiss() } }
             .sheet(isPresented: $showEditor) {
-                NativeGuestEditor(guest: editingGuest, offersHistoryHiding: snapshot.map { model.offersHistoryHiding($0.channel) } == true) { change, hidesHistory in showEditor = false; run(change, hidesHistory: hidesHistory) }
+                NativeGuestEditor(model: model, guest: editingGuest, offersHistoryHiding: snapshot.map { model.offersHistoryHiding($0.channel) } == true) { change, hidesHistory in showEditor = false; run(change, hidesHistory: hidesHistory) }
             }
             .alert("Confirm guest action", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
                 Button("Cancel", role: .cancel) { confirmation = nil }
@@ -158,6 +160,7 @@ struct NativeChannelGuestsView: View {
 }
 
 private struct NativeGuestEditor: View {
+    let model: NativeChatPreviewModel
     let guest: ChatChannelGuest?
     let offersHistoryHiding: Bool
     let submit: (ChatGuestChange, Bool) -> Void
@@ -168,7 +171,15 @@ private struct NativeGuestEditor: View {
     @State private var day = Date()
     @State private var hidesHistory = false
     @State private var confirming = false
+    private var changed: Bool {
+        guard let guest else { return !email.isEmpty || language != "enu" || !noExpiry || hidesHistory }
+        return noExpiry != (guest.expire_at == 0) || !noExpiry && day != guest.expiration
+    }
     private var expiration: Int64? { try? ChatGuestInput.expiration(day: noExpiry ? nil : day) }
+    private var emailProblem: String? {
+        guard !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        do { _ = try ChatGuestInput.email(email); return nil } catch { return error.localizedDescription }
+    }
     private var valid: Bool { expiration != nil && (guest != nil || (try? ChatGuestInput.email(email)) != nil) && (guest == nil || expiration != guest?.expire_at) }
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -176,6 +187,7 @@ private struct NativeGuestEditor: View {
             if let guest { Text(guest.email).font(.nativeHeading).textSelection(.enabled) }
             else {
                 TextField("Guest email address", text: $email).textFieldStyle(.nativeDialog).accessibilityLabel("Guest email address")
+                if let emailProblem { Text(emailProblem).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
                 Picker("Invitation language", selection: $language) { ForEach(ChatGuestInput.languages, id: \.0) { Text($0.1).tag($0.0) } }
                 Text("Synology Chat will send an invitation email. Guests can read the channel’s earlier messages unless you hide them.")
                     .font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
@@ -204,6 +216,7 @@ private struct NativeGuestEditor: View {
             }
         }.padding(20).frame(width: 520).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
             .modifier(NativeHistoryHidingConfirmation(isPresented: $confirming) { invite(hiding: true) })
+            .modifier(NativeUnfinishedWorkTracking(model: model, work: changed ? .form : nil))
             .onAppear { if let guest { email = guest.email; noExpiry = guest.expire_at == 0; day = guest.expiration ?? Date() } }
     }
     private func invite(hiding: Bool) {

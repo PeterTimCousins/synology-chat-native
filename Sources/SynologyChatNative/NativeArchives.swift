@@ -19,7 +19,7 @@ extension NativeChatPreviewModel {
                     matchesMember = !matchingMembers.isDisjoint(with: ids)
                 }
             }
-            guard term.isEmpty || matchesMember || title.localizedCaseInsensitiveContains(term) else { return nil }
+            guard term.isEmpty || matchesMember || title.matchesName(term) else { return nil }
             return (key, title)
         }.sorted {
             let order = $0.title.localizedCaseInsensitiveCompare($1.title)
@@ -108,7 +108,7 @@ struct NativeArchivesView:View {
             }
             Divider()
             if !deletions.pending.isEmpty || deletions.recoveryError != nil {
-                NativePendingArchiveDeletionsView(model: model, onResolved: reload).padding(16)
+                NativePendingArchiveDeletionsView(model: model, onResolved: { refreshList(reporting: true) }).padding(16)
                 Divider()
             }
             if let failure { Text(failure).foregroundColor(NativeChatColors.warning).font(.nativeInterface).padding(12) }
@@ -230,7 +230,7 @@ struct NativeArchivesView:View {
                 if let name { NativeArchiveSearchView(model:model,kind:kind,name:name,scopes:archives,onOpen:openResult,initialQuery:searchText) }
             }
             .sheet(item: $deleting) { target in
-                if let name { NativeArchiveDeletionView(model: model, archive: target, kind: kind, name: name, onDeleted: reload) }
+                if let name { NativeArchiveDeletionView(model: model, archive: target, kind: kind, name: name, onDeleted: { refreshList(reporting: true) }) }
             }
             .onChange(of:model.connected) { if !$0 { leave() } }
             .onChange(of:model.accountGeneration) { if $0 != session { leave() } }
@@ -254,10 +254,16 @@ struct NativeArchivesView:View {
                     Divider()
                     if !repliesExhausted && !replies.isEmpty { Button("Load earlier archived replies") { loadReplies(source,root:root,earlier:true) }.disabled(busy) }
                     ForEach(replies) { archivedMessage($0,source:source,isRoot:false).id($0.id) }
-                    if replies.isEmpty && !busy { Text("No archived replies in this period").foregroundColor(NativeChatColors.muted) }
+                    if replies.isEmpty && !busy {
+                        if repliesExhausted { Text("No archived replies in this period").foregroundColor(NativeChatColors.muted) }
+                        else { Button("Try again") { loadReplies(source,root:root,earlier:false) } }
+                    }
                 } else {
                     if !exhausted && !posts.isEmpty { Button("Load earlier archived messages") { loadPosts(source,earlier:true) }.disabled(busy) }
-                    if posts.isEmpty && !busy { Text("No archived messages in this period").foregroundColor(NativeChatColors.muted) }
+                    if posts.isEmpty && !busy {
+                        if exhausted { Text("No archived messages in this period").foregroundColor(NativeChatColors.muted) }
+                        else { Button("Try again") { loadPosts(source,earlier:false) } }
+                    }
                     ForEach(posts) { archivedMessage($0,source:source,isRoot:false).id($0.id) }
                 }
                 if canPageGallery(.newer) {
@@ -362,12 +368,12 @@ struct NativeArchivesView:View {
     }
 
     private func openResult(_ match:ChatArchiveMatch) {
-        guard model.canReadArchive(match.archive),model.archivePeriodPresentation(match.archive).isAvailable,let name else { return };let category = kind,epoch = model.archiveContentEpoch
+        guard model.canReadArchive(match.archive),model.archivePeriodPresentation(match.archive).isAvailable,let name else { return };let category = kind,epoch = model.archiveContentEpoch(of:match.archive)
         jumpID = nil;archive = match.archive;archiveEpoch = model.archiveContentEpoch;threadRoot = nil;posts = [];replies = []
         run { id in
             let result = try await model.archivedMessageContext(kind:category,name:name,match:match)
             try Task.checkCancellation();guard request == id else { return }
-            guard model.archiveContentEpoch == epoch else { return }
+            guard model.archiveContentEpoch(of:match.archive) == epoch else { return }
             threadRoot = result.root
             if result.root != nil {
                 replies = result.posts;repliesExhausted = false;newerRepliesAvailable = true
@@ -381,11 +387,11 @@ struct NativeArchivesView:View {
         }
     }
     private func loadReplies(_ value:ChatArchive,root:ChatPost,earlier:Bool) {
-        guard let name else { return };let category = kind,before = earlier ? replies.first?.id : nil,epoch = model.archiveContentEpoch
+        guard let name else { return };let category = kind,before = earlier ? replies.first?.id : nil,epoch = model.archiveContentEpoch(of:value)
         run { id in
             let result = try await model.loadArchivePosts(kind:category,name:name,archive:value,anchor:before,threadID:root.id)
             try Task.checkCancellation();guard request == id else { return }
-            guard model.archiveContentEpoch == epoch else { return }
+            guard model.archiveContentEpoch(of:value) == epoch else { return }
             replies = ChatTimeline.merge(earlier ? replies : [],result);repliesExhausted = result.isEmpty
         }
     }
@@ -394,10 +400,10 @@ struct NativeArchivesView:View {
     }
     private func cancel() { focusAttachmentID = nil;request = UUID();task?.cancel();task = nil;busy = false }
     private func run(_ operation:@escaping @MainActor (UUID) async throws -> Void) {
-        cancel();let id = request,epoch = model.archiveContentEpoch;busy = true;failure = nil
+        cancel();let id = request;busy = true;failure = nil
         task = Task { @MainActor in
             defer { if request == id { busy = false } }
-            do { guard model.archiveContentEpoch == epoch else { return };try await operation(id) }
+            do { try await operation(id) }
             catch is CancellationError { }
             catch { if request == id { failure = "Could not load archive history. Refresh and try again." } }
         }
@@ -430,7 +436,7 @@ struct NativeArchivesView:View {
         }
     }
     private func reload() {
-        listCheck?.cancel();deletions.retryRecovery()
+        listCheck?.cancel();if deletions.recoveryError != nil { deletions.retryRecovery() }
         if let ownConversation { reloadConversation(ownConversation);return }
         name = nil;archive = nil;threadRoot = nil;replies = [];names = [];archives = [];posts = [];query = ""
         let category = kind
@@ -463,11 +469,11 @@ struct NativeArchivesView:View {
         }
         archive = value;archiveEpoch = model.archiveContentEpoch;threadRoot = nil;replies = [];posts = [];exhausted = false;newerPostsAvailable = false;loadPosts(value,earlier:false) }
     private func loadPosts(_ value:ChatArchive,earlier:Bool) {
-        guard let name else { return };let category = kind,before = earlier ? posts.first?.id : nil,epoch = model.archiveContentEpoch
+        guard let name else { return };let category = kind,before = earlier ? posts.first?.id : nil,epoch = model.archiveContentEpoch(of:value)
         run { id in
             let result = try await model.loadArchivePosts(kind:category,name:name,archive:value,anchor:before)
             try Task.checkCancellation();guard request == id else { return }
-            guard model.archiveContentEpoch == epoch else { return }
+            guard model.archiveContentEpoch(of:value) == epoch else { return }
             posts = ChatTimeline.merge(earlier ? posts : [],result);exhausted = result.isEmpty
         }
     }

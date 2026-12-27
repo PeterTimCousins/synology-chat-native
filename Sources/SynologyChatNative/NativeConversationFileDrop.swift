@@ -31,6 +31,18 @@ enum NativeConversationFileDropReader {
         }
         return providers
     }
+    /// Marks files dragged out of a conversation, which are not offered back to it.
+    static let ownDragType = "com.costwisegroup.synology-chat-native.dragged-attachment"
+    @MainActor static func hasAttachments(in drop:DropInfo)->Bool {
+        (drop.hasItemsConforming(to:attachmentIdentifiers) || NativePromisedFiles.areOffered(by:dragPasteboard())) && dragPasteboard().types?.contains(.init(ownDragType)) != true
+    }
+    @MainActor static var dragPasteboard:()->NSPasteboard = { NSPasteboard(name:.drag) }
+    /// Asked for any item, macOS describes a file only by its contents, without the file or its name.
+    @MainActor static func providers(in drop:DropInfo)->[NSItemProvider] {
+        let files = drop.itemProviders(for:[UTType.fileURL.identifier]),all = drop.itemProviders(for:[UTType.item.identifier])
+        guard files.count == all.count else { return all }
+        return zip(files,all).map { file,item in file.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) ? file : item }
+    }
     static var attachmentTypes: [NSPasteboard.PasteboardType] { [.fileURL] + NativeComposerAttachmentReader.imageTypes.map(\.0) }
     static var attachmentIdentifiers: [String] { attachmentTypes.map(\.rawValue) }
     @MainActor static func hasAttachments(_ pasteboard: NSPasteboard) -> Bool {
@@ -199,7 +211,7 @@ final class NativeFileDropRequest:@unchecked Sendable {
     let inThread:Bool
     @Binding var targeted:Bool
     func validateDrop(info:DropInfo) -> Bool {
-        let eligible = model.canReceiveConversationFileDrop(inThread:inThread),hasFiles = info.hasItemsConforming(to:NativeConversationFileDropReader.attachmentIdentifiers)
+        let eligible = model.canReceiveConversationFileDrop(inThread:inThread),hasFiles = NativeConversationFileDropReader.hasAttachments(in:info)
         #if DEBUG
         NativeConversationFileDropReader.trace("validate thread=\(inThread) eligible=\(eligible) files=\(hasFiles)")
         Logger(subsystem:"com.costwisegroup.synology-chat-native.api-preview",category:"native-file-drop").info("Drop validation thread=\(inThread,privacy:.public) eligible=\(eligible,privacy:.public) files=\(hasFiles,privacy:.public)")
@@ -218,7 +230,9 @@ final class NativeFileDropRequest:@unchecked Sendable {
         #if DEBUG
         NativeConversationFileDropReader.trace("perform thread=\(inThread)")
         #endif
-        let accepted = model.receiveConversationFileDrop(info.itemProviders(for:[UTType.item.identifier]),inThread:inThread)
+        let pasteboard = NativeConversationFileDropReader.dragPasteboard()
+        let accepted = NativePromisedFiles.areOffered(by:pasteboard) ? model.receivePromisedFiles(from:pasteboard,inThread:inThread)
+            : model.receiveConversationFileDrop(NativeConversationFileDropReader.providers(in:info),inThread:inThread)
         #if DEBUG
         model.conversationFileDropDiagnostic = (inThread ? "Thread" : "Main") + " accepted: " + String(accepted)
         #endif
@@ -244,7 +258,7 @@ private struct NativeConversationDropModifier:ViewModifier {
                 }.padding(12).allowsHitTesting(false).accessibilityLabel("Drop files to review before sending")
             }
         }
-        .onDrop(of:NativeConversationFileDropReader.attachmentIdentifiers,delegate:NativeConversationDropDelegate(model:model,inThread:inThread,targeted:$targeted))
+        .onDrop(of:NativeConversationFileDropReader.attachmentIdentifiers + NativePromisedFiles.types.map(\.rawValue),delegate:NativeConversationDropDelegate(model:model,inThread:inThread,targeted:$targeted))
         .onChange(of:model.selection) { _ in targeted = false }
         .onChange(of:model.connected) { _ in targeted = false }
     }

@@ -37,6 +37,7 @@ struct NativeQuickSwitcherView: View {
                 guard query != value else { return }
                 query = value
                 selected = entries.first?.id
+                NativeAnnouncement.post(entries.first.map(label) ?? (waiting ? nil : NativeLocalizedStrings.text("No matching destinations")), afterTyping: true)
             }), enabled: !opening, move: move, submit: submit, cancel: cancel).frame(height: 32)
             Picker("Quick switch scope", selection: Binding(get: { scope }, set: { value in
                 guard scope != value else { return }
@@ -47,7 +48,7 @@ struct NativeQuickSwitcherView: View {
             if snapshot?.isIncomplete == true { NativeIncompleteDestinationsNotice() }
             if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             if let error = model.conversationStartRecoveryError { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
-            if !model.pendingConversationStarts.isEmpty { Text("An earlier conversation start needs verification. Refresh checks for it without sending another request.").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+            if !model.pendingConversationStarts.isEmpty, !opening { NativePendingConversationStarts(model: model) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 4) {
@@ -105,7 +106,7 @@ struct NativeQuickSwitcherView: View {
                 model.lastActivity(entry).map { NativeLocalizedStrings.object("Last active: %@", $0) },
                 entry.id == selected ? "selected" : nil].compactMap { $0 }.joined(separator: ", ")
     }
-    private func move(_ delta: Int) { guard !waiting && !opening else { return }; selected = ChatQuickSwitchSelection.move(selected, in: entries, delta: delta) }
+    private func move(_ delta: Int) { guard !waiting && !opening else { return }; selected = ChatQuickSwitchSelection.move(selected, in: entries, delta: delta); NativeAnnouncement.post(entries.first { $0.id == selected }.map(label)) }
     private func submit() { guard !waiting && !opening, let entry = entries.first(where: { $0.id == selected }) else { return }; activate(entry) }
     private func activate(_ entry: ChatQuickSwitchEntry) {
         guard let snapshot, !opening else { return }

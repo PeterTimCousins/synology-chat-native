@@ -228,7 +228,7 @@ import XCTest
         let post = try XCTUnwrap(model.posts.first { $0.id == 231 })
         let snapshot = try await model.loadQuickSwitcher()
         let chosen = try XCTUnwrap(snapshot.entries.first { $0.channel?.id == 24 }).id
-        for (selection, uncertain, expected) in [([], false, nil), ([chosen], false, .form), ([chosen], true, .openEditor)] as [(Set<String>, Bool, NativeUnfinishedWork?)] {
+        for (selection, uncertain, expected) in [([], false, nil), ([chosen], false, .openEditor), ([chosen], true, .openEditor)] as [(Set<String>, Bool, NativeUnfinishedWork?)] {
             let view = NativeForwardMessageView.renderFixture(model: model, post: post, snapshot: snapshot, selection: selection, uncertain: uncertain)
             let (window, _) = try await mount(view, NSSize(width: 620, height: 650))
             XCTAssertEqual(model.unfinishedWork, expected)

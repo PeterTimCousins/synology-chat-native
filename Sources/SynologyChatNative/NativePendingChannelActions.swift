@@ -15,6 +15,7 @@ struct NativePendingChannelActionsView:View {
     var body:some View {
         ScrollView { VStack(alignment:.leading,spacing:18) {
             HStack { Text("Pending actions").nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction) }
+            NativeWaitingNotificationNotice(model:model).padding(.horizontal,-20)
             Text("These actions may have reached the server. They need a status check. Checking status does not repeat a request.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             if let failure = model.channelActionRecoveryError {
                 Text(failure).foregroundColor(NativeChatColors.warning).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
@@ -25,6 +26,7 @@ struct NativePendingChannelActionsView:View {
                 Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                 Button("Refresh encrypted conversation recovery") { try? model.refreshEncryptedConversationRecovery(expectedGeneration:epoch) }.disabled(!model.connected || model.channelManagementBusy)
             }
+            if !model.pendingConversationStarts.isEmpty { NativePendingConversationStarts(model:model,checks:true) }
             ForEach(model.pendingEncryptedConversationStarts.values.sorted { $0.createdAt < $1.createdAt }) { intent in
                 HStack {
                     VStack(alignment:.leading) { Text("Encrypted conversation");Text("\(intent.memberIDs.count) participants · Start needs review").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
@@ -63,7 +65,7 @@ struct NativePendingChannelActionsView:View {
             }
             ForEach(model.pendingForwards.values.sorted { $0.createdAt < $1.createdAt }) { intent in
                 HStack {
-                    VStack(alignment:.leading) { Text("Forwarded message \(intent.sourceID)");Text("\(intent.targets.count) \(intent.targets.count == 1 ? "destination needs" : "destinations need") review").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+                    VStack(alignment:.leading) { Text("Message forwarded on \(model.formattedDate(Date(timeIntervalSince1970: intent.createdAt)))");Text("\(intent.targets.count) \(intent.targets.count == 1 ? "destination needs" : "destinations need") review").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                     Spacer();Button("Review forward") { forwarding = intent }.disabled(model.forwardRecoveryBusy)
                 }
             }
@@ -94,6 +96,7 @@ struct NativePendingChannelActionsView:View {
             .sheet(item:$promoting) { NativeChannelPromotionView(model:model,channelID:$0.id) }
             .sheet(item:$closing) { NativeChannelCloseView(model:model,channel:$0) }
             .sheet(item:$archiving) { NativeHistoryArchiveActionView(model:model,channelID:$0.id) }
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:model.channelManagementBusy || model.forwardRecoveryBusy ? .submission : nil))
             .onAppear { epoch = model.accountGeneration }
             .onChange(of:model.accountGeneration) { if $0 != epoch { dismiss() } }
             .onChange(of:model.connected) { if !$0 { dismiss() } }

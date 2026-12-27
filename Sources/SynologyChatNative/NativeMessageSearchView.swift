@@ -5,8 +5,11 @@ struct NativeMessageSearchView: View {
     @State private var hashtag: String?
     @State private var fixedChannelID: Int64?
     var backToHashtags: (() -> Void)? = nil
-    init(model: NativeChatPreviewModel, hashtag: String? = nil, fixedChannelID: Int64? = nil, backToHashtags: (() -> Void)? = nil) {
+    /// Closes the list this search was opened from, which would otherwise cover the message.
+    private let didOpenMessage: (() -> Void)?
+    init(model: NativeChatPreviewModel, hashtag: String? = nil, fixedChannelID: Int64? = nil, backToHashtags: (() -> Void)? = nil, didOpenMessage: (() -> Void)? = nil) {
         self.model = model
+        self.didOpenMessage = didOpenMessage
         _hashtag = State(initialValue: hashtag)
         _fixedChannelID = State(initialValue: fixedChannelID)
         self.backToHashtags = backToHashtags
@@ -28,6 +31,8 @@ struct NativeMessageSearchView: View {
     @State private var searched = false
     @State private var expandedResults: Set<Int64> = []
     @State private var failure: String?
+    /// The rows shown are from before a refresh that has not finished.
+    @State private var refreshesRows = false
     @State private var bookmarkFailure: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var revision = UUID()
@@ -126,7 +131,7 @@ struct NativeMessageSearchView: View {
                 if let backToHashtags { Button { backToHashtags() } label: { Label("Hashtags",systemImage:"chevron.left") }.buttonStyle(.plain) }
                 Text(hashtag.map { "Messages tagged #" + $0 } ?? "Search messages").nativeDialogTitle()
                 Spacer()
-                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(NativeDialogButtonStyle())
+                NativeCloseButton { dismiss() }.keyboardShortcut(focused ? nil : .cancelAction).buttonStyle(NativeDialogButtonStyle())
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             HStack(spacing:10) {
                 NativeSearchTextField(text: Binding(get: { query }, set: updateQuery),
@@ -240,7 +245,7 @@ struct NativeMessageSearchView: View {
                             }
                             NativeMessageSummary(post:post,model:model,openImage:{ openImage(post) },openDocument:{ model.openSearchDocument(post,owner:previewOwner,playMedia:model.documentKind(post)?.isMedia == true) },
                                 expandExcerpt: expandedResults.contains(post.id) ? nil : { expandedResults.insert(post.id) }, hashtagAction: .summary(open: searchResultHashtag),
-                                showPollInConversation: { openMessage(post) }, closeList: { dismiss() })
+                                showPollInConversation: { openMessage(post) }, closeList: closeAfterJump)
                             if post.isReply { Label("Thread reply",systemImage:"bubble.right").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                             .background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12))
@@ -320,8 +325,12 @@ struct NativeMessageSearchView: View {
                 guard change.accountGeneration == model.accountGeneration else { return }
                 switch change.state {
                 case .deleted:
+                    let shown = pages.rows.count
                     pages.removeAll { $0.hasDeletedSource(in: model.deletedPostIDs) }
+                    // The next page starts at a number of matches, which is now one too many.
+                    if pages.rows.count < shown, hasMore, !loading, let activeQuery { search(activeQuery, in: activeChannelID, keepingRows: true) }
                 case .updated(let post):
+                    if model.canReadSearchResult(post) { pages.replace(with: post) }
                     guard let saved = post.is_star, model.canReadSearchResult(post),
                           let row = pages.rows.first(where: { $0.id == post.id && $0.channel_id == post.channel_id }),
                           row.isReply == post.isReply, !row.isReply || row.thread_id == post.thread_id else { return }
@@ -334,15 +343,16 @@ struct NativeMessageSearchView: View {
                 case .invalidated: break
                 }
             }
-            .onReceive(model.searchMemory.becameStale) { _ in
-                if searched, let activeQuery { search(activeQuery, in: activeChannelID) }
+            .onReceive(model.searchMemory.becameStale) { keepsRows in
+                if searched, let activeQuery { search(activeQuery, in: activeChannelID, keepingRows: keepsRows) }
             }
-            .onDisappear { rememberSearch();searchTask?.cancel();closeOwnedImage();closeOwnedDocument() }
+            .onChange(of: pages.rows.map(\.id)) { model.watchPosts(previewOwner, Set($0)) }
+            .onDisappear { model.stopWatchingCollection(previewOwner);rememberSearch();searchTask?.cancel();closeOwnedImage();closeOwnedDocument() }
             .sheet(isPresented:Binding(get:{ model.searchImageOwner == previewOwner && model.imageViewerPost != nil },set:{ if !$0 { closeOwnedImage() } })) {
-                NativeImageViewer(model:model,didJumpToSource:{ dismiss() })
+                NativeImageViewer(model:model,didJumpToSource:closeAfterJump)
             }
             .sheet(isPresented:Binding(get:{ model.searchDocumentOwner == previewOwner && model.documentPreviewIsPresented },set:{ if !$0 { closeOwnedDocument() } })) {
-                NativeDocumentPreview(model:model,didJumpToSource:{ dismiss() })
+                NativeDocumentPreview(model:model,didJumpToSource:closeAfterJump)
             }
     }
 
@@ -367,7 +377,7 @@ struct NativeMessageSearchView: View {
         if let activeChannelID, activeQuery?.filters.channelIDs.isEmpty != false, !model.canSearchConversation(activeChannelID) {
             invalidateSearch(); return
         }
-        if saved.needsSearch, let activeQuery { search(activeQuery, in: activeChannelID) }
+        if saved.needsSearch, let activeQuery { search(activeQuery, in: activeChannelID, keepingRows: saved.keepsRows) }
     }
 
     private func searched(_ saved: NativeSearchMemory.State, everywhere query: ChatSearchQuery?) -> Bool {
@@ -380,12 +390,14 @@ struct NativeMessageSearchView: View {
             filtersExpanded: filtersExpanded, pages: pages, searched: searched, confirmedBookmarks: confirmedBookmarks,
             expandedResults: expandedResults, activeQuery: activeQuery, activeChannelID: activeChannelID,
             submittedGlobalChannels: submittedGlobalChannels, topResult: scrollPosition.topResult,
-            needsSearch: searched && pages.position.offset == 0 && (loading || failure != nil)), revision: memoryRevision)
+            needsSearch: searched && (refreshesRows || (pages.position.offset == 0 && (loading || failure != nil))), keepsRows: refreshesRows), revision: memoryRevision)
     }
 
     private func openMessage(_ post: ChatPost) {
-        if model.navigateToMessage(channelID: post.channel_id, postID: post.id, threadID: post.isReply ? post.thread_id : nil) { dismiss() }
+        if model.navigateToMessage(channelID: post.channel_id, postID: post.id, threadID: post.isReply ? post.thread_id : nil) { closeAfterJump() }
     }
+    /// A list behind this search would cover the message too.
+    private func closeAfterJump() { dismiss();didOpenMessage?() }
 
     private func changeBookmark(_ post: ChatPost, enabled: Bool) {
         let account = model.accountGeneration, expected = revision
@@ -425,7 +437,7 @@ struct NativeMessageSearchView: View {
         closeOwnedImage()
         closeOwnedDocument()
         searchTask?.cancel(); revision = UUID()
-        loading = false; searched = false; pages = ChatMessageSearchResults(); failure = nil
+        loading = false; searched = false; refreshesRows = false; pages = ChatMessageSearchResults(); failure = nil
         confirmedBookmarks.removeAll(); bookmarkFailure = nil
         expandedResults.removeAll()
         activeQuery = nil;activeChannelID = nil;submittedGlobalChannels = nil
@@ -529,12 +541,15 @@ struct NativeMessageSearchView: View {
         search(parsed, in: channelID, more: more)
     }
 
-    private func search(_ parsed: ChatSearchQuery, in channelID: Int64?, more: Bool = false) {
+    private func search(_ parsed: ChatSearchQuery, in channelID: Int64?, more: Bool = false, keepingRows: Bool = false) {
         searchTask?.cancel()
         let key = UUID()
         revision = key
-        if !more { pages = ChatMessageSearchResults(); globalCount = nil; confirmedBookmarks.removeAll(); bookmarkFailure = nil }
-        let nextOffset = pages.position.offset
+        // The rows stay until the server has answered for as much as they covered.
+        let covered = keepingRows ? pages.position.offset : 0
+        if !more { refreshesRows = keepingRows }
+        if !more, !keepingRows { pages = ChatMessageSearchResults(); globalCount = nil; confirmedBookmarks.removeAll(); bookmarkFailure = nil }
+        let nextOffset = keepingRows ? 0 : pages.position.offset
         let selectedFilters = parsed.filters
         loading = true; searched = true; failure = nil
         searchTask = Task {
@@ -542,7 +557,16 @@ struct NativeMessageSearchView: View {
             do {
                 let page = try await model.readableMessageSearchPage(query: parsed.keyword, channelID: channelID, offset: nextOffset, hashtag: hashtag, filters:selectedFilters)
                 guard revision == key, !Task.isCancelled else { return }
-                applySearchPage(page)
+                guard keepingRows else { return applySearchPage(page) }
+                var fresh = ChatMessageSearchResults()
+                fresh.append(page)
+                while fresh.position.hasMore, fresh.position.offset < covered {
+                    fresh.append(try await model.readableMessageSearchPage(query: parsed.keyword, channelID: channelID, offset: fresh.position.offset, hashtag: hashtag, filters: selectedFilters))
+                    guard revision == key, !Task.isCancelled else { return }
+                }
+                fresh.removeAll { $0.hasDeletedSource(in: model.deletedPostIDs) }
+                pages = fresh; globalCount = nil; confirmedBookmarks.removeAll(); refreshesRows = false
+                model.reconcileSearchDocument(owner: previewOwner, results: results)
             } catch {
                 guard revision == key, !Task.isCancelled else { return }
                 failure = (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("Search could not finish. Try again.")

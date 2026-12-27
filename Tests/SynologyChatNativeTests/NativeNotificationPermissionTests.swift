@@ -81,6 +81,52 @@ import XCTest
         XCTAssertFalse(model.notificationsEnabled, "Permission alone does not switch notifications on")
     }
 
+    /// Signing in asks once, inside the app, whether to notify about new messages.
+    private func signIn(_ notifications: NativeChatNotifications) async throws -> NativeChatPreviewModel {
+        let server = SessionTestServer()
+        SessionTestProtocol.server = server
+        let model = NativeChatPreviewModel(restoreNotificationPreference: true, makeClient: { session in
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [SessionTestProtocol.self]
+            return try ChatAPIClient(session: session, network: URLSession(configuration: config))
+        }, makeLiveConnection: { session, version in
+            ChatLiveConnection(session: session, version: version, makeSocket: { _ in SessionTestSocket(greeting: nil) })
+        }, notifications: notifications, notificationDefaults: defaults)
+        await server.connect(model)
+        addTeardownBlock { @MainActor in model.signOutLocally() }
+        return model
+    }
+    private func asks(_ model: NativeChatPreviewModel) -> NativeSessionNotice? { model.sessionNotices.first { $0.kind == .notifications } }
+
+    func testANewPersonIsToldOnceThatNotificationsAreOff() async throws {
+        func notifications() -> NativeChatNotifications { NativeChatNotifications(submit: { _ in }, authorize: { true }, permission: { .authorized }) }
+        let first = try await signIn(notifications())
+        let notice = try XCTUnwrap(asks(first))
+        XCTAssertNil(defaults.values[Self.key], "Nothing is decided for the person")
+        first.dismissNotice(notice.id)
+        XCTAssertEqual(defaults.values[Self.key] as? Bool, false)
+        let second = try await signIn(notifications())
+        XCTAssertNil(asks(second), "No is an answer"); XCTAssertFalse(second.notificationsEnabled)
+        defaults.values = [:]
+        let third = try await signIn(notifications())
+        await third.toggleNotifications()
+        XCTAssertTrue(third.notificationsEnabled); XCTAssertNil(asks(third)); XCTAssertEqual(defaults.values[Self.key] as? Bool, true)
+        let fourth = try await signIn(notifications())
+        XCTAssertNil(asks(fourth)); XCTAssertTrue(fourth.notificationsEnabled)
+    }
+    func testWaitingForTheAnswerToMacOSIsShown() async throws {
+        var answer: CheckedContinuation<Bool, Never>?
+        let model = NativeChatPreviewModel(restoreNotificationPreference: false, notifications: NativeChatNotifications(submit: { _ in },
+            authorize: { await withCheckedContinuation { answer = $0 } }, permission: { .authorized }), notificationDefaults: defaults)
+        model.connected = true
+        let turnOn = Task { await model.toggleNotifications() }
+        for _ in 0..<100 where answer == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(model.notificationsAwaitMacOS); XCTAssertFalse(model.notificationsEnabled)
+        try XCTUnwrap(answer).resume(returning: true)
+        await turnOn.value
+        XCTAssertFalse(model.notificationsAwaitMacOS); XCTAssertTrue(model.notificationsEnabled)
+    }
+
     func testSettingsLinkNamesThisApp() {
         XCTAssertEqual(NativeNotificationPermission.settingsURL(bundleID: "com.example.chat").absoluteString,
                        "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.chat")

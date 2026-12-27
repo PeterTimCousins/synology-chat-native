@@ -24,7 +24,7 @@ struct NativeProfilePhotoEditor:View {
             HStack {
                 Text("Profile photo").nativeDialogTitle();Spacer()
                 NativeRefreshButton { if candidate != nil { confirmDiscard = true } else { run() } }.disabled(busy)
-                NativeCloseButton { if candidate != nil { confirmDiscard = true } else { dismiss() } }.disabled(busy)
+                NativeCloseButton { if candidate != nil { confirmDiscard = true } else { dismiss() } }.keyboardShortcut(.cancelAction).disabled(busy)
             }
             NativeWaitingNotificationNotice(model:model).padding(.horizontal,-20)
             HStack(alignment:.top,spacing:24) {
@@ -55,9 +55,18 @@ struct NativeProfilePhotoEditor:View {
             if model.profileEditingNeedsRefresh { Text("Refresh before changing your photo again.").foregroundColor(NativeChatColors.warning) }
         }.padding(20).frame(width:550).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
             .interactiveDismissDisabled(busy || candidate != nil)
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:busy && snapshot != nil ? .submission : candidate != nil ? .openEditor : nil))
             .fileImporter(isPresented:$choose,allowedContentTypes:[.image]) { result in
-                do { let image = try NativeProfilePhoto.load(result.get());candidate = image;zoom = 1;x = 0.5;y = 0.5;renderCrop();failure = nil }
-                catch { failure = error.localizedDescription }
+                guard !busy else { return };busy = true;failure = nil;let key = UUID();request = key
+                task = Task { @MainActor in
+                    defer { if request == key { busy = false } }
+                    do {
+                        let image = try await NativeProfilePhoto.loadInBackground(result.get())
+                        try Task.checkCancellation();guard request == key else { return }
+                        candidate = image;zoom = 1;x = 0.5;y = 0.5;renderCrop()
+                    } catch is CancellationError { }
+                    catch { if request == key { failure = error.localizedDescription } }
+                }
             }
             .confirmationDialog("Remove your Synology Chat profile photo?",isPresented:$confirmRemove,titleVisibility:.visible) { Button("Remove photo",role:.destructive) { run(remove:true) };Button("Cancel",role:.cancel) { } }
             .confirmationDialog("Discard this selected photo?",isPresented:$confirmDiscard,titleVisibility:.visible) { Button("Discard and refresh",role:.destructive) { candidate = nil;rendered = nil;run() };Button("Discard and close",role:.destructive) { dismiss() };Button("Keep editing",role:.cancel) { } }

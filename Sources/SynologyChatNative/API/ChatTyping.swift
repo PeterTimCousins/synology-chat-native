@@ -34,7 +34,7 @@ final class ChatTypingReporter {
     private let interval: TimeInterval
     /// Returns false when the server has not placed this connection in the conversation.
     private let send: (Signal) -> Bool
-    private var known: (channel: Int64, text: String)?
+    private var known: (channel: Int64, thread: Int64, text: String)?
     private var lastEdit = Date.distantPast
     private var timer: Task<Void, Never>?
 
@@ -42,23 +42,23 @@ final class ChatTypingReporter {
     deinit { timer?.cancel() }
 
     /// Forget earlier edits and remember the draft now on screen.
-    func open(channel: Int64?, draft: String) {
+    func open(channel: Int64?, thread: Int64 = 0, draft: String) {
         stop()
-        known = channel.map { ($0, draft) }
+        known = channel.map { ($0, thread, draft) }
     }
 
-    func edited(channel: Int64, text: String, focused: Bool) {
-        guard let known, known.channel == channel else { return open(channel: channel, draft: text) }
+    func edited(channel: Int64, thread: Int64 = 0, text: String, focused: Bool) {
+        guard let known, known.channel == channel, known.thread == thread else { return open(channel: channel, thread: thread, draft: text) }
         guard known.text != text else { return }
-        self.known = (channel, text)
+        self.known = (channel, thread, text)
         guard focused, !text.isEmpty else { return stop() }
         lastEdit = Date()
-        guard timer == nil, send(.typing(thread: 0)) else { return }
+        guard timer == nil, send(.typing(thread: thread)) else { return }
         timer = Task { [weak self, interval] in
             while true {
                 do { try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000)) } catch { return }
                 guard let self else { return }
-                guard Date().timeIntervalSince(self.lastEdit) < interval, self.send(.typing(thread: 0)) else { return self.stop() }
+                guard Date().timeIntervalSince(self.lastEdit) < interval, self.send(.typing(thread: thread)) else { return self.stop() }
             }
         }
     }

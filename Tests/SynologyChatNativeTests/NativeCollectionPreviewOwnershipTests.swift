@@ -20,7 +20,7 @@ import XCTest
         XCTAssertNil(model.searchDocumentOwner);XCTAssertNil(model.documentPreviewPost)
         XCTAssertEqual(model.selection,23);XCTAssertEqual(model.draft,draft)
     }
-    func testEverySourceChangeClosesOwnedDocumentButUnrelatedScopesDoNot() async throws {
+    func testOnlyADeletionClosesOwnedDocumentAndUnrelatedScopesDoNot() async throws {
         let session = try await NativeSearchResultsUIFixture.makeInteractiveSession();defer { session.cleanup() }
         let model = session.model,owner = UUID(),post = session.documents[0]
         for state in [ChatCollectionChange.State.invalidated,.updated(post),.deleted] {
@@ -30,15 +30,21 @@ import XCTest
             model.closeCollectionPreviews(owner:owner,changed:.init(accountGeneration:model.accountGeneration,channelID:post.channel_id,postID:post.id+1,state:state))
             XCTAssertEqual(model.searchDocumentOwner,owner)
             model.closeCollectionPreviews(owner:owner,changed:.init(accountGeneration:model.accountGeneration,channelID:post.channel_id,postID:post.id,state:state))
-            XCTAssertNil(model.searchDocumentOwner);XCTAssertNil(model.documentPreviewTask)
+            // A reaction also reports a change, and must not interrupt a video or a document.
+            if case .deleted = state { XCTAssertNil(model.searchDocumentOwner);XCTAssertNil(model.documentPreviewTask) }
+            else { XCTAssertEqual(model.searchDocumentOwner,owner) }
         }
     }
-    func testChangesToAnyLoadedGallerySourceInvalidateCapturedGalleryOnlyForItsOwner() async throws {
+    func testDeletionOfALoadedGallerySourceClosesTheGalleryOnlyForItsOwner() async throws {
         let session = try await NativeSearchResultsUIFixture.makeInteractiveSession();defer { session.cleanup() }
         let model = session.model,owner = UUID(),first = try image(3001),second = try image(3002)
         model.openSearchImage(first,context:[first,second],owner:owner)
         XCTAssertEqual(model.imageViewerCount,2);XCTAssertEqual(model.imageViewerPost?.id,first.id)
-        let change = ChatCollectionChange(accountGeneration:model.accountGeneration,channelID:second.channel_id,postID:second.id,state:.invalidated)
+        for state in [ChatCollectionChange.State.invalidated,.updated(second)] {
+            model.closeCollectionPreviews(owner:owner,changed:.init(accountGeneration:model.accountGeneration,channelID:second.channel_id,postID:second.id,state:state))
+            XCTAssertEqual(model.searchImageOwner,owner)
+        }
+        let change = ChatCollectionChange(accountGeneration:model.accountGeneration,channelID:second.channel_id,postID:second.id,state:.deleted)
         model.closeCollectionPreviews(owner:UUID(),changed:change)
         XCTAssertEqual(model.searchImageOwner,owner)
         model.closeCollectionPreviews(owner:owner,changed:change)

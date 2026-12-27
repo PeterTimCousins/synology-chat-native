@@ -4,6 +4,7 @@ import ImageIO
 
 @MainActor final class NativeAvatarStore:ObservableObject {
     @Published private(set) var revision = 0
+    @Published private(set) var retries = 0
     private(set) var epoch = UUID()
     private var api:ChatAPIClient?
     private let images = NSCache<NSString,NSImage>()
@@ -37,6 +38,8 @@ import ImageIO
             catch { if let self,self.epoch == expected,!Task.isCancelled { self.failures.setObject(true,forKey:key as NSString);self.revision += 1 } }
         }
     }
+    /// A picture that failed during an outage is asked for again once the connection is back.
+    func retryFailures() { failures.removeAllObjects();retries += 1 }
     func waitForLoads() async { for task in tasks.values { await task.value } }
     static func decode(_ data:Data,maximumPixelSize:Int) -> NSImage? {
         guard data.count <= 2*1024*1024,let source = CGImageSourceCreateWithData(data as CFData,[kCGImageSourceShouldCache:false] as CFDictionary),
@@ -55,13 +58,21 @@ struct NativeUserAvatar:View {
     var size:CGFloat = 32
     var resolution:ChatAvatarSize = .small
     var presence:ChatPresence? = nil
+    /// The cache may drop a picture that is still on screen.
+    @State private var held:(key:String,image:NSImage)?
+    private func hold() {
+        guard let key = avatars.key(user,size:resolution),held?.key != key,let image = avatars.image(user,size:resolution) else { return }
+        held = (key,image)
+    }
     var body:some View {
+        let key = avatars.key(user,size:resolution)
         ZStack {
             NativeChatAvatar(name:name,size:size,hexColor:user?.user_props?.avatar_color)
-            if let image = avatars.image(user,size:resolution) { Image(nsImage:image).resizable().interpolation(.high).scaledToFill().frame(width:size,height:size).clipped() }
+            if let image = avatars.image(user,size:resolution) ?? (held?.key == key ? held?.image : nil) { Image(nsImage:image).resizable().interpolation(.high).scaledToFill().frame(width:size,height:size).clipped() }
         }.frame(width:size,height:size).clipShape(RoundedRectangle(cornerRadius:size*0.23))
             .modifier(NativePresenceBadge(presence:presence,avatarSize:size)).accessibilityHidden(true)
-            .task(id:avatars.key(user,size:resolution)) { avatars.load(user,size:resolution) }
+            .task(id:(key ?? "") + ":\(avatars.retries)") { hold();if key == nil || held?.key != key { avatars.load(user,size:resolution) } }
+            .onChange(of:avatars.revision) { _ in hold() }
     }
 }
 
@@ -73,7 +84,7 @@ struct NativeUserIdentity:View {
     var showsAvatar = true
     var showsPresence = false
     @State private var showing = false
-    private var user:ChatUser? { model.directory.first { $0.user_id == userID } }
+    private var user:ChatUser? { model.directoryUser(userID) }
     private var presence:ChatPresence? { showsPresence ? user?.presence : nil }
     var body:some View {
         Button { showing = true } label: {
@@ -187,7 +198,7 @@ struct NativeUserProfileView:View {
     @State private var refreshing = false
     @State private var failure:String?
     @State private var task:Task<Void,Never>?
-    private var user:ChatUser? { model.directory.first { $0.user_id == userID } }
+    private var user:ChatUser? { model.directoryUser(userID) }
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             if let user {
@@ -202,6 +213,10 @@ struct NativeUserProfileView:View {
                     Text(verbatim: names.primary).font(.nativeTitle).textSelection(.enabled)
                     if let secondary = names.secondary {
                         Text(verbatim: secondary).foregroundColor(NativeChatColors.muted).textSelection(.enabled)
+                    }
+                    if let presence = user.presence {
+                        HStack(spacing:6) { NativePresenceDot(presence:presence,size:8);Text(verbatim:presence.label.localizedCapitalized) }
+                            .font(.nativeDetail).foregroundColor(NativeChatColors.muted).accessibilityElement(children:.combine)
                     }
                     if user.human_type == "guest" { Text("Guest").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }
                 }

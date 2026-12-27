@@ -597,7 +597,7 @@ import XCTest
         editor.setSelectedRange((editor.string as NSString).range(of: "HERE"))
         XCTAssertTrue(editor.readSelection(from: board, type: .string))
         try await settle(host)
-        XCTAssertEqual(editor.emojiProjection?.source, "@synthetic-alex\n« @u:20 »\n\u{60} @synthetic-alex \u{60} [ @synthetic-alex ] <https://example.test|Ask [ @synthetic-alex now> @u:20")
+        XCTAssertEqual(editor.emojiProjection?.source, "@synthetic-alex\n« @u:20 »\n\u{60} @synthetic-alex \u{60} [ @u:10 ] <https://example.test|Ask [ @synthetic-alex now> @u:20")
     }
 
     func testEditingInsideMentionTurnsItIntoTextAndUndoRestoresItsIdentity() async throws {

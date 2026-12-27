@@ -76,6 +76,8 @@ struct InvitationIntegrationFixture:Decodable { let password,publicKey,wrappedPr
     var anonymousStarts:[[String:String]] = [],anonymousMembers:[Int64] = []
     var creationJournalDirectory:URL?,recordAtCreate:Data?,recordAtJoin:Data?
     var methodHook:((String)->Void)?
+    /// Refuses this method with this code, before it changes anything.
+    var refusals:[String:Int] = [:]
     func creationRecord() -> Data? {
         guard let directory = creationJournalDirectory,let file = try? FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil).first(where:{ $0.pathExtension == "json" }) else { return nil }
         return try? Data(contentsOf:file)
@@ -124,6 +126,7 @@ final class InvitationIntegrationProtocol:URLProtocol {
         state.requests += 1
         if endpoint == "SYNO.Chat.User" { state.userReads += 1 }
         if endpoint == "SYNO.Chat.Channel.Member" { state.memberReads += 1 }
+        if let code = state.refusals[fields["method"] ?? ""] { finish(["success":false,"error":["code":code]]);return }
         var response:[String:Any]
         switch (endpoint,fields["method"] ?? "") {
         case ("SYNO.Chat.User","list"):response = ["success":true,"data":["users":state.users]]

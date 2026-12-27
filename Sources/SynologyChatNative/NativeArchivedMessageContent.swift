@@ -15,7 +15,7 @@ extension NativeChatPreviewModel {
                                                cards: archiveLinkCards(post, archive: archive)).contains(destination) else { return nil }
         let flagged = post.props?.safe_url == false
         return .init(archive: archive, post: post, destination: destination, accountGeneration: accountGeneration, archiveEpoch: archiveContentEpoch,
-                     requiresConfirmation: flagged || ChatMessageLinks.applicationURL(destination.absoluteString) != nil, flaggedByServer: flagged)
+                     requiresConfirmation: flagged || ChatMessageLinks.isDisguised(destination, in: archiveMessageText(post, archive: archive)) || ChatMessageLinks.applicationURL(destination.absoluteString) != nil, flaggedByServer: flagged)
     }
 
     /// A confirmation can stay open while the account changes or the archive locks, so check again here.
@@ -53,7 +53,7 @@ struct NativeArchiveLinkOpening: ViewModifier {
             if item.requiresConfirmation { review = item } else { perform(item) }
             return .handled
         })
-        .alert(ChatMessageLinkPresentation.title(review?.destination), isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }), presenting: review) { item in
+        .alert(ChatMessageLinkPresentation.title(review?.destination, flagged: review?.flaggedByServer != false), isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }), presenting: review) { item in
             Button("Cancel", role: .cancel) { review = nil }
             Button(ChatMessageLinkPresentation.action(item.destination)) { review = nil; perform(item) }
         } message: { item in Text(ChatMessageLinkPresentation.message(item.destination, flagged: item.flaggedByServer)) }

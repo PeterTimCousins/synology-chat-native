@@ -3,23 +3,28 @@ import SwiftUI
 @MainActor final class NativePollStore:ObservableObject {
     @Published private(set) var details:ChatPollDetails?
     @Published private(set) var busy = false
+    /// A change is on its way to the server. A refresh does not count.
+    @Published private(set) var submitting = false
     @Published private(set) var problem: ChatPollError?
     var failure: String? { problem?.message }
     private(set) var task:Task<Void,Never>?
     private var revision = UUID()
     private var pendingRefresh = false
+    static let voteChanged = ChatPollError(NativeLocalizedStrings.text("Your vote changed on another device. Check your choice and vote again."))
     func refresh(model:NativeChatPreviewModel,post:ChatPost) {
         if busy { pendingRefresh = true;return }
         run(model:model,post:post,action:nil)
     }
     func update(model:NativeChatPreviewModel,post:ChatPost,action:ChatPollAction) { guard !busy else { return };run(model:model,post:post,action:action) }
     private func run(model:NativeChatPreviewModel,post:ChatPost,action:ChatPollAction?) {
-        let id = UUID();revision = id;busy = true;problem = nil
+        let id = UUID();revision = id;busy = true;submitting = action != nil;problem = nil
+        // A vote replaces the whole selection, so it counts only for the selection that was on screen.
+        let shown = model.userID.flatMap { me in details?.poll.selected(by:me) }
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 let result:ChatPollDetails
-                if let action { result = try await model.updatePoll(post,action:action) }
+                if let action { result = try await model.updatePoll(post,action:action,replacing:shown) }
                 else { result = try await model.pollDetails(post) }
                 guard !Task.isCancelled, self.revision == id else { return }
                 guard model.canReadPoll(post) else { throw ChatPollError.unavailable }
@@ -27,13 +32,18 @@ import SwiftUI
             } catch {
                 guard !Task.isCancelled,self.revision == id else { return }
                 if case ChatPollError.unavailable = error { self.details = nil }
-                self.problem = (error as? ChatPollError) ?? ChatPollError(NativeLocalizedStrings.text("Could not confirm this poll change. Refresh before trying again."))
+                if error as? ChatPollError == Self.voteChanged,let fresh = try? await model.pollDetails(post) {
+                    guard !Task.isCancelled,self.revision == id else { return }
+                    self.details = fresh
+                }
+                self.problem = (error as? ChatPollError) ?? ChatPollError(NativeChatPreviewModel.refusalMessage(error) ?? NativeLocalizedStrings.text(action == nil
+                    ? "Could not load this poll. Refresh to try again." : "Could not confirm this poll change. Refresh before trying again."))
             }
-            guard self.revision == id else { return };self.busy = false;self.task = nil
+            guard self.revision == id else { return };self.busy = false;self.submitting = false;self.task = nil
             if self.pendingRefresh { self.pendingRefresh = false;self.refresh(model:model,post:post) }
         }
     }
-    func clear() { revision = UUID();task?.cancel();task = nil;details = nil;problem = nil;busy = false;pendingRefresh = false }
+    func clear() { revision = UUID();task?.cancel();task = nil;details = nil;problem = nil;busy = false;submitting = false;pendingRefresh = false }
 }
 
 struct NativePollResultRow: View {
@@ -177,7 +187,7 @@ struct NativePollView:View {
             HStack {
                 Label("Poll",systemImage:"chart.bar.xaxis").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer()
                 Button { store.refresh(model:model,post:post) } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh poll").disabled(store.busy)
-                Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close poll").keyboardShortcut(.cancelAction)
+                Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close poll").keyboardShortcut(.cancelAction).disabled(store.submitting)
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             Divider().overlay(NativeChatColors.separator)
             ScrollView {
@@ -199,7 +209,7 @@ struct NativePollView:View {
                         Text(poll.totalLabel).font(.nativeInterface).foregroundColor(NativeChatColors.muted)
                         if model.pollIsOpen(poll),poll.options.add_option {
                             HStack {
-                                TextField("Add an option",text:$newOption).textFieldStyle(.nativeDialog).accessibilityLabel("New poll option").disabled(store.busy)
+                                TextField("Add an option",text:$newOption).textFieldStyle(.nativeDialog).accessibilityLabel("New poll option").disabled(store.submitting)
                                     .onSubmit { addOption(to: poll) }
                                 Button("Add") { addOption(to: poll) }.disabled(store.busy || !Self.canAdd(newOption, to: poll))
                             }
@@ -214,6 +224,7 @@ struct NativePollView:View {
             }
         }.frame(minWidth:540,idealWidth:620,maxWidth:820,minHeight:480,idealHeight:650,maxHeight:800)
             .foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
+            .interactiveDismissDisabled(store.submitting)
             .task(id: model.accountGeneration) { await model.loadSchedulingClock() }
             .onAppear { model.pollAttachmentOwner = attachmentOwner;model.conversationLibraryVisible = true;store.refresh(model:model,post:post) }
             .onDisappear { store.clear();model.releasePollAttachmentPresentation(attachmentOwner);model.conversationLibraryVisible = false }
@@ -226,6 +237,7 @@ struct NativePollView:View {
                 if problem == .unavailable, let onUnavailable { onUnavailable(); dismiss() }
             }
             .onChange(of:model.pollRevision) { _ in store.refresh(model:model,post:post) }
+            .onReceive(model.collectionResyncs) { if $0 == model.accountGeneration { store.refresh(model:model,post:post) } }
             .onChange(of:model.canReadPoll(post)) { if !$0 { store.clear();dismiss() } }
             .onChange(of:model.connected) { if !$0 { dismiss() } }
             .onChange(of:model.selection) { if $0 != post.channel_id { dismiss() } }
@@ -285,9 +297,12 @@ private struct NativePollOwnerActions: View {
     @State private var deleteReview: Review?
     @State private var failure: String?
 
+    /// The editor and the questions close with these buttons, so a short break in the connection must not remove them.
+    private var presents: Bool { editRequest != nil || editor != nil || closeReview != nil || deleteReview != nil || failure != nil }
+
     var body: some View {
         Group {
-            if model.canManagePoll(post) {
+            if model.canManagePoll(post) || presents {
                 if inMenu {
                     Menu {
                         actions
@@ -301,19 +316,19 @@ private struct NativePollOwnerActions: View {
                 }
             }
         }
-        .disabled(editRequest != nil || model.pendingMessageActions.contains(post.id))
+        .disabled(editRequest != nil || model.pendingMessageActions.contains(post.id) || !model.canManagePoll(post))
         .task(id: editRequest?.id) {
             guard let request = editRequest else { return }
             defer { if editRequest?.id == request.id { editRequest = nil } }
             do {
-                let details = try await model.pollDetails(request.post)
+                let details = try await model.pollDetailsForEditing(request.post)
                 guard !Task.isCancelled, model.accountGeneration == request.account else { return }
                 guard model.canManagePoll(details.post) else {
                     throw ChatPollError(NativeLocalizedStrings.text("The poll changed. Refresh before trying again."))
                 }
                 editor = Editor(details: details)
             } catch {
-                if !Task.isCancelled { show(error, for: request) }
+                if !Task.isCancelled { show(error, for: request, loading: true) }
             }
         }
         .sheet(item: $editor) { editor in
@@ -323,24 +338,23 @@ private struct NativePollOwnerActions: View {
             Button("Cancel", role: .cancel) {}
             Button("Close voting", role: .destructive) {
                 Task { @MainActor in
-                    guard review.account == model.accountGeneration, model.canManagePoll(review.post) else { return }
                     do { _ = try await model.updatePoll(review.post, action: .close) }
-                    catch { show(error, for: review) }
+                    catch { show(error, for: review, about: .pollClosing(review.post.id)) }
                 }
             }
         } message: { review in
-            Text(verbatim: review.post.message + "\n\n" + NativeLocalizedStrings.text("People can still see results, but they can no longer vote or add options."))
+            Text(verbatim: model.plainMessageText(review.post) + "\n\n" + NativeLocalizedStrings.text("People can still see results, but they can no longer vote or add options."))
         }
         .alert("Delete this poll?", isPresented: presented($deleteReview), presenting: deleteReview) { review in
             Button("Cancel", role: .cancel) {}
             Button("Delete poll", role: .destructive) {
                 Task { @MainActor in
                     do { try await model.deletePoll(review.post, account: review.account) }
-                    catch { show(error, for: review, deleting: true) }
+                    catch { show(error, for: review, about: .deletion(review.post.id)) }
                 }
             }
         } message: { review in
-            Text(verbatim: review.post.message + "\n\n" + NativeLocalizedStrings.text("This removes the poll and its results from the conversation."))
+            Text(verbatim: model.plainMessageText(review.post) + "\n\n" + NativeLocalizedStrings.text("This removes the poll and its results from the conversation."))
         }
         .alert("Poll actions", isPresented: presented($failure)) {
             Button("OK", role: .cancel) {}
@@ -359,11 +373,13 @@ private struct NativePollOwnerActions: View {
         return Review(post: post, account: model.accountGeneration)
     }
 
-    private func show(_ error: Error, for review: Review, deleting: Bool = false) {
-        guard model.accountGeneration == review.account, model.canReadPoll(review.post) else { return }
-        failure = (error as? ChatPollError)?.message ?? NativeLocalizedStrings.text(deleting
-            ? "Poll deletion could not be confirmed. Refresh the conversation before trying again."
-            : "Could not confirm this poll change. Refresh before trying again.")
+    private func show(_ error: Error, for review: Review, about: NativeSessionNotice.Subject? = nil, loading: Bool = false) {
+        guard model.accountGeneration == review.account, loading || !(error is CancellationError) else { return }
+        let text = (error as? ChatPollError)?.message ?? NativeChatPreviewModel.refusalMessage(error) ?? NativeLocalizedStrings.text(loading
+            ? "Could not load this poll. Try again." : "Could not confirm this poll change. Refresh before trying again.")
+        if model.canReadPoll(review.post) { failure = text }
+        // Another conversation was opened meanwhile, so this alert is gone.
+        else if !loading, model.selection != review.post.channel_id { model.reportOutcome(text, in: review.post.channel_id, about: about) }
     }
 
     private func presented<T>(_ value: Binding<T?>) -> Binding<Bool> {

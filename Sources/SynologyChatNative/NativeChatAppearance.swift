@@ -127,7 +127,7 @@ private struct NativeAccountAppearanceSettings: View {
             }
             NativeAccountSettingStatus(setting: setting)
         }
-        .onAppear { setting.start(load: model.loadAppearanceSettings, save: { try await model.saveAppearanceSettings(original: $0, desired: $1) }) }
+        .onAppear { setting.start(load: model.loadAppearanceSettings, save: { try await model.saveAppearanceSettings(original: $0, desired: $1) }, unseen: model.unsavedSettingNotice()) }
         .onDisappear { setting.stop() }
     }
 

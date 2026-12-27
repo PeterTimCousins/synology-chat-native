@@ -14,8 +14,11 @@ import Darwin
     }
     private struct Envelope: Codable { let version: Int; let scope: String; let entries: [Entry] }
     static let maximumEntries = 200
-    static let maximumTextBytes = 64 * 1024
-    static let maximumFileBytes = 2 * 1024 * 1024
+    /// A snippet can be this long, so text that is about to become one is saved too.
+    static let maximumTextBytes = NativeSnippetDraft.maximumBytes
+    static let maximumFileBytes = 8 * 1024 * 1024
+    /// Quotes and line breaks take twice the space in the file.
+    private static let maximumTotalBytes = 3 * 1024 * 1024
     private let directory: URL?
     private var memory: [String: [Entry]] = [:]
     private(set) var scope: String?
@@ -74,6 +77,27 @@ import Darwin
         }
     }
     func clear() throws { try replace([]) }
+    /// What can be saved together. Short texts go first, so one very long text does not push out the others.
+    static func fitting(_ entries: [Entry]) -> [Entry] {
+        func size(_ entry: Entry) -> Int { entry.text.utf8.count + (entry.attempt?.text.utf8.count ?? 0) }
+        var room = maximumTotalBytes
+        let chosen = entries.filter { $0.text.utf8.count <= maximumTextBytes && ($0.attempt?.text.utf8.count ?? 0) <= maximumTextBytes }
+            .sorted { (size($0), $0.key) < (size($1), $1.key) }.prefix(maximumEntries).filter { entry in
+                guard size(entry) <= room else { return false }
+                room -= size(entry); return true
+            }
+        return chosen.sorted { $0.key < $1.key }
+    }
+    /// For an account that is not signed in now. The text goes in front of a draft that is already there.
+    func add(_ entry: Entry, scope account: String) throws {
+        let current = scope
+        defer { scope = current }
+        var entries = try activate(scope: account)
+        if let index = entries.firstIndex(where: { $0.key == entry.key }) {
+            entries[index] = Entry(channelID: entry.channelID, rootID: entry.rootID, text: entry.text + "\n" + entries[index].text, attempt: entries[index].attempt)
+        } else { entries.append(entry) }
+        try replace(entries)
+    }
     private static func validate(_ entries: [Entry]) throws -> [Entry] {
         guard entries.count <= maximumEntries, Set(entries.map(\.key)).count == entries.count,
               entries.allSatisfy({ $0.channelID > 0 && ($0.rootID == nil || $0.rootID! > 0) && !$0.text.isEmpty && $0.text.utf8.count <= maximumTextBytes

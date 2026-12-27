@@ -13,10 +13,18 @@ import AppKit
         guard scroll.window != nil, let document = scroll.documentView else { return false }
         let visible = scroll.documentVisibleRect
         guard visible.height > 0 else { return false }
-        let bounds = document.bounds
         let distance = forward == document.isFlipped ? visible.height : -visible.height
+        return move(scroll, document, to: visible.minY + distance)
+    }
+    /// The start or the end of the messages that are loaded.
+    static func goToEdge(_ scroll: NSScrollView, end: Bool) -> Bool {
+        guard scroll.window != nil, let document = scroll.documentView, scroll.documentVisibleRect.height > 0 else { return false }
+        return move(scroll, document, to: end == document.isFlipped ? document.bounds.maxY : document.bounds.minY)
+    }
+    private static func move(_ scroll: NSScrollView, _ document: NSView, to wanted: CGFloat) -> Bool {
+        let visible = scroll.documentVisibleRect, bounds = document.bounds
         let last = max(bounds.minY, bounds.maxY - visible.height)
-        let y = min(last, max(bounds.minY, visible.minY + distance))
+        let y = min(last, max(bounds.minY, wanted))
         // Move the clip directly. During a window key event, asking the document
         // to scroll can leave the visible clip at its previous position.
         let target = NSRect(x: visible.minX, y: y, width: visible.width, height: visible.height)
@@ -24,6 +32,22 @@ import AppKit
         clip.scroll(to: clip.convert(target, from: document).origin)
         scroll.reflectScrolledClipView(clip)
         return true
+    }
+}
+
+/// After a click on a message, the text of that message has the keyboard and would ignore the keys that page.
+final class NativeReadingKeys {
+    private var monitor: Any?
+    init(_ handle: @escaping (NSEvent) -> Bool) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { handle($0) ? nil : $0 }
+    }
+    deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    /// Page Up, Page Down, Home or End, pressed while something in this reader is selected and nothing is being edited.
+    @MainActor static func areMeant(for scroll: NSScrollView, _ event: NSEvent) -> Bool {
+        guard [115, 116, 119, 121].contains(event.keyCode), let window = scroll.window, event.window === window, window.attachedSheet == nil,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              let focused = window.firstResponder as? NSView, focused.isDescendant(of: scroll) else { return false }
+        return (focused as? NSTextView)?.isEditable != true
     }
 }
 
@@ -123,6 +147,12 @@ final class NativeTimelineScrollView:NSScrollView, NativeTimelinePageReader {
         beginViewportResize(changes);super.setFrameSize(newSize);endViewportResize(changes)
     }
     override var acceptsFirstResponder:Bool { true }
+    private var readingKeys:NativeReadingKeys?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        readingKeys = window == nil ? nil : NativeReadingKeys { [weak self] in self?.handleReadingKey($0) == true }
+    }
+    func handleReadingKey(_ event:NSEvent)->Bool { NativeReadingKeys.areMeant(for:self,event) && handleNavigation(event) }
     override func scrollWheel(with event:NSEvent) { input?();super.scrollWheel(with:event) }
     override func keyDown(with event:NSEvent) {
         if handleNavigation(event) { return }

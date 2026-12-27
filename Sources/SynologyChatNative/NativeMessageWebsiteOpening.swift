@@ -3,12 +3,13 @@ import SwiftUI
 
 enum ChatMessageLinkPresentation {
     static func isLINE(_ destination:URL)->Bool { ChatMessageLinks.applicationURL(destination.absoluteString) != nil }
-    static func title(_ destination:URL?)->String { destination.map(isLINE) == true ? "Open LINE?" : "Open a flagged link?" }
+    static func title(_ destination:URL?,flagged:Bool = true)->String { destination.map(isLINE) == true ? "Open LINE?" : flagged ? "Open a flagged link?" : NativeLocalizedStrings.text("Open this link?") }
     static func action(_ destination:URL,websiteAction:String = "Open website")->String { isLINE(destination) ? "Open LINE" : websiteAction }
     static func message(_ destination:URL,flagged:Bool)->String {
         if isLINE(destination) {
             return "This link will open LINE on this Mac." + (flagged ? " Synology also marked this message’s links as unsafe." : "") + "\n\nDestination: " + destination.absoluteString
         }
+        if !flagged { return NativeLocalizedStrings.object("The text of this link shows a different address. It opens %@",destination.absoluteString) }
         return "Synology marked a link in this message as unsafe. Destination: " + (destination.host ?? "")
     }
 }
@@ -59,7 +60,7 @@ struct NativeMessageWebsiteFeedback:View {
             if opening.busy { ProgressView("Checking link…").controlSize(.small) }
             if let error = opening.error { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
         }.padding(.top,opening.busy || opening.error != nil ? 8 : 0)
-        .alert(ChatMessageLinkPresentation.title(opening.pending?.destination),isPresented:Binding(get:{ opening.pending != nil },set:{ if !$0 { opening.pending = nil } }),presenting:opening.pending) { review in
+        .alert(ChatMessageLinkPresentation.title(opening.pending?.destination,flagged:opening.pending?.flaggedByServer != false),isPresented:Binding(get:{ opening.pending != nil },set:{ if !$0 { opening.pending = nil } }),presenting:opening.pending) { review in
             Button("Cancel",role:.cancel) { opening.pending = nil }
             Button(ChatMessageLinkPresentation.action(review.destination,websiteAction:confirmationAction)) { opening.confirm(review,model:model) }
         } message: { review in Text(ChatMessageLinkPresentation.message(review.destination,flagged:review.flaggedByServer)) }

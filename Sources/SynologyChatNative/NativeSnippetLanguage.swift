@@ -146,11 +146,13 @@ struct NativeSnippetLanguage:Identifiable,Equatable {
     static func forFilename(_ value:String)->Self {
         if let named = all.first(where:{ $0.names.contains(value) }) { return named }
         let ext = (value as NSString).pathExtension.lowercased()
-        return all.first(where:{ $0.extensions.contains(where:{ $0.lowercased() == ext }) }) ?? plain
+        let found = all.filter { $0.extensions.contains(where:{ $0.lowercased() == ext }) }
+        // Django and JavaScript come first in the list, but these files have a language of their own.
+        return found.first { ["html","jsx"].contains($0.id) } ?? found.first ?? plain
     }
     func filename(from value:String)->String {
         if extensions.isEmpty,let name = names.first { return name }
-        guard let ext = extensions.first else { return value.isEmpty ? "Untitled.txt" : value }
+        let ext = extensions.first ?? "txt"
         let stem = (value as NSString).deletingPathExtension
         return (stem.isEmpty ? "Untitled" : stem)+"."+ext
     }

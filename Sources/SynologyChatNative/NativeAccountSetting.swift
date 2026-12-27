@@ -13,23 +13,26 @@ import SwiftUI
     private var accepts: (Snapshot, Value) -> Bool = { _, _ in true }
     private var loading: Task<Void, Never>?
     private(set) var task: Task<Void, Never>?
+    private var onScreen = false
+    private var unseen: ((String) -> Void)?
 
     init(read: @escaping (Snapshot) -> Value) { self.read = read }
 
     func start(load: @escaping () async throws -> Snapshot, save: @escaping (Snapshot, Value) async throws -> Snapshot,
-               accepts: @escaping (Snapshot, Value) -> Bool = { _, _ in true }) {
-        self.load = load; self.save = save; self.accepts = accepts
+               accepts: @escaping (Snapshot, Value) -> Bool = { _, _ in true }, unseen: ((String) -> Void)? = nil) {
+        self.load = load; self.save = save; self.accepts = accepts; self.unseen = unseen; onScreen = true
         refresh()
     }
 
-    /// Leaving the screen ends a read. A change that is being saved is finished.
-    func stop() { loading?.cancel() }
+    /// Leaving the screen ends a read. A change that is being saved is finished, and `unseen` is told when that fails.
+    func stop() { loading?.cancel(); onScreen = false }
 
     func refresh() {
         guard !busy, load != nil else { return }
         failure = nil
         begin()
-        loading = Task { [self] in await reload(); end() }
+        let shown = value
+        loading = Task { [self] in await reload(from: shown); end(); saveChanges() }
         task = loading
     }
 
@@ -43,7 +46,8 @@ import SwiftUI
     func perform(_ action: @escaping (Snapshot) async throws -> Snapshot) {
         guard !busy, let before = snapshot else { return }
         failure = nil
-        run { try await action(before) } finished: { [self] updated in
+        let shown = value
+        run(from: shown) { try await action(before) } finished: { [self] updated in
             let untouched = value == read(before)
             snapshot = updated
             if untouched { value = read(updated) }
@@ -52,34 +56,42 @@ import SwiftUI
 
     private func saveChanges() {
         guard !busy, let save, let snapshot, let requested = value, requested != read(snapshot), accepts(snapshot, requested) else { return }
-        run(saving: requested) { try await save(snapshot, requested) } finished: { [self] updated in
+        run(from: requested, saving: requested) { try await save(snapshot, requested) } finished: { [self] updated in
             self.snapshot = updated
             // Something else may have been chosen while this was being saved.
             if value == requested { value = read(updated) }
         }
     }
 
-    private func run(saving requested: Value? = nil, _ action: @escaping () async throws -> Snapshot, finished: @escaping (Snapshot) -> Void) {
+    private func run(from shown: Value?, saving requested: Value? = nil, _ action: @escaping () async throws -> Snapshot, finished: @escaping (Snapshot) -> Void) {
         begin()
         task = Task { [self] in
             do {
                 finished(try await action())
+                failure = nil
                 end(); saveChanges()
             } catch {
                 if !(error is CancellationError) { failure = Self.message(error) }
                 // The answer may have been lost after the server made the change, so ask what is true now.
-                await reload()
-                if let requested, value == requested { failure = nil }
+                await reload(from: shown)
+                if let requested, snapshot.map(read) == requested { failure = nil }
                 end()
+                // Something else that was chosen meanwhile has not been tried yet.
+                if value != shown { saveChanges() }
+                if !busy, !onScreen, let failure { unseen?(failure) }
             }
         }
     }
 
-    private func reload() async {
+    /// `shown` is what the screen showed when this began. Anything chosen since then is kept, and so is
+    /// the state it was compared with, because saving it must not undo a change made elsewhere.
+    private func reload(from shown: Value?) async {
         for attempt in 1...3 {
             do {
                 guard let updated = try await load?(), !Task.isCancelled else { return }
-                snapshot = updated; value = read(updated)
+                let current = read(updated)
+                if value == shown || value == current { snapshot = updated; value = current }
+                else if shown == current { snapshot = updated }
                 return
             } catch {
                 if error is CancellationError || Task.isCancelled { return }

@@ -36,6 +36,7 @@ struct NativeAttachmentItem: Identifiable {
     var refusal: String?
     fileprivate(set) var issue: Issue?
     fileprivate var isReady: Bool { state == .queued && issue == nil }
+    fileprivate var isSent: Bool { if case .sent = state { return true };return false }
 
     fileprivate func currentIssue(limit:Int64?,encrypted:Bool) -> Issue? {
         // The server checks NAS files itself, and each one is read again before it is sent.
@@ -57,6 +58,14 @@ struct NativeAttachmentItem: Identifiable {
     let keyEnvelope:String?
     let originalCaption:String
     private(set) var originalCaptionItemID:UUID?
+    /// The person sent that file, or chose one caption for all, after clearing its caption. Text given to it later
+    /// is not a changed copy of the composer's.
+    private var originalCaptionWasCleared = false
+    private func noteClearedOriginalCaption() {
+        if items.contains(where:{ $0.id == originalCaptionItemID && Self.isBlank($0.caption) }) { originalCaptionWasCleared = true }
+    }
+    /// This file has the composer's text, or a changed copy of it.
+    func replacesOriginalCaption(_ item:NativeAttachmentItem) -> Bool { item.id == originalCaptionItemID && !originalCaptionWasCleared }
     @Published private(set) var items:[NativeAttachmentItem] = []
     @Published private(set) var sending = false
     @Published var validationError:String?
@@ -73,22 +82,32 @@ struct NativeAttachmentItem: Identifiable {
     var sizeLimit:Int64? { didSet { if sizeLimit != oldValue { checkFiles() } } }
     /// Set once the files have been handed over for sending. They are then kept until the person decides.
     var hasLeftReview = false
+    /// Who holds the text. The composer keeps the text that opened the review until the files that carry it are sent,
+    /// or until files that hold a changed copy of it are let go. Everything else written here belongs to the files.
+    /// Whenever files are let go, `heldTexts` returns to the composer, in the model's `release` and `removeAttachment` only.
+    private(set) var draftIsInComposer = true
     /// The composer text that left with these files. It returns there if they are never sent.
     var takenDraft:String?
+    func takeDraft() { takenDraft = originalCaption;draftIsInComposer = false }
     /// That text may already have been sent as a message. The doubt returns to the composer with it.
     var takenAttempt:NativeDeliveryChecks.Attempt?
-    /// The text to put back, as it was last edited in the review.
-    var unsentDraft:String? {
-        guard let takenDraft else { return nil }
-        guard let item = items.first(where:{ $0.id == originalCaptionItemID }) else { return takenDraft }
-        let caption = outgoingCaption(item)
-        return caption.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? takenDraft : caption
+    /// Text that is nowhere else: not confirmed as sent, and not in the composer.
+    var heldTexts:[String] {
+        let sent = items.filter(\.isSent).map(\.caption)
+        var texts = items.filter { !$0.isSent }.map(outgoingCaption)
+        if !sharesCaption,sharedCaptionWasTyped { texts.append(sharedCaption) }
+        if let takenDraft,!draftHasCarrier { texts.insert(takenDraft,at:0) }
+        var held:[String] = []
+        for text in texts where !Self.isBlank(text) && !sent.contains(text) && !held.contains(text) {
+            if takenDraft == nil,draftIsInComposer,text.utf8.elementsEqual(originalCaption.utf8) { continue }
+            held.append(text)
+        }
+        return held
     }
+    var writtenText:String? { let texts = heldTexts;return texts.isEmpty ? nil : texts.joined(separator:"\n") }
+    private static func isBlank(_ text:String) -> Bool { text.allSatisfy(\.isWhitespace) }
     /// Some file that has not been confirmed has the text of the composer.
-    var draftHasCarrier:Bool { items.contains { item in
-        if case .sent = item.state { return false }
-        return carriesOriginalCaption(item)
-    } }
+    var draftHasCarrier:Bool { items.contains { !$0.isSent && carriesOriginalCaption($0) } }
     let nasPictures = NativeNASPictures()
     var nextSendCarriesOriginalCaption:Bool { items.contains { $0.isReady && carriesOriginalCaption($0) } }
     var sentCount:Int { items.filter { if case .sent = $0.state { return true };return false }.count }
@@ -98,23 +117,29 @@ struct NativeAttachmentItem: Identifiable {
     /// One caption can stand in for the separate ones on every file still to be sent.
     @Published private(set) var sharesCaption = false
     @Published private(set) var sharedCaption = ""
+    /// It is kept while the separate captions are shown again, although no file has it then.
+    private var sharedCaptionWasTyped = false
     var canShareCaption:Bool { queuedCount > 1 }
     func setSharesCaption(_ shares:Bool) {
         guard !sending,shares != sharesCaption,!shares || canShareCaption else { return }
+        if shares { noteClearedOriginalCaption() }
         if shares,sharedCaption.isEmpty { sharedCaption = items.first { $0.state == .queued && !$0.caption.isEmpty }?.caption ?? "" }
         sharesCaption = shares
+        if !shares,items.contains(where:{ $0.caption == sharedCaption }) { sharedCaptionWasTyped = false }
     }
     func setSharedCaption(_ text:String) {
         guard !sending,sharesCaption else { return }
+        if text != sharedCaption { sharedCaptionWasTyped = true }
         sharedCaption = text
     }
     /// The shared caption replaces the separate ones only as the files are sent.
     private func outgoingCaption(_ item:NativeAttachmentItem) -> String {
         sharesCaption && item.state == .queued ? sharedCaption : item.caption
     }
-    /// Sending this file also sends the message draft that opened the review.
+    /// Sending this file also sends the message draft that opened the review. A file whose caption was cleared does not.
     func carriesOriginalCaption(_ item:NativeAttachmentItem) -> Bool {
-        item.id == originalCaptionItemID || (sharesCaption && outgoingCaption(item).utf8.elementsEqual(originalCaption.utf8))
+        let caption = outgoingCaption(item)
+        return !Self.isBlank(caption) && (replacesOriginalCaption(item) || caption.utf8.elementsEqual(originalCaption.utf8))
     }
     init(files:[URL],caption:String,channelID:Int64,channelTitle:String,rootID:Int64?,encrypted:Bool,keyEnvelope:String?) {
         self.channelID = channelID;self.channelTitle = channelTitle;self.rootID = rootID
@@ -128,10 +153,20 @@ struct NativeAttachmentItem: Identifiable {
         guard !sending else { return }
         items = items.map { var item = $0;item.issue = item.currentIssue(limit:sizeLimit,encrypted:encrypted);return item }
     }
+    /// A file that was sent, or may have been, can be added again on purpose.
+    private func isWaiting(_ item:NativeAttachmentItem) -> Bool {
+        switch item.state { case .queued,.blocked,.sending: return true;case .sent,.unconfirmed: return false }
+    }
+    /// The reason may be gone, such as a full disk or a drive that was away. The person can edit and send these files again.
+    func readyBlockedFiles() {
+        guard !sending else { return }
+        for index in items.indices { if case .blocked(let reason) = items[index].state { items[index].state = .queued;items[index].refusal = reason } }
+        checkFiles()
+    }
     @discardableResult func append(_ files:[URL]) -> Bool {
         guard !sending else { return false }
         do {
-            let additions = try ChatAttachmentSelection.localFiles(files,existing:items.compactMap(\.localFile),existingCount:items.count)
+            let additions = try ChatAttachmentSelection.localFiles(files,existing:items.filter(isWaiting).compactMap(\.localFile),existingCount:items.count)
             items += additions.map { NativeAttachmentItem(file:$0,caption:"") }
             checkFiles()
             validationError = nil;return true
@@ -142,7 +177,7 @@ struct NativeAttachmentItem: Identifiable {
         do {
             try ChatAttachmentSelection.validateCount(inputCount:files.count,additionCount:0,existingCount:items.count)
             guard files.allSatisfy(\.selectable) else {throw ChatTransferError(interfaceKey:"Every selected NAS item must be an available readable file. No files were added.")}
-            var known = Set(items.compactMap { $0.nasFile?.path })
+            var known = Set(items.filter(isWaiting).compactMap { $0.nasFile?.path })
             let additions = files.filter {known.insert($0.path).inserted}
             try ChatAttachmentSelection.validateCount(inputCount:files.count,additionCount:additions.count,existingCount:items.count)
             items += additions.map {NativeAttachmentItem(nasFile:$0,caption:"")}
@@ -169,7 +204,7 @@ struct NativeAttachmentItem: Identifiable {
             if case .sent = other.state { return false }
             return other.id != item.id && outgoingCaption(other).utf8.elementsEqual(caption.utf8)
         }
-        if let next = others.first(where: { $0.state == .queued }) ?? others.first { originalCaptionItemID = next.id }
+        if let next = others.first(where: \.isReady) ?? others.first(where: { $0.state == .queued }) ?? others.first { originalCaptionItemID = next.id }
     }
     @discardableResult func remove(_ id: UUID) -> NativeAttachmentItem? {
         guard !sending, let index = items.firstIndex(where: { $0.id == id }) else { return nil }
@@ -179,8 +214,8 @@ struct NativeAttachmentItem: Identifiable {
             let removed = items.remove(at: index)
             if sharesCaption, !canShareCaption {
                 // The last file keeps the text that was about to be sent with it.
-                if let last = items.firstIndex(where: { $0.state == .queued }) { items[last].caption = sharedCaption }
-                sharesCaption = false
+                if let last = items.firstIndex(where: \.isReady) ?? items.firstIndex(where: { $0.state == .queued }) { items[last].caption = sharedCaption }
+                sharesCaption = false;sharedCaptionWasTyped = false
             }
             return removed
         case .sending, .sent, .unconfirmed: return nil
@@ -194,7 +229,8 @@ struct NativeAttachmentItem: Identifiable {
         guard canSend else { return .ended }
         sending = true;defer { sending = false }
         if sharesCaption { for index in items.indices where items[index].state == .queued { items[index].caption = sharedCaption } }
-        if !resuming { for index in items.indices { items[index].refusal = nil } }
+        noteClearedOriginalCaption()
+        if !resuming { sharedCaptionWasTyped = false;for index in items.indices { items[index].refusal = nil } }
         // Nothing refused during this Send is tried again without another one.
         for index in items.indices where items[index].isReady && items[index].refusal == nil {
             guard !Task.isCancelled else { return .halted }
@@ -207,6 +243,8 @@ struct NativeAttachmentItem: Identifiable {
                 // its receipt; the owner separately checks account before publication.
                 items[index].state = .sent(post.id)
                 received(post,item)
+            } catch is NativeUploadCutShort {
+                items[index].state = .queued;return .halted
             } catch {
                 let preflight = error as? ChatAttachmentPreflightFailure,nasPreflight = error as? ChatNASPreflightFailure
                 if let message = preflight?.message ?? nasPreflight?.message {
@@ -256,15 +294,26 @@ struct NativeAttachmentBatchView:View {
         captionFocus = batch.sharesCaption ? .shared : batch.items.first { $0.state == .queued }.map { .item($0.id) }
     }
     private func cancel() { if !batch.sending { model.dismissAttachmentBatch() } }
+    private var canSend:Bool { batch.canSend && model.canInteract && model.selectedConversationIsWritable && !model.capturingScreenshot && !model.preparingComposerAttachment }
+    private func send() {
+        guard canSend,NativeComposerText.allowsComposerAction else { return }
+        model.sendAttachmentBatch()
+    }
+    /// With a caption for each file, Return goes to the next one and sends from the last.
+    private func continueCaption(after id:UUID) {
+        let waiting = batch.items.filter { $0.state == .queued }
+        guard let index = waiting.firstIndex(where:{ $0.id == id }) else { return }
+        if index + 1 < waiting.count { captionFocus = .item(waiting[index + 1].id) } else { send() }
+    }
     /// Files of a thread can be reviewed from its conversation, but new ones are added in the thread.
-    private var isOpenHere:Bool { batch.rootID == model.threadRoot?.id }
+    private var isOpenHere:Bool { batch.rootID == nil || batch.rootID == model.threadRoot?.id }
     private var sharedCaption:some View {
         VStack(alignment:.leading,spacing:10) {
             Toggle("Use one caption for all files",isOn:Binding(get:{ batch.sharesCaption },set:{ batch.setSharesCaption($0);focusFirstCaption() }))
                 .toggleStyle(.checkbox).disabled(batch.sending)
             if batch.sharesCaption {
                 NativeCaptionField(model:model,channelID:batch.channelID,rootID:batch.rootID,text:Binding(get:{ batch.sharedCaption },set:{ batch.setSharedCaption($0) }),
-                    focused:focus(.shared),placeholder:"Add a caption…",label:NativeLocalizedStrings.text("Caption for all files"),cancel:cancel).disabled(batch.sending)
+                    focused:focus(.shared),placeholder:"Add a caption…",label:NativeLocalizedStrings.text("Caption for all files"),submit:send,cancel:cancel).disabled(batch.sending)
                 NativeMessageLengthNotice(text:batch.sharedCaption)
             }
         }
@@ -306,7 +355,7 @@ struct NativeAttachmentBatchView:View {
                     .font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(.horizontal,20).padding(.bottom,16)
             }
             Divider().overlay(NativeChatColors.separator)
-            ScrollView {
+            ScrollViewReader { proxy in ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
                     if batch.items.isEmpty {
                         VStack(spacing:12) {
@@ -374,7 +423,7 @@ struct NativeAttachmentBatchView:View {
                             if item.state == .queued {
                                 if !batch.sharesCaption {
                                     NativeCaptionField(model:model,channelID:batch.channelID,rootID:batch.rootID,text:Binding(get:{ batch.items.first(where:{ $0.id == item.id })?.caption ?? "" },set:{ batch.caption(item.id,text:$0) }),
-                                        focused:focus(.item(item.id)),placeholder:"Add a caption…",label:NativeLocalizedStrings.object("Caption for %@",item.displayName),cancel:cancel).disabled(batch.sending)
+                                        focused:focus(.item(item.id)),placeholder:"Add a caption…",label:NativeLocalizedStrings.object("Caption for %@",item.displayName),submit:{ continueCaption(after:item.id) },cancel:cancel).disabled(batch.sending)
                                     NativeMessageLengthNotice(text:item.caption)
                                 }
                             } else if !item.caption.isEmpty { NativeCaptionText(model:model,text:item.caption) }
@@ -383,7 +432,9 @@ struct NativeAttachmentBatchView:View {
                             .overlay(RoundedRectangle(cornerRadius:10).stroke(NativeChatColors.separator))
                     }
                 }.padding(20)
-            }
+            }.onChange(of:captionFocus) { focus in
+                if case .item(let id)? = focus { proxy.scrollTo(id,anchor:.bottom) }
+            } }
             Divider().overlay(NativeChatColors.separator)
             HStack(spacing:12) {
                 Text(batch.sentCount == 0 && batch.unconfirmedCount == 0 ? "\(batch.items.count) " + (batch.items.count == 1 ? "file attached" : "files attached") : "\(batch.sentCount) of \(batch.items.count) sent").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
@@ -405,9 +456,8 @@ struct NativeAttachmentBatchView:View {
                         Button("From NAS…") { showNASPicker = true }.buttonStyle(NativeDialogButtonStyle()).disabled(!isOpenHere)
                     }
                     Button(batch.items.isEmpty ? "Send files" : batch.sentCount == 0 && batch.unconfirmedCount == 0 ? "Send \(batch.queuedCount) " + (batch.queuedCount == 1 ? "file" : "files") : "Continue · \(batch.queuedCount) " + (batch.queuedCount == 1 ? "file" : "files")) {
-                        guard NativeComposerText.allowsComposerAction else { return }
-                        model.sendAttachmentBatch()
-                    }.buttonStyle(NativeSendButtonStyle()).disabled(!batch.canSend || !model.canInteract || !model.selectedConversationIsWritable).keyboardShortcut(.return,modifiers:.command)
+                        send()
+                    }.buttonStyle(NativeSendButtonStyle()).disabled(!canSend).keyboardShortcut(.return,modifiers:.command)
                 }
             }.padding(20)
         }.frame(width:660,height:singleImage ? 600 : 560).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text)

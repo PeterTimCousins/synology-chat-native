@@ -197,7 +197,7 @@ struct ChatWebhookDraft: Equatable, CustomDebugStringConvertible {
     /// The characters the official client refuses in channel and chatbot names.
     private static let chatbotNameExclusions = CharacterSet(charactersIn: "~!@{}<>`\\|?#$%^&*()+[]'\":;,/=").union(.whitespacesAndNewlines)
     private func validateCallback() throws {
-        guard let url = URLComponents(string: callbackURL), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host?.isEmpty == false,
+        guard let url = URLComponents(string: callbackURL) ?? URLComponents(string: ChatMessageLinks.percentEncoded(callbackURL)), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host?.isEmpty == false,
               url.fragment == nil, !(url.queryItems ?? []).contains(where: { ["_sid", "synotoken"].contains($0.name.lowercased()) }) else { throw ChatTransferError(interfaceKey: "Use a complete HTTP or HTTPS callback URL without Synology session credentials or a fragment.") }
     }
 }
@@ -223,6 +223,8 @@ struct ChatWebhookSnapshot {
 struct ChatWebhookFailure: LocalizedError {
     let uncertain: Bool
     let message: String
+    /// What the server holds after a refusal that came when part of the change was already saved.
+    var current: ChatWebhookSnapshot? = nil
     var errorDescription: String? { message }
     /// Explains the refusals the server gives a specific code for.
     static func refusal(_ error: Error) -> String? {

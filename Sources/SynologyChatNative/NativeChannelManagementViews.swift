@@ -11,6 +11,7 @@ struct NativeCreateChannelView:View {
     @State private var working = false
     @State private var error:String?
     @State private var creationNeedsCheck = false
+    @State private var uncheckedWasEncrypted = false
     @State private var showRecovery = false
     @State private var task:Task<Void,Never>?
     @State private var members:Set<Int64>
@@ -82,10 +83,11 @@ struct NativeCreateChannelView:View {
                     if let membersNotice { Text(membersNotice).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }
                 }
             }
-            if !model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
+            if !working,!model.pendingEncryptedCreations.isEmpty || model.encryptedCreationRecoveryError != nil {
                 HStack { Text("Encrypted channel creation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Pending actions") { showRecovery = true } }
             }
             if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
+            if creationNeedsCheck,!uncheckedWasEncrypted || model.pendingEncryptedCreations.isEmpty { NativeClearWarningButton { creationNeedsCheck = false;error = nil } }
             if !name.isEmpty,let validation = ChatNamedChannelInput.validationError(name:name,purpose:purpose) { Text(validation).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 Spacer();Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -95,10 +97,12 @@ struct NativeCreateChannelView:View {
     }
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
+            NativeWaitingNotificationNotice(model:model)
             if let created { result(created) } else { form }
         }.padding(20).frame(width:520).disabled(working).background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .task { guard epoch == model.accountGeneration else { return };await model.refreshChannelPermissions() }
             .onDisappear { task?.cancel() }
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:working ? .submission : created != nil ? (addFailure == nil ? nil : .openEditor) : !(name + purpose).isEmpty ? .form : members.isEmpty ? nil : .openEditor))
             .onChange(of:kind) { if $0 == .public { encrypted = false;encryptionTurnedOff = false } }
             .onChange(of:model.serverPolicy) { if $0.encryptionDisabled,!working { turnOffEncryption() } }
             .onChange(of:encrypted) { if $0 { encryptionTurnedOff = false;keepOnlyPeopleWithKeys() } else { membersNotice = nil } }
@@ -111,6 +115,8 @@ struct NativeCreateChannelView:View {
             // Once the channel exists, a lock only stops the invitation, which then reports itself.
             .onChange(of:model.encryptionUnlocked) { if !$0 && encrypted && created == nil { task?.cancel();if working { dismiss() } else { turnOffEncryption() } } }
             .sheet(isPresented:$showRecovery) { NativePendingChannelActionsView(model:model) }
+            // The warning can be settled in Pending actions, opened from here.
+            .onChange(of:model.pendingEncryptedCreations.isEmpty) { if $0,!working,creationNeedsCheck,uncheckedWasEncrypted { creationNeedsCheck = false;error = nil } }
             .interactiveDismissDisabled(working)
     }
     private func keepOnlyPeopleWithKeys() {
@@ -149,6 +155,7 @@ struct NativeCreateChannelView:View {
                 dismiss()
             } catch is CancellationError { dismiss() }
             catch {
+                uncheckedWasEncrypted = requestedEncryption
                 creationNeedsCheck = requestedEncryption ? !model.pendingEncryptedCreations.isEmpty : error is ChatChannelCreatedError || error is ChatChannelCreationUnconfirmedError
                 self.error = error.localizedDescription
             }
@@ -185,7 +192,8 @@ struct NativeAddMembersView: View {
         return view
     }
 #endif
-    private var people:[ChatUser] {
+    private var people:[ChatUser] { people(matching:query) }
+    private func people(matching query:String) -> [ChatUser] {
         (snapshot?.users ?? []).filter { $0.canStartConversation && !(snapshot?.members ?? existing).contains($0.user_id) && ChatNameFormat.matches($0,query:query) }
             .sorted { model.displayName($0).localizedCaseInsensitiveCompare(model.displayName($1)) == .orderedAscending }
     }
@@ -225,7 +233,7 @@ struct NativeAddMembersView: View {
             }
             if channel.encrypted,!hidesHistory,!historyArchived { Text("New members can read earlier messages in this encrypted channel.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
             if historyArchived,error == nil,!needsReview { Text("Earlier messages are now archived. You can add people.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
-            if needsReview { HStack { Text("An invitation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Pending actions") { showRecovery = true } } }
+            if needsReview,!working { HStack { Text("An invitation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Pending actions") { showRecovery = true } } }
             if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal:false,vertical:true) }
             HStack {
                 Button("Refresh people") { load() }.buttonStyle(NativeDialogButtonStyle()).disabled(loading || working || model.channelManagementBusy)
@@ -236,7 +244,7 @@ struct NativeAddMembersView: View {
             }
         }.padding(20).frame(width:540,height:600).disabled(working)
             .modifier(NativeHistoryHidingConfirmation(isPresented:$confirming,action:submit))
-            .modifier(NativeUnfinishedWorkTracking(model:model,work:working ? .submission : selected.isEmpty ? nil : .form))
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:working ? .submission : selected.isEmpty ? nil : .openEditor))
             .background(NativeChatColors.canvas).foregroundColor(NativeChatColors.text).tint(NativeChatColors.accent).nativeChatAppearance()
             .onAppear { load() }.onDisappear { task?.cancel() }
             .onChange(of:model.accountGeneration) { if $0 != epoch { dismiss() } }
@@ -244,8 +252,10 @@ struct NativeAddMembersView: View {
             .onChange(of:model.encryptionUnlocked) { if channel.encrypted && !$0 { task?.cancel();dismiss() } }
             // An archive confirmed later in Pending actions must not be repeated for this invitation.
             .onChange(of:model.pendingHistoryArchives[channel.id] != nil) { pending in
-                guard !pending,hidesHistory,!working,epoch == model.accountGeneration,model.channelActionRecoveryError == nil else { return }
-                hidesHistory = false;error = nil;historyArchived = true
+                guard !pending,hidesHistory,!working,epoch == model.accountGeneration,model.channelActionRecoveryError == nil,let confirmed = model.historyArchiveOutcomes[channel.id] else { return }
+                error = nil
+                // After a refusal, or when the person cleared the warning, the history still has to be archived.
+                if confirmed { hidesHistory = false;historyArchived = true }
             }
             .sheet(isPresented:$showRecovery) { NativePendingChannelActionsView(model:model) }
             .interactiveDismissDisabled(working)
@@ -254,7 +264,7 @@ struct NativeAddMembersView: View {
 #if DEBUG
         if renderingSnapshot { return }
 #endif
-        guard !loading,!working else { return };loading = true;selected = [];snapshot = nil;error = nil
+        guard !loading,!working else { return };loading = true;snapshot = nil;error = nil
         task = Task { @MainActor in
             defer { loading = false }
             do {
@@ -262,6 +272,8 @@ struct NativeAddMembersView: View {
                 guard value.accountGeneration == epoch else { throw CancellationError() }
                 guard channel.sameInvitationScope(as:value.channel),channel.name == value.channel.name else { throw ChatTransferError(interfaceKey:"This channel changed. Close this window and reopen Add people to review it.") }
                 snapshot = value
+                // The ticks stay, except for people who can no longer be added.
+                selected.formIntersection(people(matching:"").filter { !channel.encrypted || ChatEncryptedChannelInvitation.hasUsablePublicKey($0) }.map(\.user_id))
             }
             catch is CancellationError { dismiss() }
             catch { self.error = error.localizedDescription }

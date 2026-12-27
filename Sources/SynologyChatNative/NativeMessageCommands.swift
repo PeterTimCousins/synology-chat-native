@@ -12,6 +12,19 @@ struct NativeMessageCommands {
         let perform: () -> Void
     }
 
+    /// A line between groups that have commands.
+    static func grouped(_ groups: [[Command]]) -> [Command] {
+        var result: [Command] = []
+        for group in groups {
+            for (index, command) in group.enumerated() {
+                var command = command
+                if index == 0, !result.isEmpty { command.startsGroup = true }
+                result.append(command)
+            }
+        }
+        return result
+    }
+
     let links: [NativeInlineLink]
     let openLink: (NativeInlineLink) -> Void
     let commands: [Command]
@@ -31,6 +44,11 @@ struct NativeMessageCommands {
         let address = link.destination.absoluteString
         let short = address.count > 80 ? String(address.prefix(50)) + "…" + String(address.suffix(29)) : address
         return link.label == address ? short : plainExcerpt(link.label) + " · " + short
+    }
+
+    /// A label can say anything, so a web address is shown before it opens.
+    static func openTitle(_ link: NativeInlineLink) -> String {
+        ChatMessageLinks.webURL(link.destination.absoluteString) == nil ? link.label : copyTitle(link)
     }
 
     static func excerpt(_ message: String, mentions: [Int64: String]) -> String {
@@ -57,7 +75,7 @@ struct NativeMessageCommands {
         if !links.isEmpty {
             Menu("Open link") {
                 ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-                    Button { openLink(link) } label: { Text(verbatim: link.label) }
+                    Button { openLink(link) } label: { Text(verbatim: Self.openTitle(link)) }
                 }
             }
         }
@@ -89,7 +107,7 @@ struct NativeMessageCommands {
             let submenu = NSMenu()
             submenu.autoenablesItems = false
             for link in links {
-                submenu.addItem(ActionItem(title: link.label) {
+                submenu.addItem(ActionItem(title: Self.openTitle(link)) {
                     guard let latest = current(), latest.links.contains(link) else { return }
                     latest.openLink(link)
                 })

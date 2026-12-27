@@ -68,6 +68,7 @@ struct NativeMentionPicker: View {
             let current = items.firstIndex { $0.id == selectedID }
             if let next = NativeEmojiPickerNavigation.move(selected: current, count: items.count, columns: 1, command: command) {
                 selectedID = items[next].id
+                NativeAnnouncement.post(model.mentionLabel(items[next]))
             }
         case .submit:
             // A directory refresh may remove the highlighted person. Keep Return bound to that choice.

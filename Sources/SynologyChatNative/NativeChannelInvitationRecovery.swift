@@ -15,6 +15,7 @@ struct NativeChannelInvitationRecoveryView:View {
             HStack { Label("Invitation needs review",systemImage:"person.badge.plus").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction) }
             Text(model.channels.first(where:{ $0.id == intent.channelID }).map { model.title($0) } ?? "Channel \(intent.channelID)").font(.nativeHeading)
             Text("\(intent.members.count) \(intent.members.count == 1 ? "person" : "people") · Started \(model.formattedDate(Date(timeIntervalSince1970:intent.createdAt)))").foregroundColor(NativeChatColors.muted)
+            Text(verbatim:model.invitedNames(intent.members)).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
             Text("Check status reads the current member list without sending invitations. If every selected person has joined, the warning can be cleared automatically.").fixedSize(horizontal:false,vertical:true)
             if let notice { Text(notice).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
             if let error = model.invitationRecoveryError { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true) }

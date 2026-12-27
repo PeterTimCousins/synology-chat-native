@@ -5,7 +5,8 @@ struct NativeBotAttachmentsView: View {
     @ObservedObject var model: NativeChatPreviewModel
     var interactive = true
     @State private var error: String?
-    @State private var task: Task<Void, Never>?
+    /// Only a check stops with the row. An action that was chosen has to reach its integration.
+    @State private var check: Task<Void, Never>?
     private var cards: [ChatBotAttachment] { model.botAttachments(for: post) }
     var body: some View {
         if !cards.isEmpty || interactive && (model.botActionStatus[post.id] != nil || error != nil) {
@@ -32,23 +33,30 @@ struct NativeBotAttachmentsView: View {
                 if (post.props?.attachments?.count ?? 0) > 100 { Text("Only the first 100 integration cards are shown.").font(.caption).foregroundColor(NativeChatColors.muted) }
                 if interactive, model.botActionsPending.contains(post.id) { ProgressView("Sending or checking action…").font(.caption) }
                 if interactive, let recoveryError = model.botActionRecoveryError { Text(recoveryError).font(.callout).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
-                if interactive, let status = model.botActionStatus[post.id] { Text(status).font(.caption).foregroundColor(NativeChatColors.muted) }
+                if interactive, let status = model.botActionStatus[post.id] {
+                    Text(status).font(.caption).foregroundColor(model.pendingBotActionReceipts[post.id] == nil ? NativeChatColors.muted : NativeChatColors.warning).fixedSize(horizontal: false, vertical: true)
+                }
                 if let error { Text(error).font(.callout).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
                 if interactive, !cards.isEmpty || model.uncertainBotActions[post.id] != nil || model.pendingBotActionReceipts[post.id] != nil {
                     Button("Check message") { run(nil) }.font(.caption).disabled(!model.canCheckBotActionMessage(post))
                 }
+                if interactive, let receipt = model.pendingBotActionReceipts[post.id], !model.botActionsPending.contains(post.id), model.botActionRecoveryError == nil {
+                    NativeClearWarningButton { try model.acknowledgeBotActionOutcome(receipt); error = nil }.font(.caption)
+                }
             }.frame(maxWidth: 480, alignment: .leading)
-                .onDisappear { task?.cancel() }
+                .onDisappear { check?.cancel() }
         }
     }
     private func run(_ selection: ChatBotActionSelection?) {
         guard interactive, !model.botActionsPending.contains(post.id) else { return }; error = nil
-        task = Task { @MainActor in
+        let running = Task { @MainActor in
             do {
                 if let selection { try await model.triggerBotAction(post, selection: selection) }
                 else { try await model.checkBotActionMessage(post) }
             } catch is CancellationError { }
+            catch let unknown as ChatBotActionFailure where unknown.uncertain { } // The status of the message says it.
             catch { self.error = error.localizedDescription }
         }
+        if selection == nil { check = running }
     }
 }

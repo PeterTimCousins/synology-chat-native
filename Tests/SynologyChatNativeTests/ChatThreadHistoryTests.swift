@@ -453,7 +453,7 @@ final class ChatThreadHistoryTests: XCTestCase {
     }
 
     func testContextRefreshReconcilesOnlyReturnedCoverageWithoutJumpingToLatest() async throws {
-        let (model,root) = try await setup(pages:[(Array(30...61),0),(Array(60...75),0),(Array(55...65).filter { $0 != 60 },0),([999],0)])
+        let (model,root) = try await setup(pages:[(Array(30...61),0),(Array(60...90),0),([90,91],0),(Array(45...75).filter { $0 != 60 },0),([90,91],0),([999],0)])
         await model.openThread(root,around:60)
         await model.loadNewerReplies()
         let token = model.nativeThreadViewportToken
@@ -461,18 +461,20 @@ final class ChatThreadHistoryTests: XCTestCase {
         await model.refreshOpenThreadPreservingReader()
         XCTAssertTrue(model.threadViewingContext);XCTAssertEqual(model.nativeThreadViewportToken,token)
         XCTAssertEqual(model.nativeThreadScrollPostID,60)
-        XCTAssertEqual(model.replies.map(\.id),Array(30...75).filter { $0 != 60 })
+        XCTAssertEqual(model.replies.map(\.id),Array(30...90).filter { $0 != 60 })
         XCTAssertTrue(model.canLoadOlderReplies);XCTAssertEqual(ThreadHistoryStub.remainingPages,1)
     }
 
-    func testRefreshAtLatestRetainsCachedOlderPagesWhenRecentWindowIsFull() async throws {
-        let (model,root) = try await setup(pages:[(Array(61...90),0),(Array(31...61),0),(Array(62...91),0)])
+    func testRefreshAtLatestDropsOlderPagesItDidNotCheckAndLoadsThemAgain() async throws {
+        let (model,root) = try await setup(pages:[(Array(61...90),0),(Array(31...61),0),(Array(62...91),0),(Array(32...61),0)])
         await model.openThread(root);await model.loadOlderReplies()
         let token = model.nativeThreadViewportToken
         model.noteThreadViewport(postID:88,atBottom:true,token:token,account:model.accountGeneration,channelID:23,rootID:1)
         await model.refreshOpenThreadPreservingReader()
-        XCTAssertEqual(model.replies.map(\.id),Array(31...91));XCTAssertEqual(model.nativeThreadViewportToken,token)
+        XCTAssertEqual(model.replies.map(\.id),Array(62...91));XCTAssertEqual(model.nativeThreadViewportToken,token)
         XCTAssertTrue(model.canLoadOlderReplies)
+        await model.loadOlderReplies()
+        XCTAssertEqual(model.replies.map(\.id),Array(32...91))
     }
 
     func testShortLatestRefreshRemovesDeletedBoundaryRepliesAndEstablishesExhaustion() async throws {
@@ -503,10 +505,12 @@ final class ChatThreadHistoryTests: XCTestCase {
             let start = Int64(970-step*30),end = Int64(1000-step*30)
             pages.append((Array(start...end),0))
         }
-        pages.append(([9999],0))
+        // The bound is followed by one read around the last known reply, and the rest is left to the button.
+        pages.append((Array(25...55),0));pages.append(([9999],0))
         let (model,root) = try await setup(pages:pages)
         await model.openThread(root);await model.refreshOpenThreadPreservingReader()
-        XCTAssertEqual(model.replies.map(\.id),Array(11...40));XCTAssertNotNil(model.error)
+        XCTAssertEqual(model.replies.map(\.id),Array(11...55));XCTAssertNil(model.error)
+        XCTAssertTrue(model.threadViewingContext);XCTAssertTrue(model.canLoadNewerReplies)
         XCTAssertEqual(ThreadHistoryStub.remainingPages,1);XCTAssertFalse(model.loadingThread)
     }
 
@@ -590,7 +594,7 @@ final class ChatThreadHistoryTests: XCTestCase {
             model.noteThreadViewport(postID:id,atBottom:true,token:token,account:account,channelID:channel,rootID:rootID)
         }
         await model.refreshOpenThreadPreservingReader()
-        XCTAssertTrue(model.threadViewingContext);XCTAssertEqual(ThreadHistoryStub.remainingPages,1)
+        XCTAssertFalse(model.threadViewingContext,"The refresh around 75 reached the last reply");XCTAssertEqual(ThreadHistoryStub.remainingPages,1)
         XCTAssertEqual(model.replies.map(\.id),Array(61...80))
     }
 
@@ -702,17 +706,15 @@ final class ChatThreadHistoryTests: XCTestCase {
 
     func testReconnectFromOlderReadingPositionChecksBeyondTheRetainedTail() async throws {
         let (model,root) = try await setup(pages:[
-            (Array(60...91),0),(Array(90...120),0),([120],0),
-            (Array(60...90),0),([120],0),(Array(60...90),0),([120,121],0),([120,121],0)
+            (Array(60...91),0),(Array(90...120),0),([120,121],0),
+            (Array(60...90),0),([120,121],0),([120,121],0)
         ])
         await model.openThread(root,around:90)
         await model.loadNewerReplies()
         let reader = model.nativeThreadViewportToken
         model.noteThreadViewport(postID:75,atBottom:false,token:reader,account:model.accountGeneration,channelID:23,rootID:1)
         await model.refreshOpenThreadPreservingReader()
-        XCTAssertFalse(model.canLoadNewerReplies)
-        await model.refreshOpenThreadPreservingReader()
-        XCTAssertTrue(model.canLoadNewerReplies)
+        XCTAssertTrue(model.canLoadNewerReplies);XCTAssertTrue(model.threadViewingContext)
         XCTAssertEqual(ThreadHistoryStub.requests.last?["post_id"],"120")
         XCTAssertEqual(model.replies.last?.id,120)
         await model.loadNewerReplies()
@@ -775,7 +777,7 @@ final class ChatThreadHistoryTests: XCTestCase {
         await model.loadNewerReplies()
         XCTAssertEqual(model.replies.map(\.id),Array(61...121));XCTAssertFalse(model.canLoadNewerReplies)
         XCTAssertEqual(ThreadHistoryStub.requests.last?["post_id"],"120")
-        XCTAssertTrue(model.threadViewingContext);XCTAssertEqual(model.nativeThreadViewportToken,token)
+        XCTAssertFalse(model.threadViewingContext,"The last reply is loaded, so this is the latest page");XCTAssertEqual(model.nativeThreadViewportToken,token)
         XCTAssertEqual(model.draft,"Unsent main forward paging");XCTAssertEqual(model.replyDraft,"Unsent reply forward paging")
         let owner = UUID()
         model.beginMessageEditing(owner: owner, post: try XCTUnwrap(model.replies.first))
@@ -823,7 +825,7 @@ final class ChatThreadHistoryTests: XCTestCase {
         let pending = Task { await model.loadNewerReplies() };await fulfillment(of:[began],timeout:1)
         await model.refreshOpenThreadPreservingReader();await pending.value
         XCTAssertEqual(model.replies.map(\.id),Array(80...100));XCTAssertFalse(model.replies.contains(where:{ $0.id == 1000 }))
-        XCTAssertEqual(model.nativeThreadViewportToken,token);XCTAssertTrue(model.threadViewingContext)
+        XCTAssertEqual(model.nativeThreadViewportToken,token);XCTAssertFalse(model.threadViewingContext)
         XCTAssertFalse(model.canLoadNewerReplies);XCTAssertFalse(model.loadingThread)
     }
 

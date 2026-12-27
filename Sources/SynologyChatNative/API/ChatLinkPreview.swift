@@ -33,7 +33,7 @@ struct ChatPreviewImageDimensions: Decodable, Equatable {
         width = try c.decode(Int.self, forKey: .width)
         height = try c.decode(Int.self, forKey: .height)
         guard width > 0, height > 0, width <= 16_000, height <= 16_000,
-              width <= 32_000_000 / height else {
+              width <= 64_000_000 / height else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid preview image dimensions"))
         }
     }

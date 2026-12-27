@@ -12,7 +12,7 @@ struct NativePairedDevicesView:View {
     @State private var epoch = -1
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
-            HStack { Text("Paired devices").nativeDialogTitle();Spacer();NativeRefreshButton { run() }.disabled(busy);NativeCloseButton { dismiss() }.disabled(busy) }
+            HStack { Text("Paired devices").nativeDialogTitle();Spacer();NativeRefreshButton { run() }.disabled(busy);NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy) }
             Text("Devices registered for Synology Chat notifications. Unpairing stops Chat notifications on that device; pair it again from that device to restore them.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             if let snapshot {
                 if snapshot.devices.isEmpty { Label("No paired notification devices",systemImage:"iphone.slash").padding(.vertical,24) }

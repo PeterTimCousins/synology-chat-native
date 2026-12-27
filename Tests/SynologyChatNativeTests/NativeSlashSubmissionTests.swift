@@ -87,10 +87,18 @@ import XCTest
 
     func testALostReplyReturnsTheTextAndTheNextReturnOpensTheReview() async throws {
         let server = server(), model = try await connected(server)
+        // Without a network the command never leaves this Mac, so nothing needs a check.
         server.answers["SYNO.Chat.Channel.list"] = { [weak server] _ in server?.unreachable = true; return ["channels": server?.channels ?? []] }
         model.draft = "/weather Oslo"
         await model.send()
         server.unreachable = false; server.answers["SYNO.Chat.Channel.list"] = nil
+        XCTAssertEqual(model.draft, "/weather Oslo")
+        XCTAssertTrue(model.pendingSlashInvocations.isEmpty); XCTAssertEqual(executes(server), 0)
+        model.slashReplies = []
+        // 117 can also follow a command that ran.
+        server.refusals["SYNO.Chat.Webhook.Slash.execute"] = 117
+        await model.send()
+        server.refusals = [:]
         XCTAssertEqual(model.draft, "/weather Oslo")
         XCTAssertEqual(model.pendingSlashInvocations.count, 1)
         XCTAssertTrue(try XCTUnwrap(model.slashReplies.first).text.contains("result is unknown"))

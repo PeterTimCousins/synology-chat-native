@@ -97,7 +97,7 @@ import XCTest
         XCTAssertEqual(token.query, "Hp")
         XCTAssertEqual(token.range, NSRange(location: 0, length: 6))
         XCTAssertEqual(ChatSlashSyntax.insert(command, trigger: token, text: text, selection: caret),
-                       .init(text: "/help 👋 reply", selection: NSRange(location: 6, length: 0)))
+                       .init(text: "/help OLD 👋 reply", selection: NSRange(location: 6, length: 0)))
         XCTAssertNil(ChatSlashSyntax.insert(command, trigger: token, text: "/new 👋 reply", selection: caret))
         for literal in [" /Hp", "note /Hp", "//Hp", "/tmp/path", "/he.lp", "/help 已", "/help\n/Hp", "/help "] {
             XCTAssertNil(ChatSlashSyntax.completionTrigger(text: literal, selection: NSRange(location: literal.utf16.count, length: 0)))

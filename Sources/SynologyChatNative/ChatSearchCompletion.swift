@@ -33,18 +33,7 @@ enum ChatSearchCompletion {
     }
     static func trigger(text:String,selection:NSRange) -> Trigger? {
         guard selection.length == 0,let caret = ChatComposerEdit.validRange(selection,in:text)?.lowerBound else { return nil }
-        var start = text.startIndex,quoted = false,escaped = false
-        var spans:[Range<String.Index>] = []
-        for index in text.indices {
-            let char = text[index]
-            if escaped { escaped = false;continue }
-            if quoted && char == "\\" { escaped = true;continue }
-            if char == "\"" { quoted.toggle();continue }
-            if char.isWhitespace && !quoted {
-                if start < index { spans.append(start..<index) };start = text.index(after:index)
-            }
-        }
-        if start < text.endIndex { spans.append(start..<text.endIndex) }
+        let spans = ChatSearchQuery.spans(text).map(\.range)
         if let range = spans.first(where:{$0.lowerBound < caret && caret <= $0.upperBound}) {
             guard !text[range].hasPrefix("\"") else { return nil }
             return .init(source:text,selection:selection,range:NSRange(range,in:text),prefix:String(text[range.lowerBound..<caret]))

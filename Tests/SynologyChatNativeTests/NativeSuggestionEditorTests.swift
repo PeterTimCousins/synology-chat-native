@@ -75,6 +75,8 @@ import XCTest
         XCTAssertEqual(editor.string, "Hello @jordan ")
         try await type("#rel", into: editor, host)
         try await settle(host)
+        editor.keyDown(with: try key(48, "\t", in: window))
+        try await settle(host)
         editor.keyDown(with: try key(36, "\r", in: window))
         try await settle(host)
         XCTAssertEqual(model.retainedScheduleDraft(channelID: 23, entry: .independent)?.message, "Hello @u:20 #release ")
@@ -217,12 +219,13 @@ import XCTest
         XCTAssertEqual(model.pollDrafts[23]?.question, "Lunch with @jordan #design @jordan ")
         editor.keyDown(with: try key(36, "\r", in: window))
         try await settle(host)
-        XCTAssertEqual(model.pollDrafts[23]?.question, "Lunch with @jordan #design @jordan \n", "Return does not submit")
-        XCTAssertFalse(server.calls.contains("SYNO.Chat.Post.Vote.create"))
+        XCTAssertEqual(model.pollDrafts[23]?.question, "Lunch with @jordan #design @jordan ", "Return does not add a line")
+        XCTAssertFalse(server.calls.contains("SYNO.Chat.Post.Vote.create"), "Return does not submit")
+        XCTAssertFalse(window.firstResponder === editor, "Return continues with the first option")
+        XCTAssertTrue(window.makeFirstResponder(editor))
         editor.keyDown(with: try key(48, "\t", in: window))
         try await settle(host)
         XCTAssertFalse(window.firstResponder === editor, "Tab moves to the next control")
-        XCTAssertEqual(model.pollDrafts[23]?.question, "Lunch with @jordan #design @jordan \n")
     }
 
     func testPollQuestionOffersNoCommandsAndIsReadOnlyAfterVoting() async throws {
@@ -232,7 +235,7 @@ import XCTest
         try await type("/wea", into: editor, host)
         editor.keyDown(with: try key(36, "\r", in: window))
         try await settle(host)
-        XCTAssertEqual(model.pollDrafts[23]?.question, "/wea\n")
+        XCTAssertEqual(model.pollDrafts[23]?.question, "/wea", "Return offers no commands and does not add a line")
 
         let options: [String: Any] = ["multiple": false, "anonymous": false, "add_option": false, "expire_at": 0]
         let voted = try JSONDecoder().decode(ChatPost.self, from: JSONSerialization.data(withJSONObject: [

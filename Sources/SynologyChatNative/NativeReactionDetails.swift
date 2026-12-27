@@ -41,8 +41,8 @@ struct NativeReactionDetailsView: View {
     private var people: [ChatReactionDetails.Person] {
         (store.details?.people(reaction: selected) ?? []).filter { person in
             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            return q.isEmpty || name(person.id).localizedCaseInsensitiveContains(q)
-                || (person.id == model.userID && "You".localizedCaseInsensitiveContains(q))
+            return q.isEmpty || name(person.id).matchesName(q)
+                || (person.id == model.userID && "You".matchesName(q))
                 || model.directory.first(where: { $0.user_id == person.id }).map { ChatNameFormat.matches($0, query: q) } == true
         }
     }

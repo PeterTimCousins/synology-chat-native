@@ -14,6 +14,8 @@ enum NativeProfilePhoto {
         let data = try input.read(upToCount:maximumBytes+1) ?? Data()
         return try decode(data)
     }
+    /// The whole file is read and decoded, possibly from a slow disk, so not on the main thread.
+    static func loadInBackground(_ url:URL) async throws -> CGImage { try load(url) }
     static func decode(_ data:Data) throws -> CGImage {
         guard !data.isEmpty,data.count <= maximumBytes,let source = CGImageSourceCreateWithData(data as CFData,[kCGImageSourceShouldCache:false] as CFDictionary),
               let props = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],

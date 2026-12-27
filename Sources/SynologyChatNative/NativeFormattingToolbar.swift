@@ -39,74 +39,55 @@ extension ChatComposerEdit {
             switch self { case .bold: return "*"; case .italic: return "_"; case .strike: return "~"; case .code: return "`"; default: return nil }
         }
     }
-    static func format(_ style: Style, text: String, selection: NSRange) -> Result {
-        var range = validRange(selection, in: text) ?? text.endIndex..<text.endIndex
-        var original = String(text[range])
-        if let edited = ChatComposerFormatContext.toggleParsedStyle(style, text: text, selection: selection) {
-            return edited
-        }
-        let initiallySelectedLength = original.utf16.count
-        var expandedMarkers = 0
-        func replace(_ range: Range<String.Index>, _ value: String, selectedOffset: Int = 0, selectedLength: Int? = nil) -> Result {
+    static func format(_ style: Style, text: String, selection: NSRange, names: [Int64: String] = [:]) -> Result {
+        let range = validRange(selection, in: text) ?? text.endIndex..<text.endIndex
+        let draft = ChatComposerFormatContext.parse(text)
+        let selected = NSRange(range, in: text)
+        if let toggle = ChatComposerStyleToggle(style, text: text, draft: draft) { return toggle.toggled(selected) }
+        func replace(_ range: Range<String.Index>, _ value: String, selectedOffset: Int, selectedLength: Int) -> Result {
             let prefix = String(text[..<range.lowerBound]); let suffix = String(text[range.upperBound...])
-            return .init(text: prefix + value + suffix, selection: NSRange(location: prefix.utf16.count + selectedOffset, length: selectedLength ?? value.utf16.count))
-        }
-        if let marker = style.marker {
-            // Preserve existing nested emphasis without inserting spaces between
-            // delimiters. Keep the original inner content selected afterward.
-            if marker != "`" {
-                while let left = text[..<range.lowerBound].last, let right = text[range.upperBound...].first,
-                      left == right, ["*", "_", "~"].contains(String(left)), String(left) != marker {
-                    range = text.index(before:range.lowerBound)..<text.index(after:range.upperBound)
-                    expandedMarkers += 1; original = String(text[range])
-                }
-            }
-            // Clicking again while the inner text is selected removes its delimiters.
-            if text[..<range.lowerBound].hasSuffix(marker), text[range.upperBound...].hasPrefix(marker) {
-                let expanded = text.index(before: range.lowerBound)..<text.index(after: range.upperBound)
-                return replace(expanded, original, selectedOffset:expandedMarkers,selectedLength:initiallySelectedLength)
-            }
-            let leading = String(original.prefix(while: \.isWhitespace))
-            let core = original.trimmingCharacters(in: .whitespaces)
-            let trailing = core.isEmpty ? "" : String(original.reversed().prefix(while: \.isWhitespace).reversed())
-            if core.hasPrefix(marker), core.hasSuffix(marker), core.count >= 2 {
-                return replace(range, leading + String(core.dropFirst().dropLast()) + trailing)
-            }
-            let before = leading.isEmpty && text[..<range.lowerBound].last.map { !$0.isWhitespace } == true ? " " : ""
-            let after = trailing.isEmpty && text[range.upperBound...].first.map { !$0.isWhitespace } == true ? " " : ""
-            let value = before + leading + marker + core + marker + trailing + after
-            return replace(range, value, selectedOffset: before.utf16.count + leading.utf16.count + marker.utf16.count + expandedMarkers, selectedLength: max(0,core.utf16.count - expandedMarkers * 2))
+            return .init(text: prefix + value + suffix, selection: NSRange(location: prefix.utf16.count + selectedOffset, length: selectedLength))
         }
         if style == .codeBlock {
-            if text[..<range.lowerBound].hasSuffix("```\n"), text[range.upperBound...].hasPrefix("\n```") {
-                return replace(text.index(range.lowerBound,offsetBy:-4)..<text.index(range.upperBound,offsetBy:4),original)
+            if let span = draft.spans.filter({ $0.style == .codeBlock && $0.contains(selected) }).min(by: { $0.outer.length < $1.outer.length }) {
+                return span.removing(from: text, selection: selected)
             }
-            guard ChatMessageFormatting.firstCodeFence(in: original[...]) == nil else { return .init(text:text,selection:selection) }
-            let previous = text[..<range.lowerBound].last
-            let next = text[range.upperBound...].first
-            let separator = String(text[range.lowerBound...].first(where: \.isNewline)
-                ?? text[..<range.lowerBound].last(where: \.isNewline) ?? "\n")
-            let before = previous?.isNewline == false ? separator : ""
-            let after = next?.isNewline == false ? separator : ""
+            // Like a list or quote, a block takes complete lines, so that taking it off again restores the text.
+            var lines = (text as NSString).lineRange(for: selected)
+            if let ending = (text as NSString).substring(with: lines).last, ending.isNewline { lines.length -= String(ending).utf16.count }
+            guard let linesRange = validRange(lines, in: text), ChatMessageFormatting.firstCodeFence(in: text[linesRange]) == nil else { return .init(text:text,selection:selection) }
+            let separator = String(text[linesRange.lowerBound...].first(where: \.isNewline)
+                ?? text[..<linesRange.lowerBound].last(where: \.isNewline) ?? "\n")
             let fence = "```"
-            let body = before + fence + separator + original + separator + fence + after
-            return replace(range, body, selectedOffset: before.utf16.count + fence.utf16.count + separator.utf16.count,
-                           selectedLength: original.utf16.count)
+            // Code is shown as typed, so a person's number would no longer turn into a name.
+            let code = ChatMentions.naming(String(text[linesRange]), names: names,
+                                           selection: NSRange(location: selected.location - lines.location, length: max(0, min(NSMaxRange(selected), NSMaxRange(lines)) - selected.location)))
+            let result = replace(linesRange, fence + separator + code.text + separator + fence,
+                                 selectedOffset: fence.utf16.count + separator.utf16.count + code.selection.location, selectedLength: code.selection.length)
+            let block = NSRange(location: lines.location, length: code.text.utf16.count + 2 * (fence.utf16.count + separator.utf16.count))
+            // An open fence before these lines would pair with the new one.
+            guard ChatComposerFormatContext.parse(result.text).spans.contains(where: { $0.style == .codeBlock && $0.outer == block }) else { return .init(text:text,selection:selection) }
+            return result
         }
         // Lists and quotes act on complete lines, even with a word selected.
         let ns = text as NSString
-        let whole = ns.lineRange(for: NSRange(range,in:text))
+        let whole = ns.lineRange(for: selected)
         guard let linesRange = validRange(whole,in:text) else { return .init(text:text,selection:selection) }
         let source = String(text[linesRange]); let marker = style == .quote ? "> " : "* "
         let lines = ChatFormattingLine.split(source)
         let prefixes = lines.map { style.linePrefixLength(in: $0.text) }
         let remove = prefixes.allSatisfy { $0 > 0 }
-        let deltas = prefixes.map { length in
+        // Code shows every character as typed, so a list or quote mark would become part of it.
+        guard remove || !draft.spans.contains(where: { $0.style == .codeBlock && NSIntersectionRange($0.outer, whole).length > 0 }) else { return .init(text:text,selection:selection) }
+        // A line is a list item or a quote, not both, so one mark takes the place of the other.
+        let replaced = lines.map { remove ? 0 : (style == .quote ? Style.bullet : .quote).linePrefixLength(in: $0.text) }
+        let deltas = zip(prefixes, replaced).map { length, other in
             if remove { return -length }
-            return length == 0 ? marker.utf16.count : 0
+            return length == 0 ? marker.utf16.count - other : 0
         }
-        let transformed = zip(lines, deltas).map { line, delta in
-            let content = delta > 0 ? marker + line.text : String(line.text.dropFirst(-delta))
+        let transformed = lines.indices.map { index in
+            let line = lines[index]
+            let content = remove ? String(line.text.dropFirst(prefixes[index])) : prefixes[index] > 0 ? String(line.text) : marker + line.text.dropFirst(replaced[index])
             return content + line.ending
         }.joined()
         func mapped(_ position: Int) -> Int {
@@ -122,7 +103,6 @@ extension ChatComposerEdit {
             }
             return transformed.utf16.count
         }
-        let selected = NSRange(range,in:text)
         let start = mapped(selected.location - whole.location)
         let end = mapped(NSMaxRange(selected) - whole.location)
         return replace(linesRange,transformed,selectedOffset:start,selectedLength:max(0,end-start))

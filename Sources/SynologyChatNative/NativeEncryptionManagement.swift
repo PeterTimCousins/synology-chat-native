@@ -44,6 +44,7 @@ struct NativeEncryptionManagementView: View {
                 NativeRefreshButton { run() }.disabled(busy || changes.busy || keyExport.busy)
                 NativeCloseButton { clearPasswords(); dismiss() }.disabled(busy || changes.busy).keyboardShortcut(.cancelAction)
             }.nativeDialogBar()
+            NativeWaitingNotificationNotice(model: model)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -54,11 +55,13 @@ struct NativeEncryptionManagementView: View {
                     if offersKeyFile, model.encryptionUnlocked {
                         NativeEncryptionKeyOffer(busy: keyExport.busy, save: saveKey) { offersKeyFile = false }
                     }
-                    if changes.pending != nil {
+                    if let pending = changes.pending, !busy, !changes.busy {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("An encryption change is awaiting confirmation", systemImage: "exclamationmark.shield").font(.nativeHeading)
                             Text("Refresh to check the keys saved on Synology Chat. Another change is blocked, and the request will not be retried automatically.")
                                 .font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
+                            // Only after a fresh read of the keys, which did not settle it.
+                            if snapshot != nil { NativeClearWarningButton { try changes.acknowledge(pending); run() }.disabled(changes.recoveryError != nil) }
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     if let reason = model.encryptionChangeBlockReason { Text(reason).font(.nativeInterface).foregroundColor(NativeChatColors.warning) }
@@ -132,12 +135,15 @@ struct NativeEncryptionManagementView: View {
             if busy {
                 Divider()
                 Button("Stop waiting") {
+                    if saving { snapshot = nil }
                     request = UUID(); task?.cancel(); busy = false; saving = false; clearPasswords()
                     failure = "Stopped waiting. Refresh encryption status before making another change."
                 }.padding(20)
             }
         }.frame(width: 650, height: 650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas)
             .nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy || changes.busy)
+            .modifier(NativeUnfinishedWorkTracking(model: model, work: saving || changes.busy ? .submission
+                : keyExport.busy || offersKeyFile || showingRenewal || !(oldPassword + password + confirmation).isEmpty ? .openEditor : nil))
             .onAppear { epoch = model.accountGeneration; model.conversationLibraryVisible = true; run() }
             .onDisappear { request = UUID(); task?.cancel(); exportTask?.cancel(); keyExport.cancel(); resetReview = nil; showingResetReview = false; clearPasswords(); model.conversationLibraryVisible = false }
             .onChange(of: model.accountGeneration) { if $0 != epoch { dismiss() } }
@@ -181,7 +187,13 @@ struct NativeEncryptionManagementView: View {
         busy = true; saving = change != nil; failure = nil; notice = nil; offersKeyFile = false
         let token = UUID(); request = token
         task = Task { @MainActor in
-            defer { if request == token { busy = false; saving = false } }
+            defer {
+                if request == token {
+                    busy = false; saving = false
+                    // The keys on screen are from before the change, so only a new reading can settle it.
+                    if change != nil, changes.pending != nil { snapshot = nil }
+                }
+            }
             do {
                 let value: ChatEncryptionManagementSnapshot
                 if let change, let original { value = try await model.changeEncryption(change, original: original) }

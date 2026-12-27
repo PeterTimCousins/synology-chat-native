@@ -6,6 +6,14 @@ struct ChatChannelDetailsDraft:Equatable {
     var name:String
     var purpose:String
     init(channel:ChatChannel) { name = channel.name;purpose = channel.purpose ?? "" }
+    /// After a refresh, only what the person changed stays as they wrote it.
+    func keeping(_ edited:Self?,editedFrom original:ChatChannel?) -> Self {
+        guard let edited,let original else { return self }
+        var value = self
+        if edited.name != original.name { value.name = edited.name }
+        if edited.purpose != (original.purpose ?? "") { value.purpose = edited.purpose }
+        return value
+    }
     func patch(relativeTo original:ChatChannel) throws -> ChatChannelDetailsPatch {
         let newName = name.trimmingCharacters(in:.whitespacesAndNewlines)
         let newPurpose = purpose.trimmingCharacters(in:.whitespacesAndNewlines)

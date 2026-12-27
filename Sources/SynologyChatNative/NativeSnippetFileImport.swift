@@ -27,7 +27,7 @@ enum NativeSnippetFileReader {
               bytes.count == Int(before.st_size),bytes.count <= NativeSnippetDraft.maximumBytes else { throw ChatTransferError(interfaceKey:"The file changed or could not be read completely. Choose it again.") }
         try Task.checkCancellation()
         guard let text = NativePlainText.decodeFile(bytes) else { throw ChatTransferError(interfaceKey:"Choose valid UTF-8 text, or UTF-16 text with a byte-order mark. Binary files cannot be imported as snippets.") }
-        let draft = try NativeSnippetDraft(filename:file.lastPathComponent,content:text).validated()
+        let draft = try NativeSnippetDraft(filename:ChatMultipartBody.safeFilename(file.lastPathComponent),content:text).validated()
         try Task.checkCancellation();return draft
     }
     static func read(_ file:URL) async throws -> NativeSnippetDraft {

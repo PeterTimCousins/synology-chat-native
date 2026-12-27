@@ -27,8 +27,33 @@ enum ChatMessageLinks {
         }
         return Set(links(ChatMessageFormatting.blocks(text)))
     }
+    /// "<https://a.test|https://b.test>" shows one address and opens another, so the real one is shown first.
+    static func isDisguised(_ destination:URL,in text:String) -> Bool {
+        func host(_ url:URL) -> String {
+            let host = (url.host ?? "").lowercased()
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        func check(_ block:ChatMessageFormatting.Block) -> Bool {
+            if let children = block.children { return children.contains(where:check) }
+            guard block.kind != .code else { return false }
+            return NativeInlineLink.links(in:ChatMessageFormatting.inline(block.text,hashtagLinks:false,calendarLinks:false)).contains { link in
+                guard link.destination == destination,link.label != destination.absoluteString else { return false }
+                let shown = webURL(link.label).map { [$0] } ?? detectedWebLinks(in:link.label).map(\.url)
+                return shown.contains { host($0) != host(destination) }
+            }
+        }
+        return text.contains("|") && ChatMessageFormatting.blocks(text).contains(where:check)
+    }
+    /// Before macOS 14 an address with "é" in its path is refused until that letter is percent-encoded.
+    static func url(_ value: String) -> URL? { URL(string: value) ?? URL(string: percentEncoded(value)) }
+    /// Changes only letters outside ASCII after the host. What is already encoded stays as it is.
+    static func percentEncoded(_ value: String) -> String {
+        guard let scheme = value.range(of: "://"), let path = value[scheme.upperBound...].firstIndex(where: { "/?#".contains($0) }) else { return value }
+        let ascii = CharacterSet(charactersIn: "\u{0}"..."\u{7F}")
+        return value[..<path] + (value[path...].addingPercentEncoding(withAllowedCharacters: ascii) ?? String(value[path...]))
+    }
     static func webURL(_ value: String) -> URL? {
-        guard value.count <= 8192, let url = URL(string: value),
+        guard value.count <= 8192, let url = url(value),
               ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
               !(value.removingPercentEncoding ?? value).unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),

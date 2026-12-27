@@ -67,9 +67,16 @@ enum ChatMentionCompletion {
         var end = caret
         if !closed {
             while end < text.endIndex, let byte = text[end].asciiValue, isNameByte(byte) { end = text.index(after: end) }
-            if end < text.endIndex, text[end] == ":" { end = text.index(after: end) }
+            if end < text.endIndex, text[end] == ":", !opensEmoji(text[end...]) { end = text.index(after: end) }
         }
         return .init(range: NSRange(colon..<end, in: text), query: query, marker: ":")
+    }
+
+    /// The colon of an emoji that follows directly does not close the name in front of it.
+    private static func opensEmoji(_ text: Substring) -> Bool {
+        let rest = text.dropFirst()
+        guard let end = rest.firstIndex(of: ":") else { return false }
+        return ChatReactionKind(rawValue: rest[..<end].lowercased()) != nil
     }
 
     static func allowsEmoji(after before: Substring, completing: Bool = true) -> Bool {
@@ -123,7 +130,7 @@ enum ChatMentionCompletion {
                     literal.consume(text[scanned..<link.lowerBound])
                     // A bracket or backtick in the displayed link label must
                     // not open a Markdown span in text following the link.
-                    if literal.blocked { literal.consume(text[link]) } else { literal = LiteralContext() }
+                    if literal.blocked { literal.consume(text[link]) } else { literal = LiteralContext(atWordStart: false, quoteMarks: nil) }
                     scanned = link.upperBound
                 }
                 linkIndex += 1
@@ -135,12 +142,17 @@ enum ChatMentionCompletion {
         }
     }
 
-    /// Inline code and link labels belong to one line. A fence can span several.
+    /// Inline code belongs to one line. A fence can span several. Square brackets are ordinary text, as in the reader.
     struct LiteralContext {
         var delimiter: Int?
-        var inLabel = false
         var escaped = false
-        var blocked: Bool { delimiter != nil || inLabel }
+        /// The reader starts inline code only at the start of a word, so the backtick in "it`s" is ordinary text.
+        var atWordStart = true
+        /// Quote marks since the start of the line, or nil after any other character. The reader takes one ">" off
+        /// a line, and ">>>" once for the rest of the message, so the text after them starts a word.
+        var quoteMarks: Int? = 0
+        var inLongQuote = false
+        var blocked: Bool { delimiter != nil }
 
         mutating func consume(_ text: Substring) {
             var index = text.startIndex
@@ -152,16 +164,19 @@ enum ChatMentionCompletion {
                     let count = text.distance(from: index, to: end)
                     if let active = delimiter {
                         if active >= 3 ? count >= active : count == active { delimiter = nil }
-                    } else { delimiter = count }
-                    index = end; escaped = false; continue
+                    } else if count >= 3 || atWordStart { delimiter = count }
+                    index = end; escaped = false; atWordStart = false; quoteMarks = nil; continue
                 }
                 if c.isNewline {
                     if let width = delimiter, width < 3 { delimiter = nil }
-                    inLabel = false
-                } else if delimiter == nil, !escaped {
-                    if c == "[" { inLabel = true }
-                    if c == "]" { inLabel = false }
                 }
+                atWordStart = c.isWhitespace
+                if c.isNewline { quoteMarks = 0 }
+                else if c == ">", delimiter == nil, let marks = quoteMarks {
+                    quoteMarks = marks + 1
+                    atWordStart = marks == 0
+                    if marks == 2, !inLongQuote { inLongQuote = true; atWordStart = true; quoteMarks = 0 }
+                } else { quoteMarks = nil }
                 if c == "\\" { escaped.toggle() } else { escaped = false }
                 index = text.index(after: index)
             }
@@ -170,17 +185,43 @@ enum ChatMentionCompletion {
 
     static func insert(hashtag: String, trigger: Trigger, text: String, selection: NSRange) -> ChatComposerEdit.Result? {
         guard ChatHashtags.validInline(hashtag), self.trigger(text: text, selection: selection, marker: "#") == trigger else { return nil }
-        return ChatComposerEdit.insert("#" + hashtag, into: text, selection: trigger.range, separated: true)
+        let range = replacement(for: trigger, text: text, selection: selection) { continues($0, any: [hashtag]) }
+        return ChatComposerEdit.insert("#" + hashtag, into: text, selection: range, separated: true)
     }
     static func insert(_ choice: ChatMentionChoice, encrypted: Bool, trigger: Trigger, text: String, selection: NSRange) -> ChatComposerEdit.Result? {
-        if case .person(let user, _) = choice, !encrypted {
-            return insert(userID: user.user_id, trigger: trigger, text: text, selection: selection)
-        }
         guard self.trigger(text: text, selection: selection) == trigger else { return nil }
-        return ChatComposerEdit.insert(choice.text(encrypted: encrypted), into: text, selection: trigger.range, separated: true)
+        let names: [String]
+        if case .person(let user, _) = choice { names = [user.username ?? "", user.nickname] } else { names = [String(choice.id.dropFirst())] }
+        let range = replacement(for: trigger, text: text, selection: selection) { continues($0, any: names) }
+        if case .person(let user, _) = choice, !encrypted {
+            return insert(userID: user.user_id, trigger: trigger, text: text, selection: selection, replacing: range)
+        }
+        return ChatComposerEdit.insert(choice.text(encrypted: encrypted), into: text, selection: range, separated: true)
     }
-    static func insert(userID: Int64, trigger: Trigger, text: String, selection: NSRange) -> ChatComposerEdit.Result? {
+    static func insert(userID: Int64, trigger: Trigger, text: String, selection: NSRange, replacing range: NSRange? = nil) -> ChatComposerEdit.Result? {
         guard userID > 0, self.trigger(text: text, selection: selection) == trigger else { return nil }
-        return ChatComposerEdit.insert("@u:\(userID)", into: text, selection: trigger.range, separated: true)
+        return ChatComposerEdit.insert("@u:\(userID)", into: text, selection: range ?? trigger.range, separated: true)
+    }
+    static func insert(_ emoji: ChatReactionKind, trigger: Trigger, text: String, selection: NSRange) -> ChatComposerEdit.Result {
+        let range = replacement(for: trigger, text: text, selection: selection) { word in
+            guard word.hasSuffix(":") else { return continues(word, any: [emoji.rawValue]) }
+            let name = String(word.dropLast())
+            // A colon alone behind the insertion point closes the name being corrected.
+            return selection.location == NSMaxRange(trigger.range) - 1 || ChatReactionKind.visibleInlineEmoji(named: name) != nil || continues(name, any: [emoji.rawValue])
+        }
+        return ChatComposerEdit.insert(":" + emoji.rawValue + ":", into: text, selection: range)
+    }
+
+    /// Text after the insertion point is replaced only where it is the rest of the name being typed.
+    /// Otherwise it is a word of its own that the name was typed in front of, and stays.
+    static func replacement(for trigger: Trigger, text: String, selection: NSRange, continuing isName: (String) -> Bool) -> NSRange {
+        let caret = selection.location
+        guard caret > trigger.range.location, caret < NSMaxRange(trigger.range) else { return trigger.range }
+        let word = (text as NSString).substring(with: NSRange(location: trigger.range.location + 1, length: trigger.range.length - 1))
+        return isName(word) ? trigger.range : NSRange(location: trigger.range.location, length: caret - trigger.range.location)
+    }
+    /// The lists also find a surname or the middle of a name.
+    private static func continues(_ word: String, any names: [String]) -> Bool {
+        names.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 }

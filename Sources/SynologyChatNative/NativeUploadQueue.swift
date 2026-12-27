@@ -63,7 +63,7 @@ import SwiftUI
         return jobs.remove(at: index).batch
     }
 
-    /// The files stay available. One that was being sent is reported as unconfirmed.
+    /// The files stay available. One that was almost or entirely sent is reported as unconfirmed.
     func cancel(_ id: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         switch jobs[index].state {
@@ -96,11 +96,17 @@ import SwiftUI
         task = Task { [weak self] in
             let outcome = await batch.run(resuming: resuming, canContinue: { delivery.readiness() == .ready }, send: { [weak self] item in
                 if self?.running == run { self?.progress = ChatUploadProgress(id: item.id) }
-                return try await delivery.send(item) { sent, total in
+                let amount = SentAmount()
+                do { return try await delivery.send(item) { sent, total in
+                    amount.set(sent, of: total)
                     Task { @MainActor [weak self] in
                         guard let self, self.running == run else { return }
                         self.progress?.update(id: item.id, sent: sent, total: total)
                     }
+                } } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw amount.isClearlyIncomplete ? NativeUploadCutShort() : error
+                } catch let lost as ChatTransferError where lost.endedWithoutAnswer && amount.isClearlyIncomplete {
+                    throw ChatAttachmentPreflightFailure(ChatAPIError.connection)
                 }
             }, received: delivery.received)
             self?.finish(batch, run: run, outcome: outcome, delivery: delivery)
@@ -134,6 +140,32 @@ import SwiftUI
     static func text(_ returned: String, before newer: String) -> String {
         newer.isEmpty ? returned : returned + (returned.hasSuffix("\n") ? "" : "\n") + newer
     }
+}
+
+extension NativeChatPreviewModel {
+    /// Files handed over for sending that did not reach the server. An open review has taken them out of the queue.
+    var hasUnsentFiles: Bool { uploads.hasUnsentFiles || attachmentBatch.map { $0.hasLeftReview && $0.unsentCount > 0 } == true }
+    var hasUnsentEncryptedFiles: Bool {
+        uploads.jobs.contains { $0.batch.encrypted && ($0.state != .stopped || $0.batch.unsentCount > 0) }
+            || attachmentBatch.map { $0.encrypted && $0.unsentCount > 0 } == true
+    }
+    /// The review belongs to the open thread, or else to the main window. It must always have a window,
+    /// because an open review holds back sending everywhere.
+    func presentsAttachmentReview(inThread: Bool) -> Bool {
+        guard let batch = attachmentBatch else { return false }
+        return inThread == (batch.rootID != nil && batch.rootID == threadRoot?.id)
+    }
+}
+
+/// The person stopped a file while part of it was still here, so the server cannot have posted it.
+struct NativeUploadCutShort: Error {}
+
+private final class SentAmount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent: Int64 = 0, total: Int64 = 0
+    func set(_ sent: Int64, of total: Int64) { lock.lock(); self.sent = max(self.sent, sent); self.total = total; lock.unlock() }
+    /// The last piece may have left before it was counted.
+    var isClearlyIncomplete: Bool { lock.lock(); defer { lock.unlock() }; return total - sent > 1_048_576 }
 }
 
 /// Uploads of the open conversation or thread, above its composer.
@@ -184,7 +216,7 @@ struct NativeUploadQueueRow: View {
             guard let current else { return NativeLocalizedStrings.text("Uploading files…") }
             let name = batch.items[current].displayName
             return batch.items.count == 1 ? NativeLocalizedStrings.object("Uploading %@", name)
-                : NativeLocalizedStrings.objects("Uploading %1$@ (%2$@)", name, "\(current + 1)/\(batch.items.count)")
+                : NativeLocalizedStrings.objects("Uploading %@ (%@)", name, "\(current + 1)/\(batch.items.count)")
         case .stopped:
             var parts: [String] = []
             if batch.unsentCount > 0 { parts.append(NativeLocalizedStrings.count("%lld files not sent", Int64(batch.unsentCount))) }
@@ -215,6 +247,11 @@ struct NativeUploadQueueRow: View {
             if state == .stopped {
                 Button("Review files…") { model.reviewUploads(batch.id) }
                     .disabled(model.attachmentBatch != nil || model.preparingComposerAttachment || model.isEditingMessage)
+                if batch.unconfirmedCount == 0 {
+                    Button { model.discardUploads(batch.id) } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).accessibilityLabel("Discard files")
+                        .help("Removes these files from Chat. Unsent text returns to the message field.")
+                }
             } else {
                 Button("Cancel upload") { model.uploads.cancel(batch.id) }
             }

@@ -5,7 +5,7 @@ import SwiftUI
 /// scheduled messages keep their own drafts, so they count only while being sent.
 enum NativeUnfinishedWork: Equatable {
     case messageEdit, files, pastedSnippet, snippetEdit, scheduledMessage, poll, form, submission
-    /// The editor has nothing left to lose, but a waiting notification must not close it unasked.
+    /// Nothing was written that quitting would lose, but a waiting notification must not close it unasked.
     case openEditor
 
     var waitingNotice: String {
@@ -26,7 +26,7 @@ enum NativeUnfinishedWork: Equatable {
 extension NativeChatPreviewModel {
     var unfinishedWork: NativeUnfinishedWork? {
         if isEditingMessage { return .messageEdit }
-        if let editor = unfinishedEditors.values.first { return editor }
+        if let editor = unfinishedEditors.values.first(where: { $0 != .openEditor }) ?? unfinishedEditors.values.first { return editor }
         if attachmentBatch != nil { return .files }
         return pastedSnippet == nil ? nil : .pastedSnippet
     }
@@ -37,6 +37,10 @@ extension NativeChatPreviewModel {
     }
     /// Shown inside the open sheet, which covers messages in the main window.
     var waitingNotificationNotice: String? { notificationIsWaiting ? unfinishedWork?.waitingNotice : nil }
+
+    /// The click is remembered, but only a live connection can open its message.
+    var notificationAwaitsConnection: Bool { notificationIsWaiting && unfinishedWork == nil && ![.live, .connecting].contains(liveStatus) }
+    var notificationAwaitsReader: Bool { notificationIsWaiting && unfinishedWork == nil && liveStatus == .live && notificationHeldForTyping }
 
     func setUnfinishedWork(_ work: NativeUnfinishedWork?, owner: UUID) {
         // Undoing the last change must not close the editor under the person's hands.

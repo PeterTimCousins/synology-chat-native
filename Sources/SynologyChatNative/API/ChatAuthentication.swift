@@ -127,7 +127,7 @@ final class ChatAuthentication {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let input = trimmed.contains("://") ? trimmed : "https://" + trimmed
         guard var url = URLComponents(string: input), url.scheme == "https", let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil, !host.hasSuffix("quickconnect.to"), !host.hasSuffix("quickconnect.cn"), host.contains(".") || host.contains(":") || host == "localhost" else {
+              url.user == nil, url.password == nil, !host.hasSuffix("quickconnect.to"), !host.hasSuffix("quickconnect.cn"), host.contains(".") || host.contains(":") || host == "localhost" || url.port != nil || trimmed.contains("://") else {
             throw ChatSignInError.invalidAddress
         }
         url.query = nil; url.fragment = nil

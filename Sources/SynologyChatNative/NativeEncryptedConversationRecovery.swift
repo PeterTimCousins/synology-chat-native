@@ -24,7 +24,7 @@ struct NativeEncryptedConversationRecoveryView:View {
     private var available:Bool { model.connected && epoch == model.accountGeneration && model.pendingEncryptedConversationStarts[intent.id] != nil && !busy && !model.channelManagementBusy }
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
-            HStack { Label("Encrypted conversation",systemImage:"lock.shield").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.disabled(busy) }
+            HStack { Label("Encrypted conversation",systemImage:"lock.shield").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy) }
             Text("An earlier start needs verification. Checking its status never creates another conversation or sends a message.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true)
             Label("\(current.memberIDs.count) participants",systemImage:"person.2").font(.nativeHeading)
             if current.candidateChannelID != nil { Text("The server returned a conversation to check.").font(.nativeDetail).foregroundColor(NativeChatColors.muted) }

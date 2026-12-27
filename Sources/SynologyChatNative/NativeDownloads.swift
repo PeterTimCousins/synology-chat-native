@@ -51,7 +51,7 @@ struct NativeDownloadsView: View {
     @State private var query = ""
     @State private var clearAll = false
     @State private var epoch = -1
-    private var records: [ChatDownloadRecord] { model.downloadHistory.filter { query.isEmpty || model.downloadName($0).localizedCaseInsensitiveContains(query) } }
+    private var records: [ChatDownloadRecord] { model.downloadHistory.filter { query.isEmpty || model.downloadName($0).matchesName(query) } }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -95,7 +95,7 @@ struct NativeDownloadRow: View {
             HStack {
                 Image(systemName: locked ? "lock" : record.state == .saved ? "doc" : "arrow.down.circle").foregroundColor(NativeChatColors.muted)
                 Text(model.downloadName(record)).font(.nativeHeading).lineLimit(1).help(locked ? "Unlock the conversation to view this download" : record.filename)
-                Spacer(); Text(verbatim: model.formattedDate(record.startedAt, timeOnly: true)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                Spacer(); Text(verbatim: model.threadPostTime(record.startedAt)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
             }
             Text(record.progressLabel).font(.nativeDetail).foregroundColor(record.state == .failed ? NativeChatColors.warning : NativeChatColors.muted)
             if record.sourceRemoved {
@@ -112,7 +112,7 @@ struct NativeDownloadRow: View {
                         Button("Open") { Task { await model.openDownload(record.id) } }.disabled(opening.busy || !model.canUseSavedDownload(record))
                         Button("Show in Folder") { Task { await model.openDownload(record.id, reveal: true) } }.disabled(!model.canUseSavedDownload(record))
                     }
-                    Button(record.state == .saved || record.state == .replaced ? "Save another copy…" : "Retry…") { Task { await model.retryDownload(record.id) } }.disabled(!model.canRetryDownload(record))
+                    Button(record.state == .saved || record.state == .replaced ? "Save another copy…" : record.state == .cancelled ? "Retry" : "Retry…") { Task { await model.retryDownload(record.id) } }.disabled(!model.canRetryDownload(record))
                 }
                 Spacer()
             }
@@ -132,6 +132,9 @@ struct NativeDownloadSettingsView: View {
                 Spacer(minLength: 0)
                 if preferences.usesOwnFolder { Button("Use Downloads") { preferences.reset() }.buttonStyle(NativeToolbarButtonStyle()).disabled(panel != nil) }
                 Button("Change…") { choose() }.buttonStyle(NativeDialogButtonStyle()).disabled(panel != nil)
+            }
+            if preferences.usesOwnFolder, !preferences.ownFolderIsAvailable {
+                NativeSettingsNote("This folder is not available now. Files are saved to Downloads until it is back.")
             }
             NativeSettingsSwitch("Ask where to save each file", isOn: $preferences.asksWhereToSave)
         }.onDisappear { panel?.cancel(nil) }

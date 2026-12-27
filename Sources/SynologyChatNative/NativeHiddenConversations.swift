@@ -8,7 +8,7 @@ struct NativeHiddenConversationsView:View {
     @State private var failure:String?
     @State private var task:Task<Void,Never>?
     @State private var session = -1
-    private var hidden:[ChatChannel] { model.channels.filter { ($0.last_hide_at ?? 0) > 0 && $0.supportsOrganization(.hide) && (query.isEmpty || model.title($0).localizedCaseInsensitiveContains(query)) } }
+    private var hidden:[ChatChannel] { model.channels.filter { ($0.last_hide_at ?? 0) > 0 && $0.supportsOrganization(.hide) && (query.isEmpty || model.title($0).matchesName(query)) } }
     var body:some View {
         VStack(spacing:0) {
             HStack {

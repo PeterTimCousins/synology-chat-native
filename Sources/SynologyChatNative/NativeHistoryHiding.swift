@@ -12,7 +12,7 @@ struct NativeHistoryHidingToggle: View {
             Toggle("Hide earlier messages from new members", isOn: $isOn).toggleStyle(.checkbox)
             Text("Moves all current messages in this channel to the archive for everyone. Existing members can still read them in Archive history.")
                 .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
-            if isOn, model.pendingHistoryArchives[channelID] != nil || model.channelActionRecoveryError != nil {
+            if isOn, model.pendingHistoryArchives[channelID] != nil && !model.channelManagementBusy || model.channelActionRecoveryError != nil {
                 HStack {
                     Text("Archiving is not confirmed. Check it before adding anyone.").font(.nativeInterface).foregroundColor(NativeChatColors.warning)
                     Spacer(); Button("Pending actions", action: review)

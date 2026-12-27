@@ -9,15 +9,17 @@ struct NativeLongMessageSnippetRecovery:Identifiable {
     let channelID:Int64
     let rootID:Int64?
     let sourceText:String
+    /// A snippet is a file, where "@u:12" would never turn into a name.
+    var readableText:String
     var attemptKey:String? = nil
     var deliveryNeedsReview:Bool { attemptKey.map { NativeSnippetRecoveryAttempts.needsReview($0) } ?? false }
     var restoredDraft:NativeSnippetDraft? = nil
     var storageKey:String { attemptKey ?? id.uuidString }
-    var initialDraft:NativeSnippetDraft { restoredDraft ?? NativeSnippetDraft(content:sourceText) }
+    var initialDraft:NativeSnippetDraft { restoredDraft ?? NativeSnippetDraft(content:readableText) }
 
     init?(text:String,accountGeneration:Int,channelID:Int64,rootID:Int64?) {
         guard !ChatMessageText.isAllowed(text) else { return nil }
-        self.sourceText = text;self.accountGeneration = accountGeneration
+        self.sourceText = text;self.readableText = text;self.accountGeneration = accountGeneration
         self.channelID = channelID;self.rootID = rootID
     }
 
@@ -32,12 +34,16 @@ struct NativeLongMessageSnippetRecovery:Identifiable {
         guard !isEditingMessage,canCreateSnippet(inThread:inThread),let channelID = selection else { return nil }
         guard var recovery = NativeLongMessageSnippetRecovery(text:inThread ? replyDraft : draft,accountGeneration:accountGeneration,
                      channelID:channelID,rootID:inThread ? threadRoot?.id : nil) else { return nil }
+        recovery.readableText = ChatMentions.named(recovery.sourceText,names:mentionNames)
         if let scope = snippetRecoveryAccountScope { recovery.attemptKey = NativeSnippetRecoveryAttempts.key(scope:scope,channel:channelID,root:recovery.rootID,text:recovery.sourceText) }
         recovery.restoredDraft = longMessageSnippetDrafts[recovery.storageKey]
         return recovery
     }
 
-    func retainLongMessageSnippet(_ recovery:NativeLongMessageSnippetRecovery,draft:NativeSnippetDraft) { longMessageSnippetDrafts[recovery.storageKey] = draft }
+    /// An unchanged copy is not kept, because the original is still in the message box.
+    func retainLongMessageSnippet(_ recovery:NativeLongMessageSnippetRecovery,draft:NativeSnippetDraft) {
+        longMessageSnippetDrafts[recovery.storageKey] = draft.hasSameBytes(as:NativeSnippetDraft(content:recovery.readableText)) ? nil : draft
+    }
     func discardLongMessageSnippet(_ recovery:NativeLongMessageSnippetRecovery) { longMessageSnippetDrafts[recovery.storageKey] = nil }
 
     /// Called only after createSnippet has checked the uploaded snippet bytes.

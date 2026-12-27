@@ -70,6 +70,8 @@ import XCTest
         let server = SessionTestServer(), model = server.model()
         addTeardownBlock { @MainActor in model.signOutLocally() }
         await server.connect(model)
+        // Going live reads results again, because changes may have been missed.
+        try await server.wait("live") { model.liveStatus == .live }
         var saved = state([try post(1), try post(2)])
         saved.activeQuery = .init(keyword: "proposal", filters: .init())
         saved.submittedGlobalChannels = model.readableSearchChannelIDs

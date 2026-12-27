@@ -240,8 +240,8 @@ import SwiftUI
     }
 
     func testShortcutModifiersAndClampedKeyboardMovement() async throws {
-        XCTAssertTrue(NativeQuickSwitchKeys.matches("k", modifiers: .command)); XCTAssertTrue(NativeQuickSwitchKeys.matches("K", modifiers: [.control, .capsLock]))
-        for flags: NSEvent.ModifierFlags in [[], .option, [.command, .shift], [.command, .option], [.command, .control]] { XCTAssertFalse(NativeQuickSwitchKeys.matches("k", modifiers: flags)) }
+        XCTAssertTrue(NativeQuickSwitchKeys.matches("k", modifiers: .command)); XCTAssertTrue(NativeQuickSwitchKeys.matches("K", modifiers: [.command, .capsLock]))
+        for flags: NSEvent.ModifierFlags in [[], .option, .control, [.command, .shift], [.command, .option], [.command, .control]] { XCTAssertFalse(NativeQuickSwitchKeys.matches("k", modifiers: flags)) }
         let model = try await model(), entries = try await model.loadQuickSwitcher().filtered(query: "", scope: 0)
         XCTAssertEqual(ChatQuickSwitchSelection.move(nil, in: entries, delta: 1), entries.first?.id)
         XCTAssertEqual(ChatQuickSwitchSelection.move(entries.first?.id, in: entries, delta: -10), entries.first?.id)

@@ -32,6 +32,11 @@ struct ChatNASPage:Decodable {
 struct ChatNASUploadPolicy:Decodable {
     let allow_ds_upload:Bool
     let file_size_limit:Int64
+    /// Nil without a limit.
+    var byteLimit:Int64? {
+        let (limit,overflow) = file_size_limit.multipliedReportingOverflow(by:1024*1024)
+        return file_size_limit > 0 && !overflow ? limit : nil
+    }
     func allows(_ file:ChatNASFile)->Bool {
         guard allow_ds_upload,file_size_limit >= 0,file.selectable else {return false}
         if file_size_limit == 0 {return true}

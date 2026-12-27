@@ -7,6 +7,8 @@ struct NativeSignInCodeFields: View {
     @Binding var trustDevice: Bool
     let emergencyCode: ChatEmergencyCodeRoute?
     let authentication: ChatAuthentication?
+    /// Counts the refused codes, so that the next one can be typed at once.
+    var refusals = 0
     @FocusState private var codeFocused: Bool
     @State private var confirming = false
     @State private var sendTask: Task<Void, Never>?
@@ -37,6 +39,7 @@ struct NativeSignInCodeFields: View {
             }
         }
         .onAppear { codeFocused = true }
+        .onChange(of: refusals) { _ in codeFocused = false; DispatchQueue.main.async { codeFocused = true } }
         .onDisappear { sendTask?.cancel() }
     }
 

@@ -62,7 +62,8 @@ final class ChatBoundedPreviewTransfer: NoChatRedirects, URLSessionDataDelegate 
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.value(forHTTPHeaderField: "Content-Disposition") != nil else {
             completionHandler(.cancel)
-            finish(.failure(ChatAPIError.invalidResponse))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            finish(.failure(status == 200 ? ChatAPIError.invalidResponse : .http(status)))
             return
         }
         let declaredLength = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int64.init) ?? response.expectedContentLength

@@ -21,6 +21,15 @@ struct ChatCalendar: Decodable, Equatable, Identifiable {
     }
 }
 
+extension ChatAPIError {
+    /// No answer about a calendar. Leaving it out of the list would look as if it did not exist.
+    var leavesCalendarUnknown: Bool {
+        switch self {
+        case .connection, .http(408), .http(500...599): return true
+        default: return isExpiredSession
+        }
+    }
+}
 struct ChatCalendarSettings: Decodable { let time_zone: String }
 struct ChatCalendarFailure: LocalizedError {
     let message: String

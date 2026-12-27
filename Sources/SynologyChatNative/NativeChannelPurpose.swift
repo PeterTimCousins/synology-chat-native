@@ -141,10 +141,12 @@ struct NativePurposeField: View {
 }
 
 /// SwiftUI's editor keeps Tab for itself, which would trap the keyboard in the middle of a form.
-private struct NativePurposeEditor: NSViewRepresentable {
+struct NativePurposeEditor: NSViewRepresentable {
     @Binding var text: String
     let label: String
-    let onFocus: (Bool) -> Void
+    var font = NSFont.preferredFont(forTextStyle: .body)
+    var inset = NSSize(width: 4, height: 8)
+    var onFocus: (Bool) -> Void = { _ in }
     @Environment(\.isEnabled) private var enabled
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -152,8 +154,8 @@ private struct NativePurposeEditor: NSViewRepresentable {
         let scroll = NSScrollView(), view = Editor(frame: .zero)
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         view.isRichText = false; view.allowsUndo = true; view.drawsBackground = false
-        view.font = .preferredFont(forTextStyle: .body); view.textColor = .labelColor; view.insertionPointColor = .labelColor
-        view.textContainerInset = NSSize(width: 4, height: 8)
+        view.font = font; view.textColor = .labelColor; view.insertionPointColor = .labelColor
+        view.textContainerInset = inset
         view.isVerticallyResizable = true; view.isHorizontallyResizable = false; view.autoresizingMask = [.width]
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.textContainer?.widthTracksTextView = true

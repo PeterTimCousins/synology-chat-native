@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // The window controller registers the notification delegate before
         // AppKit can deliver a response that launched the process.
         prepareNativePreview()
+        NativeApplicationQuit.allowQuittingWithSheets()
         openedAtLogin = NativeDesktopPreferences.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
     }
 
@@ -37,7 +38,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        nativePreviewWindowController?.confirmMessageEditExit(.quit) == false ? .terminateCancel : .terminateNow
+        guard nativePreviewWindowController?.confirmMessageEditExit(.quit) == false else { return .terminateNow }
+        NotificationCenter.default.post(name: NativeApplicationQuit.cancelledNotification, object: nil)
+        return .terminateCancel
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for (title, command) in [("New conversation…", NativeMenuCommand.newConversation), ("Search messages…", .search)] {
+            let item = menu.addItem(withTitle: NativeLocalizedStrings.text(title), action: #selector(performDockCommand(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = command
+        }
+        return menu
+    }
+    @objc private func performDockCommand(_ sender: NSMenuItem) {
+        guard let command = sender.representedObject as? NativeMenuCommand else { return }
+        openNativePreview(nil)
+        // A window that has just been opened does not listen for commands yet.
+        DispatchQueue.main.async { [weak self] in self?.nativePreviewWindowController?.performFromDock(command) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -117,13 +135,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(reload(_:)): return nativePreviewWindowController?.canRefreshMessages == true
+        case #selector(performDockCommand(_:)):
+            return (menuItem.representedObject as? NativeMenuCommand).map { nativePreviewWindowController?.canPerformFromDock($0) == true } == true
         case #selector(performNativeCommand(_:)):
             return (menuItem.representedObject as? NativeMenuCommand).map { nativePreviewWindowController?.canPerform($0) == true } == true
         case #selector(increaseNativeZoom(_:)): return nativePreviewWindowController?.canStepZoom(1) == true
         case #selector(decreaseNativeZoom(_:)): return nativePreviewWindowController?.canStepZoom(-1) == true
         case #selector(toggleNativeFullScreen(_:)):
             menuItem.title = nativePreviewWindowController?.isNativeFullScreen == true ? NativeLocalizedStrings.text("Exit Full Screen") : NativeLocalizedStrings.text("Enter Full Screen")
-            return nativePreviewWindowController?.canChangeInterfaceZoom == true
+            return nativePreviewWindowController?.canToggleFullScreen == true
+        case #selector(openSettings(_:)): return nativePreviewWindowController?.canShowSettings != false
         case #selector(resetNativeZoom(_:)): return nativePreviewWindowController?.canChangeInterfaceZoom == true
         case #selector(compactNativeWindow(_:)), #selector(comfortableNativeWindow(_:)):
             return nativePreviewWindowController?.canChangeInterfaceZoom == true && nativePreviewWindowController?.isNativeFullScreen == false

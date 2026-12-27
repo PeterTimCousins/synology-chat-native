@@ -11,7 +11,17 @@ struct NativeParkedMessageEdit: Equatable {
     var editorHeight: CGFloat? = nil
 }
 
+/// An open inline edit whose row the virtual list keeps, but which the reader has scrolled away from.
+struct NativeHiddenMessageEditor: Equatable {
+    let owner: UUID
+    let inThread: Bool
+}
+
 extension NativeChatPreviewModel {
+    func editorIsOutOfView(inThread: Bool) -> Bool {
+        hiddenMessageEditor.map { $0.owner == activeMessageEditor && $0.inThread == inThread } == true
+    }
+
     func parkedEditScroll(inThread: Bool) -> UUID? { parkedMessageEdit?.inThread == inThread ? parkedEditScrollRequest : nil }
 
     /// The text for the row that loads the message again.
@@ -81,7 +91,7 @@ struct NativeParkedMessageEditNotice: View {
     let inThread: Bool
 
     var body: some View {
-        if model.parkedMessageEdit?.inThread == inThread {
+        if model.parkedMessageEdit?.inThread == inThread || model.editorIsOutOfView(inThread: inThread) {
             HStack(spacing: 12) {
                 Label("You have an unsaved edit in a message that is out of view.", systemImage: "pencil").font(.nativeInterface)
                 Button("Return to edit") { model.parkedEditScrollRequest = UUID() }

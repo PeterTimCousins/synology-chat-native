@@ -26,6 +26,14 @@ struct ChatChannelActionRecord:Codable,Equatable,Identifiable {
         return try JSONDecoder().decode(ChatChannel.self,from:JSONSerialization.data(withJSONObject:object))
     }
 }
+extension ChatChannelActionRecord {
+    init(_ preparation:ChatHistoryArchivePreparation) {
+        self.init(kind:.archive,channelID:preparation.channel.id,channelType:preparation.channel.type,encrypted:preparation.channel.encrypted,latestPostID:preparation.latestPostID,priorArchiveIDs:preparation.priorArchiveIDs.sorted())
+    }
+    init(_ preparation:ChatChannelClosePreparation) {
+        self.init(kind:.close,channelID:preparation.channel.id,channelType:preparation.channel.type,encrypted:preparation.channel.encrypted,latestPostID:nil,priorArchiveIDs:preparation.priorArchiveIDs.sorted())
+    }
+}
 
 @MainActor final class ChatChannelActionJournal {
     private struct Envelope:Codable { let version:Int;let accountScope:String;let records:[ChatChannelActionRecord] }
@@ -57,6 +65,13 @@ struct ChatChannelActionRecord:Codable,Equatable,Identifiable {
             guard current.first(where:{ $0.id == expected.id }).map({ $0 == expected }) ?? true else { throw ChatAPIError.invalidResponse }
             return current.filter { $0.id != expected.id }
         }
+    }
+    /// Cancel a known-undispatched record in its original account, even after sign-out.
+    func removeUndispatched(_ expected:ChatChannelActionRecord,originalScope:String?) throws {
+        if originalScope == nil || originalScope == scope { try remove(expected);return }
+        guard let directory,let originalScope else { return } // The old in-memory session was discarded.
+        let original = ChatChannelActionJournal(directory:directory)
+        _ = try original.activate(scope:originalScope);try original.remove(expected)
     }
     private func update(_ change:([ChatChannelActionRecord]) throws -> [ChatChannelActionRecord]) throws {
         // Injected-client fixtures have no authenticated account scope and use an

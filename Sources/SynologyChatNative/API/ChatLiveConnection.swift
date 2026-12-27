@@ -102,9 +102,9 @@ enum ChatLiveStatus: Equatable {
 /// Engine.IO v3 / Socket.IO v4, as used by the installed server. No web renderer required.
 @MainActor
 final class ChatLiveConnection {
-    private let credentials: ChatSession
+    private var credentials: ChatSession
     private let version: String
-    private let network: URLSession
+    private var network: URLSession
     private var runTask: Task<Void, Never>?
     private var heartbeatTask: Task<Void, Never>?
     private var activityTask: Task<Void, Never>?
@@ -124,6 +124,8 @@ final class ChatLiveConnection {
     private(set) var receivedHeartbeatCount = 0
     var onStatus: ((ChatLiveStatus) -> Void)?
     var onReady: (() -> Void)?
+    /// The address may no longer lead to the server: the Mac woke, or several attempts in a row failed.
+    var onRouteDoubt: (() -> Void)?
     /// The server's reason for refusing this connection. It does not retry by itself.
     var onRejected: ((Int?) -> Void)?
     var onEvent: ((ChatLiveEvent) -> Void)?
@@ -251,6 +253,8 @@ final class ChatLiveConnection {
                 guard !Task.isCancelled, self.epoch == expected else { return }
                 attempt += 1
                 self.onStatus?(.reconnecting)
+                // Rarer with each failure, and then about every five minutes.
+                if attempt > 1, attempt.nonzeroBitCount == 1 || attempt % 10 == 0 { self.onRouteDoubt?() }
                 let delay = self.retryDelay(attempt)
                 do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
                 catch { return }
@@ -270,18 +274,30 @@ final class ChatLiveConnection {
         onStatus?(.offline)
     }
 
+    /// The same server at another address, on a new socket.
+    func move(to session: ChatSession) {
+        let resumes = wantsConnection
+        if resumes { stop() }
+        credentials = session
+        let earlier = network
+        network = URLSession(configuration: earlier.configuration, delegate: NoChatRedirects(tlsIdentity: session.tlsIdentity), delegateQueue: nil)
+        earlier.invalidateAndCancel()
+        if resumes { start() }
+    }
+
     private func systemWillSleep() {
         guard !systemSleeping else { return }
         systemSleeping = true
-        let resumeAfterWake = wantsConnection
+        // A connection that has already ended keeps its reason, such as a refused sign-in.
+        guard wantsConnection else { return }
         stop()
-        wantsConnection = resumeAfterWake
+        wantsConnection = true
     }
 
     private func systemDidWake() {
         guard systemSleeping else { return }
         systemSleeping = false
-        if wantsConnection { start() }
+        if wantsConnection { start(); onRouteDoubt?() }
     }
 
     /// Match the official client's foreground/background events without marking messages read.

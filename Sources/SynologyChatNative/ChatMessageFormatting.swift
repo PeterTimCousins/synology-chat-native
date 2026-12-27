@@ -70,6 +70,15 @@ enum ChatMessageFormatting {
     }
 
     static func blocks(_ text: String) -> [Block] { blocks(text, allowsMultilineQuote: true) }
+    /// Plain lines that follow each other are drawn as one text, because a selection cannot leave the text it began in.
+    static func passages(_ blocks: [Block]) -> [(block: Block, following: [String])] {
+        var result: [(block: Block, following: [String])] = []
+        for block in blocks {
+            if block.kind == .paragraph, let last = result.last, last.block.kind == .paragraph { result[result.count - 1].following.append(block.text) }
+            else { result.append((block, [])) }
+        }
+        return result
+    }
     private static func blocks(_ text: String, allowsMultilineQuote: Bool) -> [Block] {
         var result: [Block] = []
         var rest = text[...]
@@ -134,6 +143,31 @@ enum ChatMessageFormatting {
         #"(?<shortcode>:[A-Za-z0-9_+\-]+:)"#
     ].joined(separator: "|"))
 
+    /// A sentence can end right after an address. Its punctuation, and a bracket that the address does not open, are not part of it.
+    private static func bareLinkLength(in raw: String) -> Int {
+        var link = Substring(raw)
+        guard link.lowercased().hasPrefix("http") else { return raw.utf16.count }
+        // Counted once, because a message can end in thousands of brackets.
+        var counts: [Character: Int] = [:]
+        for character in link where "()[]{}".contains(character) { counts[character, default: 0] += 1 }
+        while let last = link.last {
+            if ".,;!?\"'”’…".contains(last) { link.removeLast(); continue }
+            // "See https://example.test: it…", but an address can end in ":smile:".
+            if last == ":", !endsInShortcode(link) { link.removeLast(); continue }
+            if let open = [")": "(", "]": "[", "}": "{"][last], let open = open.first,
+               counts[last, default: 0] > counts[open, default: 0] { link.removeLast(); counts[last, default: 0] -= 1; continue }
+            break
+        }
+        return link.utf16.count
+    }
+
+    /// Reads back from the last colon only as far as the name goes, because a message can end in thousands of colons.
+    private static func endsInShortcode(_ link: Substring) -> Bool {
+        let before = link.dropLast()
+        guard let start = before.lastIndex(where: { !($0.isASCII && ($0.isLetter || $0.isNumber) || "_+-".contains($0)) }) else { return false }
+        return before[start] == ":" && before.index(after: start) < before.endIndex
+    }
+
     static func inlineFragments(in text: String) -> [InlineFragment] {
         let length = text.utf16.count
         var fragments: [InlineFragment] = []
@@ -157,7 +191,10 @@ enum ChatMessageFormatting {
             } else if token.range(withName: "labelled").location != NSNotFound {
                 fragments.append(.labelledLink(token.range))
             } else if token.range(withName: "bare").location != NSNotFound {
-                fragments.append(.bareLink(token.range))
+                let link = NSRange(location: token.range.location, length: bareLinkLength(in: (text as NSString).substring(with: token.range)))
+                fragments.append(.bareLink(link))
+                cursor = NSMaxRange(link)
+                continue
             } else if token.range(withName: "hashtag").location != NSNotFound {
                 fragments.append(.hashtag(token.range))
             } else if token.range(withName: "mention").location != NSNotFound {
@@ -182,7 +219,7 @@ enum ChatMessageFormatting {
                 || scalars.contains { $0.value == 0x20E3 }
         }
     }
-    static func inline(_ text: String, mentions: [Int64: String] = [:], hashtagLinks: Bool = true, calendarLinks: Bool = false, highlightBroadcastMentions: Bool = true, profileIDs: Set<Int64> = []) -> AttributedString {
+    static func inline(_ text: String, mentions: [Int64: String] = [:], hashtagLinks: Bool = true, calendarLinks: Bool = false, highlightBroadcastMentions: Bool = true, profileIDs: Set<Int64> = [], sent: Date? = nil) -> AttributedString {
         let source = text as NSString
         var result = AttributedString()
         for fragment in inlineFragments(in: text) {
@@ -191,7 +228,7 @@ enum ChatMessageFormatting {
                 // Calendar detection applies to message text before a username
                 // or another inline token contributes its displayed label.
                 let value = parseEmphasis(source.substring(with: range), depth: 0)
-                result += ChatDateLinks.render(value, enabled: calendarLinks)
+                result += ChatDateLinks.render(value, enabled: calendarLinks, sent: sent)
             case .code(_, let content):
                 var code = AttributedString(codeText(source.substring(with: content)))
                 code.inlinePresentationIntent = .code
@@ -278,14 +315,21 @@ struct NativeInlineLinksPreference: PreferenceKey {
 
 struct NativeFormattedMessageBlock: View {
     let block: ChatMessageFormatting.Block
+    var following: [String] = []
     var mentions: [Int64: String] = [:]
     var hashtagLinks = true
     var calendarLinks = false
     var highlightBroadcastMentions = true
     var profileIDs: Set<Int64> = []
+    /// When the message was written, because "tomorrow" counts from there.
+    var sent: Date?
     @Environment(\.openURL) private var openURL
+    private func line(_ text: String) -> AttributedString {
+        ChatMessageFormatting.inline(text, mentions: mentions, hashtagLinks: hashtagLinks, calendarLinks: calendarLinks, highlightBroadcastMentions: highlightBroadcastMentions, profileIDs: profileIDs, sent: sent)
+    }
     @ViewBuilder private var inlineText: some View {
-        let value = ChatMessageFormatting.inline(block.text, mentions: mentions, hashtagLinks: hashtagLinks, calendarLinks: calendarLinks, highlightBroadcastMentions: highlightBroadcastMentions, profileIDs: profileIDs)
+        // Formatting never runs on into the next line, so each line is read by itself.
+        let value = following.reduce(line(block.text)) { $0 + AttributedString("\n") + line($1) }
         let text = Text(Self.markingCode(in: value)).textSelection(.enabled)
         let links = NativeInlineLink.links(in: value)
         if !links.isEmpty {
@@ -330,11 +374,11 @@ struct NativeFormattedMessageBlock: View {
                 RoundedRectangle(cornerRadius: 2).fill(NativeChatColors.muted.opacity(0.5)).frame(width: 3)
                 if let children = block.children {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(children.enumerated()), id: \.offset) { _, child in
+                        ForEach(Array(ChatMessageFormatting.passages(children).enumerated()), id: \.offset) { _, child in
                             // Erase the recursive branch while keeping the same
                             // literal-code/link/mention renderers at every level.
-                            AnyView(NativeFormattedMessageBlock(block: child, mentions: mentions,
-                                hashtagLinks: hashtagLinks, calendarLinks: calendarLinks, highlightBroadcastMentions: highlightBroadcastMentions, profileIDs: profileIDs))
+                            AnyView(NativeFormattedMessageBlock(block: child.block, following: child.following, mentions: mentions,
+                                hashtagLinks: hashtagLinks, calendarLinks: calendarLinks, highlightBroadcastMentions: highlightBroadcastMentions, profileIDs: profileIDs, sent: sent))
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 } else {
@@ -346,7 +390,7 @@ struct NativeFormattedMessageBlock: View {
                 HStack {
                     Text("Code").font(.caption).foregroundColor(NativeChatColors.muted)
                     Spacer()
-                    NativeCopyCodeButton(code: block.text).fixedSize()
+                    NativeCopyCodeButton(code: block.displayedCode).fixedSize()
                 }
                 ScrollView(.horizontal) {
                     Text(verbatim: block.displayedCode).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)

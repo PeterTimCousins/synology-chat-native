@@ -20,13 +20,20 @@ enum ChatComposerFormatContext {
     }
     private static let emptyInline = try! NSRegularExpression(pattern:#"(?<!\S)(\*\*|__|~~|``)(?=\s|$)"#)
 
-    private struct ParsedDraft {
+    struct ParsedDraft {
         var spans: [Span] = []
         var separators: [NSRange] = []
         var inlineTokens: [NSRange] = []
+        /// The content of each line, and the ordinary text in it between tokens.
+        var lines: [NSRange] = []
+        var segments: [NSRange] = []
+        /// Mentions of a person, which are stored as "@u:12".
+        var people: [NSRange] = []
+        /// The ends of addresses and hashtags, which would take in text that follows without a space.
+        var openEnds: Set<Int> = []
     }
 
-    private static func parse(_ text: String) -> ParsedDraft {
+    static func parse(_ text: String) -> ParsedDraft {
         var draft = ParsedDraft()
         func readEmphasis(_ text:String,base:Int,depth:Int = 0) {
             guard depth < 8 else { return }
@@ -55,9 +62,11 @@ enum ChatComposerFormatContext {
         }
         func readInline(_ text: String, base: Int) {
             let source = text as NSString
+            draft.lines.append(NSRange(location: base, length: source.length))
             for fragment in ChatMessageFormatting.inlineFragments(in: text) {
                 switch fragment {
                 case .text(let range):
+                    draft.segments.append(NSRange(location: base + range.location, length: range.length))
                     readEmphasis(source.substring(with: range), base: base + range.location)
                 case .code(let outer, let content):
                     let range = NSRange(location: base + outer.location, length: outer.length)
@@ -65,7 +74,13 @@ enum ChatComposerFormatContext {
                     draft.spans.append(.init(style: .code, outer: range,
                         content: NSRange(location: base + content.location, length: content.length)))
                 case .labelledLink(let range), .bareLink(let range), .hashtag(let range), .mention(let range), .shortcode(let range):
-                    draft.inlineTokens.append(NSRange(location: base + range.location, length: range.length))
+                    let token = NSRange(location: base + range.location, length: range.length)
+                    draft.inlineTokens.append(token)
+                    switch fragment {
+                    case .bareLink, .hashtag: draft.openEnds.insert(NSMaxRange(token))
+                    case .mention where source.substring(with: range).hasPrefix("@u:"): draft.people.append(token)
+                    default: break
+                    }
                 }
             }
         }
@@ -107,119 +122,15 @@ enum ChatComposerFormatContext {
         return draft
     }
 
-    static func toggleParsedStyle(_ style: ChatComposerEdit.Style, text: String, selection: NSRange) -> ChatComposerEdit.Result? {
-        guard let range = ChatComposerEdit.validRange(selection, in: text) else { return nil }
-        let draft = parse(text)
-        let context = DraftSelection(text: text, selection: selection, draft: draft)
-        if let marker = style.marker, context.usesRuns(for: style, multiline: text[range].contains(where: \.isNewline)) {
-            return context.toggling(style, marker: marker)
-        }
-        return draft.spans.filter { $0.style == style && $0.contains(selection) }
-            .min { $0.outer.length < $1.outer.length }?.removing(from: text, selection: selection)
-    }
-
-    /// Ranges refer to the untouched draft, including delimiters outside a partial selection.
-    private struct DraftSelection {
-        let text: String
-        let selection: NSRange
-        let draft: ParsedDraft
-
-        func usesRuns(for style: ChatComposerEdit.Style, multiline: Bool) -> Bool {
-            multiline || (style != .code && draft.inlineTokens.contains { NSIntersectionRange($0, selection).length > 0 })
-        }
-
-        private func coverage(of style: ChatComposerEdit.Style) -> (styled: [Span], plain: [NSRange]) {
-            var styled: [Span] = []
-            var excluded = draft.separators
-            if style != .code { excluded += draft.inlineTokens }
-            for span in draft.spans where NSIntersectionRange(span.outer, selection).length > 0 {
-                if span.style == style, NSIntersectionRange(span.content, selection).length > 0 {
-                    styled.append(span)
-                }
-                if span.style == style || span.style == .code || span.style == .codeBlock {
-                    excluded.append(span.outer)
-                } else {
-                    // Keep other styles' syntax intact and nest inside their content.
-                    excluded.append(NSRange(location: span.outer.location, length: span.content.location - span.outer.location))
-                    excluded.append(NSRange(location: NSMaxRange(span.content), length: NSMaxRange(span.outer) - NSMaxRange(span.content)))
-                }
-            }
-            let source = text as NSString
-            let nonspace = CharacterSet.whitespacesAndNewlines.inverted
-            var plain: [NSRange] = []
-            var cursor = selection.location
-            func appendText(until end: Int) {
-                guard cursor < end else { return }
-                let gap = NSRange(location: cursor, length: end - cursor)
-                let first = source.rangeOfCharacter(from: nonspace, options: [], range: gap)
-                guard first.location != NSNotFound else { return }
-                let last = source.rangeOfCharacter(from: nonspace, options: .backwards, range: gap)
-                plain.append(NSUnionRange(first, last))
-            }
-            for mask in excluded.sorted(by: { $0.location < $1.location }) {
-                let overlap = NSIntersectionRange(mask, selection)
-                guard overlap.length > 0 else { continue }
-                appendText(until: overlap.location)
-                cursor = max(cursor, NSMaxRange(overlap))
-            }
-            appendText(until: NSMaxRange(selection))
-            return (styled, plain)
-        }
-
-        func isActive(_ style: ChatComposerEdit.Style) -> Bool {
-            let runs = coverage(of: style)
-            return !runs.styled.isEmpty && runs.plain.isEmpty
-        }
-
-        func toggling(_ style: ChatComposerEdit.Style, marker: String) -> ChatComposerEdit.Result {
-            let runs = coverage(of: style)
-            var edits: [(range: NSRange, replacement: String)] = []
-            if runs.plain.isEmpty {
-                for span in runs.styled {
-                    edits.append((NSRange(location: span.outer.location, length: 1), ""))
-                    edits.append((NSRange(location: NSMaxRange(span.outer) - 1, length: 1), ""))
-                }
-            } else {
-                let tokens = style == .code ? [] : draft.inlineTokens
-                let openings = Set(draft.spans.map { $0.content.location } + draft.separators.map(NSMaxRange) + tokens.map(NSMaxRange))
-                let closings = Set(draft.spans.map { NSMaxRange($0.content) } + tokens.map(\.location))
-                for gap in runs.plain {
-                    guard let range = Range(gap, in: text) else { continue }
-                    let before = !openings.contains(gap.location) && text[..<range.lowerBound].last?.isWhitespace == false
-                    let after = !closings.contains(NSMaxRange(gap)) && text[range.upperBound...].first?.isWhitespace == false
-                    edits.append((NSRange(location: gap.location, length: 0), before ? " " + marker : marker))
-                    edits.append((NSRange(location: NSMaxRange(gap), length: 0), after ? marker + " " : marker))
-                }
-            }
-
-            let result = NSMutableString(string: text)
-            var start = selection.location, end = NSMaxRange(selection)
-            // Right-to-left edits keep all remaining source offsets valid. New
-            // markers at the selection boundaries stay selected for the next toggle.
-            for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
-                result.replaceCharacters(in: edit.range, with: edit.replacement)
-                let delta = edit.replacement.utf16.count - edit.range.length
-                if edit.range.location < start { start += delta }
-                if edit.range.location < end || (edit.range.location == end && edit.range.length == 0) { end += delta }
-            }
-            return .init(text: result as String, selection: NSRange(location: start, length: end - start))
-        }
-    }
-
     static func activeStyles(text:String,selection:NSRange) -> Set<ChatComposerEdit.Style> {
         guard ChatComposerEdit.validRange(selection,in:text) != nil else { return [] }
         let draft = parse(text)
-        var styles = Set(draft.spans.filter { $0.contains(selection) }.map(\.style))
+        var styles = Set(draft.spans.filter { $0.style == .codeBlock && $0.contains(selection) }.map(\.style))
         let source = text as NSString
-        let selectedText = source.substring(with:selection)
-        let multiline = selectedText.contains(where: \.isNewline)
-        let context = DraftSelection(text: text, selection: selection, draft: draft)
-        for style in ChatComposerEdit.Style.allCases where style.marker != nil && context.usesRuns(for: style, multiline: multiline) {
-            if context.isActive(style) { styles.insert(style) }
-        }
+        for style in ChatComposerEdit.Style.allCases where ChatComposerStyleToggle(style, text: text, draft: draft)?.isActive(selection) == true { styles.insert(style) }
         // Quote/list buttons act on complete selected lines, just like format().
-        // Literal code is never interpreted as quote/list/emphasis syntax.
-        guard !styles.contains(.codeBlock),!styles.contains(.code) else { return styles }
+        // A code block is never interpreted as quote/list/emphasis syntax.
+        guard !styles.contains(.codeBlock) else { return styles }
         let whole = source.lineRange(for:selection)
         let lines = ChatFormattingLine.split(source.substring(with: whole)).map(\.text)
         for style in [ChatComposerEdit.Style.quote, .bullet] {

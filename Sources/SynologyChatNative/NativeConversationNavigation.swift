@@ -50,15 +50,19 @@ extension NativeChatPreviewModel {
     var unreadConversations: Set<Int64> { Set(sidebarOrder.filter { $0.sidebarUnreadCount > 0 }.map(\.id)) }
 
     func visit(_ direction: Int) {
+        guard !isEditingMessage else { return }
         var visits = visits
-        guard !isEditingMessage, let target = visits.step(direction, from: selection, open: canReturn) else { return }
+        let target = visits.step(direction, from: selection, open: canReturn)
+        // Also without a target: the conversations that cannot be opened are forgotten, so the command turns grey.
         self.visits = visits
+        guard let target else { return }
         self.visits.beginStep(); selectConversation(target); self.visits.endStep()
     }
 
     /// Text that was written but not sent, in a conversation that is not open.
     func hasUnsentDraft(_ channel: ChatChannel) -> Bool {
-        channel.id != selection && drafts[channel.id]?.contains { !$0.isWhitespace } == true
+        channel.id != selection && (hasRecoveredEdit(in: channel.id) || drafts[channel.id]?.contains { !$0.isWhitespace } == true
+            || threadDrafts.contains { root, text in threadDraftChannelIDs[root] == channel.id && text.contains { !$0.isWhitespace } })
     }
 
     /// Commands that change the conversation in the main window. Others open a window of their own.

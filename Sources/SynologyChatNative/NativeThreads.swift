@@ -365,8 +365,8 @@ struct NativeThreadsView: View {
         }
     }
     private func openImage(_ post: ChatPost) {
-        guard !updating, model.canReadSearchImage(post) else { return }
-        model.openSearchImage(post, context: visible.flatMap { [$0.root] + [$0.latest].compactMap { $0 } }, owner: previewOwner)
+        guard !updating, model.canReadCollectionImage(post) else { return }
+        model.openSearchImage(post, context: visible.flatMap { [$0.root] + [$0.latest].compactMap { $0 } }, owner: previewOwner, inCollection: true)
     }
     @ViewBuilder private func message(_ post:ChatPost, in root:ChatPost) -> some View {
         if model.channels.contains(where:{ $0.id == post.channel_id }) {
@@ -383,7 +383,7 @@ struct NativeThreadsView: View {
                     showPollInConversation: {
                         if model.navigateToThread(root, replyID: post.isReply ? post.id : nil) { dismiss() }
                     }, closeList: { dismiss() }).font(.system(size:13))
-            } else { Label("Unlock this conversation to read the thread.",systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
+            } else { Label(model.unreadableReason(post.channel_id,whenLocked:NativeLocalizedStrings.text("Unlock this conversation to read the thread.")),systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
         }
     }
     private func load(_ request: NativeThreadsStore.Request = .refresh, whileScrolling: Bool = false) {

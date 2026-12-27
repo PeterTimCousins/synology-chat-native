@@ -37,6 +37,8 @@ struct NativeAutocompleteComposer: View {
     var onCancel: (() -> Void)? = nil
     /// Sends or saves the text when Return is set to do so on this Mac.
     var onSubmit: (() -> Void)? = nil
+    /// The text is one line, so Return never adds another.
+    var returnAlwaysSubmits = false
     var editorTarget: NativeComposerText.EditorTarget?
     var paging: NativeTimelinePaging? = nil
     var onAttachmentInput: ((NativeComposerAttachmentInput) -> Void)? = nil
@@ -89,6 +91,8 @@ struct NativeAutocompleteComposer: View {
     @State private var failure: String?
     @State private var selectedID: String?
     @State private var dismissed: Trigger?
+    /// The token for which the person moved in the list, so that Return chooses instead of sending.
+    @State private var browsed: Trigger?
     @State private var retry = 0
     @State private var loadedContext: Context?
     @State private var measuredHeight:CGFloat?
@@ -96,7 +100,9 @@ struct NativeAutocompleteComposer: View {
     @State private var windowMaximum: CGFloat?
     @State private var emojiListHeight: CGFloat = 140
     private struct Context: Hashable { let scope: NativeChatPreviewModel.MentionScope; let kind: Kind; let retry: Int; let editSession: UUID? }
-    private var returnSubmits: Bool { returnSends && !isCaption && !isScheduledMessage && onSubmit != nil }
+    private var returnSubmits: Bool { (returnSends || returnAlwaysSubmits) && !isScheduledMessage && onSubmit != nil }
+    /// In a dialog or an inline editor the buttons beside the text have to be reachable.
+    private var tabMovesFocus: Bool { isCaption || isScheduledMessage || edit != nil }
     private var canComplete: Bool {
         guard enabled, focused.wrappedValue, model.connected, model.selection == channelID, model.selectedChannel?.is_joined != false, model.canRead(channelID),
               rootID == nil || model.threadRoot?.id == rootID else { return false }
@@ -151,8 +157,23 @@ struct NativeAutocompleteComposer: View {
         case .hashtag: return ChatSearchMatch.ranked(hashtags, query: trigger.token.query).map(Suggestion.hashtag)
         }
     }
+    /// Return belongs to the list only while the text is clearly an unfinished name. A hashtag can be new, and ":D" or
+    /// a lone "@" is ordinary text; those need a move in the list first.
+    private func returnChooses(_ matches: [Suggestion]) -> Bool {
+        guard let trigger else { return false }
+        if browsed == trigger { return true }
+        switch trigger.kind {
+        case .command: return true
+        case .member: return !trigger.token.query.isEmpty
+        case .hashtag: return false
+        case .emoji:
+            guard let start = Range(NSRange(location: trigger.token.range.location, length: 0), in: text)?.lowerBound,
+                  case .emoji(let first)? = matches.first else { return false }
+            return ChatReactionKind.isUnfinishedName(trigger.token.query, after: text[..<start], suggestions: [first])
+        }
+    }
     private func selectedIndex(in suggestions: [Suggestion]) -> Int? {
-        guard let selectedID else { return suggestions.indices.first }
+        guard let selectedID else { return returnChooses(suggestions) ? suggestions.indices.first : nil }
         return suggestions.firstIndex { $0.id == selectedID } ?? (trigger?.kind == .command ? suggestions.indices.first : nil)
     }
     private struct ScrollTarget: Equatable {
@@ -212,6 +233,7 @@ struct NativeAutocompleteComposer: View {
             ? NativeLocalizedStrings.text("Edit this message. Return saves, Shift-Return starts a new line and Escape cancels.") : self.help
         let matches = self.matches
         let selected = selectedIndex(in: matches)
+        let announcement = announcement(matches, selected: selected)
         let scrollTarget = selected.map { ScrollTarget(id: matches[$0].id, index: $0, includesOverflowHint: matches[$0].hasMoreCommands) }
         let firstOutsideID = matches.first(where: \.outsideConversation)?.id
         let mentionNames = model.selectedChannel?.encrypted == false ? model.mentionNames : [:]
@@ -231,7 +253,7 @@ struct NativeAutocompleteComposer: View {
         return VStack(alignment: .leading, spacing: 6) {
             if automaticallySizes {
                 NativeComposerText(text:$text,selection:$selection,focused:focused,label:label,help:help,
-                                   mentionNames:mentionNames,literalHighlights:highlights,resolvePastedMentions:resolveMentions,typedMentions:typedMentions,acceptsInput:acceptsInput,editorTarget:editorTarget,onAttachmentInput:onAttachmentInput,onSubmit:submit,tabMovesFocus:isCaption,onCompletionKey:handleEditorKey,onClosingEmoji:closeEmoji,onHeightChanged:{ height in
+                                   mentionNames:mentionNames,literalHighlights:highlights,resolvePastedMentions:resolveMentions,typedMentions:typedMentions,pastesPlainNames:insertsPlainNames,acceptsInput:acceptsInput,editorTarget:editorTarget,onAttachmentInput:onAttachmentInput,onSubmit:submit,tabMovesFocus:tabMovesFocus,returnAlwaysSubmits:returnAlwaysSubmits,onCompletionKey:handleEditorKey,onClosingEmoji:closeEmoji,onHeightChanged:{ height in
                     guard height.isFinite else { return }
                     fitTimeline()
                     if measuredHeight != height { measuredHeight = height }
@@ -239,7 +261,7 @@ struct NativeAutocompleteComposer: View {
                     .background { if edit != nil, let editorTarget { InlineEditorBounds(target: editorTarget, timelineResized: fitTimeline).allowsHitTesting(false) } }
             } else {
                 NativeComposerText(text: $text, selection: $selection, focused: focused, label: label, help: help,
-                                   mentionNames: mentionNames, literalHighlights: highlights, resolvePastedMentions: resolveMentions, typedMentions: typedMentions, acceptsInput: acceptsInput, editorTarget: editorTarget, onAttachmentInput: onAttachmentInput, onSubmit: submit, tabMovesFocus: isCaption, onCompletionKey: handleEditorKey, onClosingEmoji: closeEmoji)
+                                   mentionNames: mentionNames, literalHighlights: highlights, resolvePastedMentions: resolveMentions, typedMentions: typedMentions, pastesPlainNames: insertsPlainNames, acceptsInput: acceptsInput, editorTarget: editorTarget, onAttachmentInput: onAttachmentInput, onSubmit: submit, tabMovesFocus: tabMovesFocus, returnAlwaysSubmits: returnAlwaysSubmits, onCompletionKey: handleEditorKey, onClosingEmoji: closeEmoji)
                     .frame(minHeight:minimumHeight,maxHeight:maximumHeight)
             }
             if let kind = trigger?.kind, kind.needsCatalogueRead || !matches.isEmpty {
@@ -302,7 +324,7 @@ struct NativeAutocompleteComposer: View {
                                     if selectedID != nil, let scrollTarget { proxy.scrollTo(scrollTarget.id) }
                                 }
                         }
-                        Text("Tab or Shift-Tab to browse · Return to insert · Esc to dismiss").font(.system(size: 10)).foregroundColor(NativeChatColors.muted)
+                        Text(returnChooses(matches) ? "Tab or Shift-Tab to browse · Return to insert · Esc to dismiss" : "Tab or Shift-Tab to browse · Esc to dismiss").font(.system(size: 10)).foregroundColor(NativeChatColors.muted)
                     }
                 }.padding(10).background(NativeChatColors.elevated).clipShape(RoundedRectangle(cornerRadius: 8))
                     .accessibilityElement(children: .contain).accessibilityLabel(kind.accessibilityLabel)
@@ -329,7 +351,8 @@ struct NativeAutocompleteComposer: View {
                     hashtags = result.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
                 }
                 loadedContext = current
-                if selectedID == nil { selectedID = self.matches.first?.id }
+                let matches = self.matches
+                if selectedID == nil, returnChooses(matches) { selectedID = matches.first?.id }
             } catch {
                 guard !Task.isCancelled, context == current else { return }
                 failure = "Could not load people."
@@ -339,7 +362,12 @@ struct NativeAutocompleteComposer: View {
         .onChange(of: rawTrigger) { candidate in
             if dismissed != nil, candidate.map(isDismissed) != true { dismissed = nil }
         }
-        .onChange(of: trigger) { _ in selectedID = self.matches.first?.id }
+        .onChange(of: trigger) { current in
+            if browsed != current { browsed = nil }
+            let matches = self.matches
+            selectedID = returnChooses(matches) ? matches.first?.id : nil
+        }
+        .onChange(of: announcement) { NativeAnnouncement.post($0?.text, afterTyping: $0.map { $0.trigger != browsed } ?? true) }
         .onReceive(model.returnedComposerText) { returned in
             guard edit == nil, !isCaption, !isScheduledMessage, returned.channelID == channelID, returned.rootID == rootID else { return }
             // Keep the insertion point in the text being typed.
@@ -381,6 +409,15 @@ struct NativeAutocompleteComposer: View {
             .accessibilityLabel(suggestionLabel(suggestion))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
+    private struct Announcement: Equatable { let trigger: Trigger; let text: String }
+    /// The keyboard stays in the text, so VoiceOver has to be told about the list and the choice in it.
+    private func announcement(_ matches: [Suggestion], selected: Int?) -> Announcement? {
+        guard let trigger, !matches.isEmpty else { return nil }
+        let choice = selected.map { suggestionLabel(matches[$0]) }
+        if browsed == trigger, let choice { return .init(trigger: trigger, text: choice) }
+        let list = NativeLocalizedStrings.text(trigger.kind.accessibilityLabel) + ", " + NativeLocalizedStrings.count("%lld results", Int64(matches.count))
+        return .init(trigger: trigger, text: [list, choice].compactMap { $0 }.joined(separator: ", "))
+    }
     private func suggestionLabel(_ suggestion: Suggestion) -> String {
         switch suggestion {
         case .command(let match): return "/" + match.command.name + ", " + match.command.description
@@ -395,12 +432,12 @@ struct NativeAutocompleteComposer: View {
         switch current {
         case .command(let match):
             guard case .command(let offered) = suggestion, offered.command == match.command else { return }
-            edit = ChatSlashSyntax.insert(match.command, trigger: trigger.token, text: text, selection: selection)
+            edit = ChatSlashSyntax.insert(match.command, trigger: trigger.token, text: text, selection: selection, known: model.availableSlashCommands.map(\.name))
         case .member(let choice):
             guard let channel = model.selectedChannel, channel.id == channelID, channel.is_joined != false else { return }
             edit = ChatMentionCompletion.insert(choice, encrypted: channel.encrypted || insertsPlainNames, trigger: trigger.token, text: text, selection: selection)
         case .emoji(let emoji):
-            edit = ChatComposerEdit.insert(":" + emoji.rawValue + ":", into: text, selection: trigger.token.range)
+            edit = ChatMentionCompletion.insert(emoji, trigger: trigger.token, text: text, selection: selection)
             model.emojiPreferences.record(emoji)
         case .hashtag(let tag): edit = ChatMentionCompletion.insert(hashtag: tag, trigger: trigger.token, text: text, selection: selection)
         }
@@ -432,6 +469,7 @@ struct NativeAutocompleteComposer: View {
         let matches = self.matches
         if !trigger.kind.needsCatalogueRead && matches.isEmpty { return pageHistory(value) }
         if value == .dismiss || value == .caretMoved { dismissed = trigger; return true }
+        if value == .accept, !returnChooses(matches) { return false }
         // Return belongs to a list that is still loading, so it must not send an unfinished name.
         if value == .accept, returnSubmits, trigger.kind.needsCatalogueRead, let context, loadedContext != context, failure == nil { return true }
         guard (!trigger.kind.needsCatalogueRead || (!loading && failure == nil)), !matches.isEmpty else {
@@ -439,6 +477,7 @@ struct NativeAutocompleteComposer: View {
         }
         let selected = selectedIndex(in: matches)
         if (value == .left || value == .right) && trigger.kind != .emoji { return false }
+        if value != .accept { browsed = trigger }
         switch value {
         case .next, .tab, .right:
             selectedID = matches[((selected ?? -1) + 1) % matches.count].id

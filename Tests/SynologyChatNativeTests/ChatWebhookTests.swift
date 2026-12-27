@@ -382,7 +382,7 @@ import XCTest
         WebhookProtocol.refuse = ("create", 702)
         do { _ = try await m.createWebhook(kind: .chatbot, original: catalogue); XCTFail() } catch let e as ChatWebhookFailure { XCTAssertFalse(e.uncertain) }
         XCTAssertTrue(m.pendingWebhookActions.isEmpty); XCTAssertFalse(m.uncertainWebhookCreates.contains(.chatbot))
-        WebhookProtocol.refuse = ("create", 411)
+        WebhookProtocol.refuse = ("create", 117)
         do { _ = try await m.createWebhook(kind: .chatbot, original: catalogue); XCTFail() } catch let e as ChatWebhookFailure { XCTAssertTrue(e.uncertain) }
         XCTAssertTrue(m.uncertainWebhookCreates.contains(.chatbot))
     }

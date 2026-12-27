@@ -2,6 +2,8 @@ import SwiftUI
 
 struct NativeSignInPresentation: Identifiable {
     let id = UUID()
+    /// A saved session that the server no longer accepts cannot be continued.
+    var refused: ChatAccount? = nil
     #if DEBUG
     var fixtureAuthentication: ChatAuthentication? = nil
     var fixtureDefaults: UserDefaults? = nil
@@ -34,6 +36,11 @@ private struct NativeSignInView: View {
     @State private var codeAuthentication: ChatAuthentication?
     @State private var trustDevice = false
     @FocusState private var passwordFocused: Bool
+    @FocusState private var addressFocused: Bool
+    /// The field that a refused sign-in is about. It gets the keyboard once the form takes text again.
+    private enum Correction { case address, password, code }
+    @State private var correction: Correction?
+    @State private var codeRefusals = 0
     @State private var remember = true
     @State private var mutating = false
     @State private var authenticationTask: Task<Void, Never>?
@@ -81,7 +88,7 @@ private struct NativeSignInView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Server address").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     TextField("HTTPS address or QuickConnect ID", text: $address).textFieldStyle(.nativeDialog)
-                        .accessibilityLabel("Server address")
+                        .accessibilityLabel("Server address").focused($addressFocused)
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(asGuest ? "Guest email or username" : "Username").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
@@ -94,7 +101,7 @@ private struct NativeSignInView: View {
                         .focused($passwordFocused)
                 }
                 if requiresOTP {
-                    NativeSignInCodeFields(otp: $otp, trustDevice: $trustDevice, emergencyCode: codeStep?.emergencyCode, authentication: codeAuthentication)
+                    NativeSignInCodeFields(otp: $otp, trustDevice: $trustDevice, emergencyCode: codeStep?.emergencyCode, authentication: codeAuthentication, refusals: codeRefusals)
                 }
                 Toggle("Sign in as a guest", isOn: $asGuest)
                 if asGuest {
@@ -139,7 +146,7 @@ private struct NativeSignInView: View {
                     .disabled(working).buttonStyle(NativeLinkButtonStyle())
             }
             HStack {
-                if allowsSavedSignIn, let lastSession {
+                if allowsSavedSignIn, let lastSession, presentation.refused.map({ ChatAccountKeychain.matchesSession(lastSession, $0) }) != true {
                     Button(savedSignIn.working ? NativeLocalizedStrings.text("Restoring sign-in…") : NativeLocalizedStrings.object("Continue as %@", lastSession.username)) {
                         guard !working else { return }
                         error = nil
@@ -170,6 +177,20 @@ private struct NativeSignInView: View {
             .onChange(of: password) { _ in
                 if requiresOTP { challenge = nil; otp = ""; error = nil }
             }
+            .onChange(of: working) { working in
+                guard !working, let field = correction else { return }
+                correction = nil
+                passwordFocused = false; addressFocused = false
+                // The fields accept the keyboard only after this update.
+                DispatchQueue.main.async {
+                    switch field {
+                    case .address: addressFocused = true
+                    case .password: passwordFocused = true
+                    case .code: codeRefusals += 1
+                    }
+                }
+            }
+            .onChange(of: error) { if let error = $0 { NativeAnnouncement.post(error) } }
             .onAppear { if !address.isEmpty, !username.isEmpty { passwordFocused = true } }
             .task { if allowsSavedSignIn { lastSession = try? await ChatAccountKeychain.loadAsync() } }
             .onDisappear { retireSignIn() }
@@ -227,6 +248,7 @@ private struct NativeSignInView: View {
             guard !Task.isCancelled, isCurrent() else { return }
             authenticationTask = nil
             guard identity == attempt else { return }
+            let codeWasShown = requiresOTP
             switch error {
             case ChatSignInError.otpRequired, ChatSignInError.otpInvalid:
                 // Keep the user's own choice while they retry a code.
@@ -237,8 +259,16 @@ private struct NativeSignInView: View {
             case let failure as ChatSignInError where failure.endsVerification:
                 challenge = nil
                 otp = ""
+            // The code was not accepted for this session, and each code works only once.
+            case ChatSignInError.rejected(119): otp = ""
             default: break
             }
+            if error is ChatQuickConnectError { correction = .address }
+            else if case ChatSignInError.invalidAddress = error { correction = .address }
+            else if case ChatSignInError.serverNotFound = error { correction = .address }
+            else if !requiresOTP { correction = .password }
+            // The code field takes the keyboard by itself when it appears.
+            else if codeWasShown { correction = .code }
             self.error = (error as? ChatSignInError)?.errorDescription ?? (error as? ChatQuickConnectError)?.errorDescription
                 ?? NativeLocalizedStrings.text("Sign-in failed. Check your server address and try again.")
         }

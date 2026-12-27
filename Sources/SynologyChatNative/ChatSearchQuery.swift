@@ -39,16 +39,27 @@ struct ChatSearchQuery: Equatable {
     }
     private static func tokens(_ text: String) throws -> [String] {
         guard text.utf16.count <= 4096 else { throw ChatTransferError(interfaceKey:"Use a search shorter than 4,096 characters.") }
-        var result:[String] = [],token = "",quoted = false,escaped = false
-        for char in text {
-            if escaped { token.append(char);escaped = false;continue }
-            if quoted && char == "\\" { token.append(char);escaped = true;continue }
-            if char == "\"" { quoted.toggle();token.append(char);continue }
-            if char.isWhitespace && !quoted { if !token.isEmpty { result.append(token);token = "" } }
-            else { token.append(char) }
+        return try spans(text).flatMap { range,closed -> [String] in
+            if closed { return [String(text[range])] }
+            guard text[range].hasPrefix("\"") else { throw ChatTransferError(interfaceKey:"Close the quotation mark in this search.") }
+            return text[range].split(whereSeparator:\.isWhitespace).map(String.init)
         }
-        guard !quoted else { throw ChatTransferError(interfaceKey:"Close the quotation mark in this search.") }
-        if !token.isEmpty { result.append(token) };return result
+    }
+    /// A quotation mark groups words only at the start of a word or right after an operator, so the one in 5" is plain text.
+    static func spans(_ text:String) -> [(range:Range<String.Index>,closed:Bool)] {
+        var result:[(range:Range<String.Index>,closed:Bool)] = []
+        var start = text.startIndex,quoted = false,escaped = false
+        for index in text.indices {
+            let char = text[index]
+            if escaped { escaped = false;continue }
+            if quoted && char == "\\" { escaped = true;continue }
+            if char == "\"" { quoted = !quoted && ["","from:","in:","filetype:","@"].contains(text[start..<index]);continue }
+            if char.isWhitespace && !quoted {
+                if start < index { result.append((start..<index,true)) };start = text.index(after:index)
+            }
+        }
+        if start < text.endIndex { result.append((start..<text.endIndex,!quoted)) }
+        return result
     }
     private static func name(_ value:String) throws -> String {
         if value.hasPrefix("\"") {
@@ -75,7 +86,9 @@ struct ChatSearchQuery: Equatable {
     private static func resolve(_ value:String,canonicalPrefix:String,entities:[ChatSearchEntity],kind:EntityKind) throws -> Int64 {
         let value = try name(value)
         if value.hasPrefix(canonicalPrefix),let id = Int64(value.dropFirst(canonicalPrefix.count)),id > 0,entities.contains(where:{$0.id == id}) { return id }
-        let matches = Set(entities.filter { entity in entity.aliases.contains { $0.caseInsensitiveCompare(value) == .orderedSame } }.map(\.id))
+        var matches = Set(entities.filter { entity in entity.aliases.contains { $0.caseInsensitiveCompare(value) == .orderedSame } }.map(\.id))
+        // "from:jose" means José, unless someone is called Jose.
+        if matches.isEmpty { matches = Set(entities.filter { entity in entity.aliases.contains { $0.compare(value,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame } }.map(\.id)) }
         guard matches.count == 1,let id = matches.first else { throw kind.resolutionError(ambiguous:matches.count > 1,value:value) }
         return id
     }
@@ -149,9 +162,10 @@ struct ChatSearchQuery: Equatable {
         func aliasKey(_ value:String) -> String { value.folding(options:.caseInsensitive,locale:Locale(identifier:"en_US_POSIX")).precomposedStringWithCanonicalMapping }
         var aliasOwners:[String:Set<Int64>] = [:]
         for entity in entities { for alias in entity.aliases { aliasOwners[aliasKey(alias),default:[]].insert(entity.id) } }
+        let plainQuery = query.withoutAccents
         let matches = entities.enumerated().compactMap { index,entity -> (Int,ChatSearchEntity,Double)? in
             guard prefix != "@" || entity.canMention else { return nil }
-            let scores = entity.aliases.map { ChatSearchMatch.score($0,query:query) }.filter { $0 != 0 }
+            let scores = entity.aliases.map { ChatSearchMatch.score($0.withoutAccents,query:plainQuery) }.filter { $0 != 0 }
             let score:Double? = query.isEmpty ? -1 : scores.max()
             guard let score else { return nil };return (index,entity,score)
         }.sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 > $1.2 }

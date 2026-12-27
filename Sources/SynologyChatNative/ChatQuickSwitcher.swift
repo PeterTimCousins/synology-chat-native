@@ -40,6 +40,8 @@ struct ChatQuickSwitchEntry: Identifiable {
         return (channel.unread > 0 || (channel.unread_mention ?? 0) > 0 || (channel.unread_thread ?? [:]).values.contains(where: { $0 > 0 }) ? 1 : 0) + (channel.badgeUnreadCount > 0 ? 1 : 0)
     }
     func score(_ query: String) -> Int {
+        // A person's row shows "@name", so the sign can be typed too.
+        let query = person != nil && query.hasPrefix("@") ? String(query.dropFirst()) : query
         if let person { return max(ChatQuickSwitchMatch.score(person.username ?? "", query, bonus: 1), ChatQuickSwitchMatch.score(person.nickname, query)) }
         let compact = { (s: String) in s.filter { !$0.isWhitespace } }
         return searchNames.map { ChatQuickSwitchMatch.score(compact($0), query) }.max() ?? 0
@@ -49,10 +51,10 @@ enum ChatQuickSwitchMatch {
     /// Port of Utils.fullPatternMatch: each literal space-separated term must match.
     static func score(_ source: String, _ query: String, bonus: Int = 0) -> Int {
         let terms = query.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: " ")
-        let source = ChatSearchMatch.lowercase(source)
+        let source = ChatSearchMatch.lowercase(source).folding(options: .diacriticInsensitive, locale: nil)
         var result = 0
         for term in terms {
-            guard !source.isEmpty, !term.isEmpty, let match = source.range(of: ChatSearchMatch.lowercase(term), options: .literal) else { return 0 }
+            guard !source.isEmpty, !term.isEmpty, let match = source.range(of: ChatSearchMatch.lowercase(term).folding(options: .diacriticInsensitive, locale: nil), options: .literal) else { return 0 }
             result += 1 + (match.lowerBound == source.startIndex ? 1 : 0) + bonus
         }
         return result
@@ -75,6 +77,7 @@ struct ChatQuickSwitchSnapshot {
         return entries.first { !$0.encrypted && $0.person?.user_id == person.user_id && $0.memberIDs == old.memberIDs }
     }
     func filtered(query: String, scope: Int, nameFormat: ChatNameFormat? = nil) -> [ChatQuickSwitchEntry] {
+        let query = query == "@" ? "" : query
         let matches = entries.compactMap { entry -> (entry: ChatQuickSwitchEntry, score: Int)? in
             guard scope == 0 || scope == 1 && entry.named || scope == 2 && entry.conversation else { return nil }
             if query.isEmpty { return entry.orderTime > 0 ? (entry, 0) : nil }

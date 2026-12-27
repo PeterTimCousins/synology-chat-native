@@ -10,10 +10,14 @@ struct NativeForwardRecoveryView:View {
     @State private var clearWarning = false
     @State private var notice:String?
     init(model:NativeChatPreviewModel,intent:ChatForwardIntent) { self.model = model;self.intent = intent;epoch = model.accountGeneration }
+    private func name(_ id:Int64)->String {
+        model.channels.first { $0.id == id }.map { model.title($0) } ?? NativeLocalizedStrings.text("Unavailable conversation")
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             HStack { Label("Forwarding needs review",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer();NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction) }
-            Text("Message \(intent.sourceID) · Conversation \(intent.sourceChannelID)").font(.nativeHeading)
+            Text(verbatim:NativeLocalizedStrings.object("Message from %@",name(intent.sourceChannelID))).font(.nativeHeading)
+            Text(verbatim:NativeLocalizedStrings.object("Sent to: %@",intent.targets.map(name).joined(separator:", "))).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
             Text("\(intent.targets.count) \(intent.targets.count == 1 ? "destination" : "destinations") · Started \(model.formattedDate(Date(timeIntervalSince1970:intent.createdAt)))").foregroundColor(NativeChatColors.muted)
             Text("Checking reads recent history without sending anything. If the source changed or a copy is outside recent history, check each destination yourself before clearing the warning.").fixedSize(horizontal:false,vertical:true)
             if let notice { Text(notice).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }

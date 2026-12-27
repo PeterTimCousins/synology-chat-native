@@ -13,7 +13,7 @@ struct NativeChannelDetailsView:View {
     @State private var task:Task<Void,Never>?
     @State private var requestID = UUID()
     @State private var session = -1
-    @State private var discard:String?
+    @State private var discarding = false
     @State private var showMembers = false
     @State private var showHistoryArchive = false
     @State private var showGuests = false
@@ -57,10 +57,10 @@ struct NativeChannelDetailsView:View {
             .sheet(isPresented:$showHistoryArchive) { NativeHistoryArchiveActionView(model:model,channelID:channelID) }
             .sheet(isPresented:$showGuests,onDismiss:{ model.conversationLibraryVisible = true }) { NativeChannelGuestsView(model:model,channelID:channelID) }
             .sheet(isPresented:$showMembers,onDismiss:{ model.conversationLibraryVisible = true }) { if let original { NativeConversationMembersView(model:model,channel:original) } }
-            .alert("Discard your channel edits?",isPresented:Binding(get:{ discard != nil },set:{ if !$0 { discard = nil } }),presenting:discard) { action in
-                Button("Keep editing",role:.cancel) { discard = nil }
-                Button("Discard edits",role:.destructive) { discard = nil;if action == "refresh" { load() } else { dismiss() } }
-            } message: { _ in Text(needsRefresh ? "Closing discards your local edits. Check refreshed server details before retrying an interrupted save." : "Your unsaved local edits will be discarded.") }
+            .alert("Discard your channel edits?",isPresented:$discarding) {
+                Button("Keep editing",role:.cancel) { }
+                Button("Discard edits",role:.destructive) { dismiss() }
+            } message: { Text(needsRefresh ? "Closing discards your local edits. Check refreshed server details before retrying an interrupted save." : "Your unsaved local edits will be discarded.") }
     }
     @ViewBuilder private func details(_ channel:ChatChannel) -> some View {
         HStack(alignment:.top,spacing:14) {
@@ -96,8 +96,8 @@ struct NativeChannelDetailsView:View {
         }
     }
     private func validation(_ channel:ChatChannel,draft:ChatChannelDetailsDraft) -> String? { do { _ = try draft.patch(relativeTo:channel);return nil } catch { return error.localizedDescription } }
-    private func requestClose() { if dirty { discard = "close" } else { dismiss() } }
-    private func requestRefresh() { if dirty { discard = "refresh" } else { load() } }
+    private func requestClose() { if dirty { discarding = true } else { dismiss() } }
+    private func requestRefresh() { load() }
     private func stopWaiting() {
         requestID = UUID();task?.cancel();busy = false
         if saving { needsRefresh = true;failure = "The server may have saved this change. Refresh details before trying again." }
@@ -108,7 +108,8 @@ struct NativeChannelDetailsView:View {
         task?.cancel();let key = UUID();requestID = key;busy = true;saving = false;failure = nil
         task = Task { @MainActor in
             defer { if requestID == key { busy = false } }
-            do { let channel = try await model.loadChannelDetails(channelID:channelID);try Task.checkCancellation();guard requestID == key else { return };original = channel;draft = .init(channel:channel);needsRefresh = false }
+            do { let channel = try await model.loadChannelDetails(channelID:channelID);try Task.checkCancellation();guard requestID == key else { return }
+                draft = ChatChannelDetailsDraft(channel:channel).keeping(draft,editedFrom:original);original = channel;needsRefresh = false }
             catch is CancellationError { }
             catch { if requestID == key { failure = error.localizedDescription } }
         }
@@ -119,7 +120,12 @@ struct NativeChannelDetailsView:View {
             defer { if requestID == key { busy = false;saving = false } }
             do { _ = try await model.saveChannelDetails(original:original,draft:draft);try Task.checkCancellation();guard requestID == key else { return };dismiss() }
             catch is CancellationError { }
-            catch { if requestID == key { failure = error.localizedDescription;needsRefresh = true } }
+            catch {
+                guard requestID == key else { return }
+                failure = error.localizedDescription
+                // The server said no, so nothing changed and the person can correct the text at once.
+                needsRefresh = (error as? ChatAPIError)?.isDefiniteRefusal != true
+            }
         }
     }
 }

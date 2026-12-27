@@ -328,6 +328,14 @@ struct ChatDriveReview {
     let rootID:Int64?
     var teamFolder: ChatDriveTeamFolder? = nil
 }
+/// `uncertain` when access may have changed, so that it has to be read again first.
+struct ChatDriveAccessFailure:LocalizedError {
+    let uncertain:Bool
+    let message:String
+    /// Nothing was sent, because the review no longer fits. The message says to refresh.
+    var stale = false
+    var errorDescription:String? {message}
+}
 struct ChatDriveLink:Decodable {
     let url:String
     func validatedURL(base:URL)->URL? {

@@ -147,6 +147,30 @@ import XCTest
         XCTAssertEqual(model.draft, "Caption\nNewer", "Text that was never confirmed comes back")
     }
 
+    func testAFileStoppedPartWayWasCertainlyNotSent() async throws {
+        let (model, server) = try await connected()
+        // What had left when the person stopped it, and whether the conversation has to be checked.
+        for (sent, uncertain) in [(Int64(16_000_000), false), (59_500_000, true), (60_000_000, true)] {
+            model.draft = "Caption"; model.stageAttachments(try files("a.txt"), inThread: false)
+            let batch = try XCTUnwrap(model.attachmentBatch)
+            model.dismissAttachmentBatch(); model.draft = ""; batch.takenDraft = "Caption"
+            model.uploads.add(batch, delivery: .init(readiness: { .ready }, send: { _, progress in
+                progress(sent, 60_000_000)
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+                throw URLError(.badServerResponse)
+            }, received: { _, _ in }))
+            try await server.wait("sending") { batch.items.first?.state == .sending }
+            try await Task.sleep(nanoseconds: 20_000_000)
+            model.uploads.cancel(batch.id)
+            try await server.wait("stopped") { model.uploads.jobs.first?.state == .stopped }
+            XCTAssertEqual(batch.unconfirmedCount, uncertain ? 1 : 0); XCTAssertEqual(batch.queuedCount, uncertain ? 0 : 1)
+            let row = NativeUploadQueueRow(model: model, batch: batch, state: .stopped, progress: nil)
+            XCTAssertEqual(row.title, uncertain ? "1 upload needs checking" : "1 file not sent")
+            model.discardUploads(batch.id)
+            XCTAssertTrue(model.uploads.jobs.isEmpty); XCTAssertEqual(model.draft, "Caption", "The text comes back")
+        }
+    }
+
     func testAFailureElsewhereLeadsBackToItsConversation() async throws {
         let (model, server) = try await connected()
         UploadServer.answers["a.txt"] = .lost
@@ -351,7 +375,7 @@ import XCTest
         let store = NativeDraftStore(), (model, server) = try await connected(draftStore: store)
         let scope = try XCTUnwrap(model.notificationRouting.activeScope)
         model.draft = "Maybe sent"
-        server.unreachable = true; await model.send(); server.unreachable = false
+        server.refusals["SYNO.Chat.Post.create"] = 117; await model.send(); server.refusals = [:]
         XCTAssertEqual(model.draft, "Maybe sent"); XCTAssertTrue(model.needsDeliveryCheck)
         UploadServer.answers["a.txt"] = .refused(409)
         let batch = try send(model, try files("a.txt"))

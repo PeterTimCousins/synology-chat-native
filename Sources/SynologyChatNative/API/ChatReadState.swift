@@ -20,6 +20,15 @@ enum ChatReadReceiptRetry {
     static func sleep(_ delay: TimeInterval) async throws {
         try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
     }
+    /// Reading a message that has just arrived. Waiting longer would let too many others arrive before it.
+    static var arrivalDelays: [TimeInterval] = [0.5, 1.5]
+    /// A read changes nothing on the server, so a short interruption is simply tried again.
+    @MainActor static func reading<Value>(_ delays: [TimeInterval], _ read: () async throws -> Value) async throws -> Value {
+        for delay in delays {
+            do { return try await read() } catch where isTransient(error) { try await sleep(delay) }
+        }
+        return try await read()
+    }
     static func isTransient(_ error: Error) -> Bool {
         if case ChatAPIError.connection = error { return true }
         let value = error as NSError

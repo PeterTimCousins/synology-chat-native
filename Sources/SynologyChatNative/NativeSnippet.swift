@@ -105,12 +105,17 @@ struct NativeSnippetComposer:View {
     @State private var confirmLong = false
     @State private var confirmRetry = false
     @State private var review:ChatSnippetReview?
+    /// What the last edit sent, and the message as that edit left it on the server.
+    @State private var sent:NativeSnippetDraft?
+    @State private var savedSource:ChatPost?
+    private var source:ChatPost? { savedSource ?? editing }
     @State private var loadedDraft:NativeSnippetDraft?
     @State private var confirmDiscard = false
     @StateObject private var fileImport = NativeSnippetImportController()
     @State private var chooseImport = false
     @State private var importBaseline:NativeSnippetDraft?
     @State private var findRequest = 0
+    @State private var searching = false
     @State private var descriptionFocused = false
     @Environment(\.dismiss) private var dismiss
     init(model:NativeChatPreviewModel,channelID:Int64,rootID:Int64? = nil,editing:ChatPost? = nil,recovery:NativeLongMessageSnippetRecovery? = nil,pastedDraft:NativeSnippetDraft? = nil) {
@@ -141,33 +146,42 @@ struct NativeSnippetComposer:View {
             && (editing != nil || rootID == nil || model.threadRoot?.id == rootID)
     }
     private var importReview:Binding<NativeSnippetImportProposal?> { Binding(get:{ fileImport.pending },set:{ if $0 == nil { fileImport.dismissReview() } }) }
+    /// Pasted text has no other copy. After an unknown result it waits under "Create a snippet", unless another draft is there.
+    private var canKeepPastedDraft:Bool {
+        guard editing == nil,pastedDraft != nil,needsReview,model.connected,model.pollSessionGeneration == session else { return false }
+        let stored = model.snippetDrafts[model.snippetDraftKey(channelID:channelID,rootID:rootID)]
+        return stored.map { $0.content.isEmpty && $0.caption.isEmpty || $0.hasSameBytes(as:draft) } ?? true
+    }
     private var needsDiscardConfirmation:Bool {
+        if pastedDraft != nil,needsReview { return !canKeepPastedDraft }
         if let pastedDraft { return !draft.hasSameBytes(as:pastedDraft) }
-        if let recovery { return !draft.hasSameBytes(as:NativeSnippetDraft(content:recovery.sourceText)) }
+        if let recovery { return !draft.hasSameBytes(as:NativeSnippetDraft(content:recovery.readableText)) }
         return editing != nil && loadedDraft.map { !draft.hasSameBytes(as:$0) } == true
     }
     private func requestClose() {
         guard NativeComposerText.allowsComposerAction else { return }
-        if needsDiscardConfirmation { confirmDiscard = true } else { dismiss() }
+        if needsDiscardConfirmation { confirmDiscard = true;return }
+        if canKeepPastedDraft { model.snippetDrafts[model.snippetDraftKey(channelID:channelID,rootID:rootID)] = draft }
+        dismiss()
     }
     private var language:NativeSnippetLanguage { .forFilename(draft.filename) }
     private var descriptionLocked:Bool { busy || fileImport.busy || fileImport.pending != nil || !loaded }
     private var valid:Bool { (try? draft.validated()) != nil }
-    /// The model already protects a pasted snippet, changed or not.
+    /// The model already protects a pasted snippet, changed or not, and a long message until another sign-in.
     private var unfinishedWork:NativeUnfinishedWork? {
         if busy,loaded { return .submission }
-        return editing != nil && needsDiscardConfirmation ? .snippetEdit : nil
+        return (editing != nil || recovery != nil && model.pollSessionGeneration != session) && needsDiscardConfirmation ? .snippetEdit : nil
     }
     private var reviewedSourceChanged: Bool {
-        guard let editing, let review else { return false }
-        return !model.isCurrentSnippetReview(review, post: editing)
+        guard let source, let review else { return false }
+        return !model.isCurrentSnippetReview(review, post: source)
     }
     var body:some View {
         VStack(spacing:0) {
             HStack {
                 Label(editing == nil ? "Create a snippet" : "Edit snippet",systemImage:"chevron.left.forwardslash.chevron.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle();Spacer()
                 Button { findRequest += 1 } label: { Image(systemName:"magnifyingglass") }.accessibilityLabel("Find in snippet").keyboardShortcut("f",modifiers:.command)
-                Button { requestClose() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close snippet editor").disabled(busy).keyboardShortcut(descriptionFocused && !descriptionLocked ? nil : .cancelAction)
+                Button { requestClose() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close snippet editor").disabled(busy).keyboardShortcut(searching || descriptionFocused && !descriptionLocked ? nil : .cancelAction)
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             NativeWaitingNotificationNotice(model:model)
             if recovery != nil {
@@ -181,9 +195,14 @@ struct NativeSnippetComposer:View {
                     NativeSnippetLanguagePicker(selected:language) { value in draft.filename = value.filename(from:draft.filename);showLanguages = false }
                 }
             }.padding(.horizontal,20).padding(.bottom,16).disabled(busy || fileImport.busy || fileImport.pending != nil || !loaded)
+            if loaded,let problem = NativeSnippetDraft.filenameProblem(draft.filename) {
+                Text(problem.localizedDescription).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.bottom,16)
+            }
             Divider().overlay(NativeChatColors.separator)
             ZStack {
-                NativeCodeEditor(text:$draft.content,filename:draft.filename,findRequest:findRequest,label:"Snippet code").disabled(busy || fileImport.busy || fileImport.pending != nil || !loaded)
+                NativeCodeEditor(text:$draft.content,filename:draft.filename,findRequest:findRequest,label:"Snippet code",dropFile:needsReview || !importContextIsCurrent ? nil : { file in
+                    importBaseline = draft;fileImport.prepare(file,original:draft,isCurrent:{ importContextIsCurrent })
+                },searching:$searching).disabled(busy || fileImport.busy || fileImport.pending != nil || !loaded)
                 if !loaded { ProgressView("Loading snippet…").padding(20).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12)) }
             }.frame(minHeight:260,maxHeight:.infinity)
             Divider().overlay(NativeChatColors.separator)
@@ -192,27 +211,31 @@ struct NativeSnippetComposer:View {
             NativeMessageLengthNotice(text:draft.caption).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20)
             if !busy, reviewedSourceChanged {
                 Text("This snippet changed. Reopen it to review the latest version; your draft stays in this editor.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
-            } else if let editing, !busy, !model.canEditSnippet(editing) {
+            } else if let source, !busy, model.timeToChangePassed(source) {
+                Text("The time allowed for changing this message has passed. Your draft stays in this editor.").font(.nativeInterface).foregroundColor(NativeChatColors.warning).padding(.horizontal,20)
+            } else if let source, !busy, !model.canEditSnippet(source) {
                 Text("Editing is unavailable with the current permissions or connection.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).padding(.horizontal,20)
             }
             if let error = fileImport.failure { Text(error).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
             if let failure { Text(failure).font(.nativeInterface).foregroundColor(NativeChatColors.warning).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
+            if !busy,canKeepPastedDraft { Text("When you close this window, the text stays under “Create a snippet”.").font(.nativeInterface).foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,10) }
             HStack {
-                if busy { ProgressView().controlSize(.small);Button("Stop waiting") { task?.cancel();task = nil;busy = false;needsReview = true;failure = "Stopped waiting. Check the conversation before submitting again. Your draft stays in this editor." }.buttonStyle(NativeDialogButtonStyle()) }
+                if busy { ProgressView().controlSize(.small);Button("Stop waiting") { stopWaiting() }.buttonStyle(NativeDialogButtonStyle()) }
                 if fileImport.busy { ProgressView("Reading text file…").controlSize(.small);Button("Cancel import") { fileImport.cancel() }.buttonStyle(NativeDialogButtonStyle()) }
                 else if loaded,!busy { Button { importBaseline = draft;chooseImport = true } label: { Label("Import text file…",systemImage:"doc.badge.plus") }.buttonStyle(NativeToolbarButtonStyle()).disabled(needsReview || !importContextIsCurrent || fileImport.pending != nil) }
                 if !loaded,!busy { Button("Try again") { load() }.buttonStyle(NativeDialogButtonStyle()) }
                 Spacer()
                 if needsReview {
-                    if recovery != nil { Button("I checked; allow retry…") { confirmRetry = true }.buttonStyle(NativeDialogButtonStyle()).disabled(!importContextIsCurrent) }
-                    Button("Check conversation") { requestClose() }.buttonStyle(NativeSendButtonStyle())
+                    if editing != nil { Button("Check status") { checkEdit() }.buttonStyle(NativeDialogButtonStyle()).disabled(busy || review == nil || !importContextIsCurrent) }
+                    else { Button("I checked; allow retry…") { confirmRetry = true }.buttonStyle(NativeDialogButtonStyle()).disabled(busy || !importContextIsCurrent) }
+                    Button("Check conversation") { requestClose() }.buttonStyle(NativeSendButtonStyle()).disabled(busy)
                 }
                 else {
                     Button(editing == nil ? "Send snippet" : "Save snippet") {
                         guard NativeComposerText.allowsComposerAction else { return }
                         if draft.lineCount > 4000 { confirmLong = true } else { submit() }
                     }.buttonStyle(NativeSendButtonStyle()).keyboardShortcut(.return,modifiers:.command)
-                        .disabled(!valid || busy || fileImport.busy || fileImport.pending != nil || !loaded || !model.canInteract || !importContextIsCurrent || reviewedSourceChanged || editing.map { !model.canEditSnippet($0) } == true)
+                        .disabled(!valid || busy || fileImport.busy || fileImport.pending != nil || !loaded || !model.canInteract || !importContextIsCurrent || reviewedSourceChanged || source.map { !model.canEditSnippet($0) } == true)
                 }
             }.padding(20)
         }.frame(minWidth:700,idealWidth:900,maxWidth:1200,minHeight:560,idealHeight:720,maxHeight:950)
@@ -254,12 +277,38 @@ struct NativeSnippetComposer:View {
             if !Task.isCancelled { busy = false;task = nil }
         }
     }
+    private func stopWaiting() {
+        task?.cancel();task = nil;busy = false
+        guard loaded else { failure = NativeLocalizedStrings.text("Stopped loading. Try again to continue.");return }
+        needsReview = true;failure = "Stopped waiting. Check the conversation before submitting again. Your draft stays in this editor."
+    }
+    /// Reads what the server has now. Nothing is sent.
+    private func checkEdit() {
+        guard let source,let review,!busy else { return };busy = true;failure = nil
+        task = Task { @MainActor in
+            do {
+                let current = try await model.checkSnippetEdit(source,draft:draft,sent:sent,review:review)
+                guard !Task.isCancelled,model.pollSessionGeneration == session else { return };busy = false;task = nil
+                guard let current else { dismiss();return }
+                let arrived = current.revision != review.revision || current.contentDigest != review.contentDigest
+                if arrived { savedSource = model.loadedPost(source);loadedDraft = sent }
+                self.review = current;needsReview = false
+                failure = NativeLocalizedStrings.text(arrived ? "Your earlier change was saved. Save again to add what you changed since." : "The change was not saved. You can save it again.")
+            } catch {
+                guard !Task.isCancelled,model.pollSessionGeneration == session else { return };busy = false;task = nil
+                failure = (error as? ChatSnippetEditFailure)?.message ?? NativeLocalizedStrings.text("Could not check this snippet. Your draft stays in this editor. Try again.")
+            }
+        }
+    }
+    static func certainlyNotSent(_ error:Error) -> Bool {
+        (error as? ChatAPIError)?.isDefiniteRefusal == true || error is ChatAttachmentPreflightFailure || (error as? ChatTransferError)?.deliveryNeedsReview == false
+    }
     private func submit() {
         guard NativeComposerText.allowsComposerAction,valid,!busy,!fileImport.busy,fileImport.pending == nil,!needsReview,(editing == nil || review != nil),!reviewedSourceChanged,importContextIsCurrent,
               recovery.map({ $0.accountGeneration == model.accountGeneration && $0.channelID == channelID && $0.rootID == rootID }) ?? true else { return };busy = true;failure = nil
         task = Task { @MainActor in
             do {
-                if let editing { try await model.editSnippet(editing,draft:draft,review:review) }
+                if let source { sent = draft;try await model.editSnippet(source,draft:draft,review:review) }
                 else {
                     if let key = recovery?.attemptKey { NativeSnippetRecoveryAttempts.markDispatched(key) }
                     let post = try await model.createSnippet(draft,inThread:rootID != nil,preservingStoredDraft:recovery != nil || pastedDraft != nil)
@@ -267,12 +316,26 @@ struct NativeSnippetComposer:View {
                 }
                 guard !Task.isCancelled,model.pollSessionGeneration == session else { return };busy = false;task = nil;dismiss()
             } catch {
+                if Task.isCancelled,task == nil,needsReview,editing == nil,model.pollSessionGeneration == session,Self.certainlyNotSent(error) {
+                    // Stopped before anything was sent, so there is nothing to look for in the conversation.
+                    if let key = recovery?.attemptKey { NativeSnippetRecoveryAttempts.clearAfterReviewOrSuccess(key) }
+                    needsReview = false;failure = NativeLocalizedStrings.text("Stopped. The snippet was not sent. Your draft is kept.")
+                }
                 guard !Task.isCancelled,model.pollSessionGeneration == session else { return };busy = false;task = nil
-                if let recovery { needsReview = recovery.deliveryNeedsReview;failure = "Delivery could not be confirmed. Check the conversation before trying again. Your message and snippet draft are kept." }
+                if let recovery,Self.certainlyNotSent(error) {
+                    if let key = recovery.attemptKey { NativeSnippetRecoveryAttempts.clearAfterReviewOrSuccess(key) }
+                    failure = error.localizedDescription + " " + NativeLocalizedStrings.text("Your message and snippet draft are kept.")
+                }
+                else if let recovery { needsReview = recovery.deliveryNeedsReview;failure = "Delivery could not be confirmed. Check the conversation before trying again. Your message and snippet draft are kept." }
                 else if let value = error as? ChatSnippetEditFailure { failure = value.message;needsReview = true }
-                else if let value = error as? ChatTransferError { failure = value.message;needsReview = editing == nil && value.deliveryNeedsReview }
-                else if let error = error as? ChatAPIError, case .server = error { failure = error.message() + " Your draft is kept." }
-                else { needsReview = editing == nil;failure = "Delivery could not be confirmed. Check the conversation before sending again; your draft is kept." }
+                else if editing != nil {
+                    // Everything that may have been saved arrives as an edit failure above.
+                    let reason = error is CancellationError ? ChatAPIError.connection.message() : error.localizedDescription
+                    failure = NativeLocalizedStrings.object("%@ Your draft stays in this editor.",reason)
+                }
+                else if Self.certainlyNotSent(error) { failure = NativeLocalizedStrings.object("%@ Your draft is kept.",error.localizedDescription) }
+                else if let value = error as? ChatTransferError { failure = value.message;needsReview = true }
+                else { needsReview = true;failure = "Delivery could not be confirmed. Check the conversation before sending again; your draft is kept." }
             }
         }
     }
@@ -282,7 +345,7 @@ private struct NativeSnippetLanguagePicker:View {
     let selected:NativeSnippetLanguage
     let choose:(NativeSnippetLanguage)->Void
     @State private var query = ""
-    private var values:[NativeSnippetLanguage] { query.isEmpty ? NativeSnippetLanguage.all : NativeSnippetLanguage.all.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.extensions.contains(where:{ $0.localizedCaseInsensitiveContains(query) }) } }
+    private var values:[NativeSnippetLanguage] { query.isEmpty ? NativeSnippetLanguage.all : NativeSnippetLanguage.all.filter { $0.title.matchesName(query) || $0.extensions.contains(where:{ $0.matchesName(query) }) } }
     var body:some View {
         VStack(spacing:12) {
             TextField("Find a language",text:$query).textFieldStyle(.nativeDialog).accessibilityLabel("Find snippet language")

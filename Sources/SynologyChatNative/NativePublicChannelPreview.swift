@@ -65,7 +65,7 @@ struct NativePublicChannelPreviewView:View {
             .onDisappear { resetLinkNavigation();request = UUID();task?.cancel();task = nil;snapshot = nil }
             .onChange(of:model.accountGeneration) { if $0 != session { resetLinkNavigation();snapshot = nil;dismiss() } }
             .onChange(of:model.connected) { if !$0 { resetLinkNavigation();snapshot = nil;dismiss() } }
-            .alert(ChatMessageLinkPresentation.title(unsafeLink?.destination),isPresented:Binding(get:{ unsafeLink != nil },set:{ if !$0 { unsafeLink = nil } }),presenting:unsafeLink) { review in
+            .alert(ChatMessageLinkPresentation.title(unsafeLink?.destination,flagged:unsafeLink?.flaggedByServer != false),isPresented:Binding(get:{ unsafeLink != nil },set:{ if !$0 { unsafeLink = nil } }),presenting:unsafeLink) { review in
                 Button("Cancel",role:.cancel) { unsafeLink = nil }
                 Button(ChatMessageLinkPresentation.action(review.destination)) { unsafeLink = nil;performOpen(review,confirmed:true) }
             } message: { review in Text(ChatMessageLinkPresentation.message(review.destination,flagged:review.flaggedByServer)) }

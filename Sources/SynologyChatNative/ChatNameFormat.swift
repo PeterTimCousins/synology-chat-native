@@ -39,7 +39,7 @@ enum ChatNameFormat: String, Codable, CaseIterable, Hashable {
         return value.isEmpty || value == display(user) ? nil : value
     }
     static func matches(_ user: ChatUser, query: String) -> Bool {
-        query.isEmpty || user.nickname.localizedCaseInsensitiveContains(query) || (user.username?.localizedCaseInsensitiveContains(query) ?? false)
+        query.isEmpty || user.nickname.matchesName(query) || (user.username?.matchesName(query) ?? false)
     }
 }
 struct ChatNameSettings: Decodable, Equatable { let prefer_user_name_format: ChatNameFormat }

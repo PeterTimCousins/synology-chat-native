@@ -194,6 +194,19 @@ struct NativeComposerTokens {
         return result
     }
 
+    func mentionCount(in source: NSRange) -> Int {
+        tokens.filter { $0.isMention && $0.source.location >= source.location && NSMaxRange($0.source) <= NSMaxRange(source) }.count
+    }
+
+    /// ":Smile:" is shown as an emoji here, but other apps know only ":smile:".
+    static func usingKnownSpelling(_ display: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: display)
+        display.enumerateAttribute(attribute, in: NSRange(location: 0, length: display.length)) { value, range, _ in
+            if let shortcode = value as? String, shortcode != shortcode.lowercased() { result.addAttribute(attribute, value: shortcode.lowercased(), range: range) }
+        }
+        return result
+    }
+
     func cutsMention(_ range: NSRange) -> Bool {
         func inside(_ position: Int, _ token: Token) -> Bool {
             token.display.location < position && position < NSMaxRange(token.display)

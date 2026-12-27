@@ -17,6 +17,7 @@ struct NativeEncryptionUnlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Label("Unlock encrypted conversations", systemImage: "lock.open").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
+            NativeWaitingNotificationNotice(model: model).padding(.horizontal, -20)
             Text("Enter the encryption password you set in Synology Chat. Unlocking happens on this Mac; the password and unlocked keys are kept only for this app session.")
                 .foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             SecureField("Encryption password", text: $password).textFieldStyle(.nativeDialog)
@@ -67,6 +68,7 @@ struct NativeEncryptionUnlockView: View {
             .onChange(of:model.accountGeneration) { _ in cancelImport();dismiss() }
             .onChange(of:model.connected) { if !$0 { cancelImport();dismiss() } }
             .onDisappear { cancelImport();password = "" }
+            .modifier(NativeUnfinishedWorkTracking(model: model, work: importingKey ? .submission : password.isEmpty ? nil : .openEditor))
     }
     private func cancelImport() { request = UUID();task?.cancel();task = nil;importingKey = false;keyScope = nil }
 }

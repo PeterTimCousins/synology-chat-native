@@ -10,6 +10,8 @@ struct NativeSubmittedSlashCommand: Equatable {
     let command: ChatSlashCommand
     let text: String
     let accountGeneration: Int
+    /// Notices about this text, which end when the command has run.
+    var settles: Set<UUID> = []
 }
 
 /// What an integration, or the server, answered to one command.
@@ -24,6 +26,11 @@ struct NativeSlashReply: Identifiable, Equatable {
 }
 
 extension NativeChatPreviewModel {
+    /// A command reply is not in the history, so this is the only place to copy it from.
+    func copyCommandReply(_ text: String, to pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(NativeComposerTokens.display(text, attributes: [:], mentionNames: mentionNames).string, forType: .string)
+    }
     private static var keptSlashReplies: Int { 20 }
 
     func noteSlashReply(_ reply: NativeSlashReply) {
@@ -100,12 +107,15 @@ struct NativeSlashReplies: View {
                 if reply.failed {
                     Text(verbatim: reply.text).font(.nativeInterface).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    ForEach(Array(ChatMessageFormatting.blocks(reply.text).enumerated()), id: \.offset) { item in
-                        NativeFormattedMessageBlock(block: item.element, mentions: model.mentionNames, hashtagLinks: false)
+                    ForEach(Array(ChatMessageFormatting.passages(ChatMessageFormatting.blocks(reply.text)).enumerated()), id: \.offset) { item in
+                        NativeFormattedMessageBlock(block: item.element.block, following: item.element.following, mentions: model.mentionNames, hashtagLinks: false)
                     }
                 }
             }.textSelection(.enabled)
             Spacer(minLength: 0)
+            Button { model.copyCommandReply(reply.text) } label: { Image(systemName: "doc.on.doc").font(.system(size: 11)) }
+                .buttonStyle(.plain).foregroundColor(NativeChatColors.muted)
+                .help("Copy").accessibilityLabel("Copy command reply")
             Button { model.dismissSlashReply(reply.id) } label: { Image(systemName: "xmark").font(.system(size: 11)) }
                 .buttonStyle(.plain).foregroundColor(NativeChatColors.muted)
                 .help("Dismiss").accessibilityLabel("Dismiss command reply")

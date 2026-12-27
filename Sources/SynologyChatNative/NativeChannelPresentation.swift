@@ -52,7 +52,7 @@ extension NativeChatPreviewModel {
     }
     func guestMatches(_ guest: ChatChannelGuest, _ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty || guest.email.localizedCaseInsensitiveContains(query)
+        return query.isEmpty || guest.email.matchesName(query)
             || (guest.user_id > 0 ? directoryUser(guest.user_id) : nil).map { ChatNameFormat.matches($0, query: query) } == true
     }
 }

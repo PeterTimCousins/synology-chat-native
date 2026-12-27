@@ -11,6 +11,8 @@ struct NativeWebhooksView: View {
     @State private var kind: ChatWebhookKind = .incoming
     @State private var failure: String?
     @State private var busy = false
+    /// This window's own change is running, so its record is not an earlier action.
+    @State private var changing = false
     @State private var reveal = false
     @State private var confirm: String?
     @State private var reviewedAction:ChatWebhookActionIntent?
@@ -56,11 +58,12 @@ struct NativeWebhooksView: View {
                 NativeRefreshButton { requestLeave(.refresh) }.disabled(busy)
                 NativeCloseButton { requestLeave(.done) }.keyboardShortcut(.cancelAction).disabled(busy)
             }
+            NativeWaitingNotificationNotice(model: model)
             if let recoveryError = model.webhookRecoveryError {
                 Text(recoveryError).font(.nativeInterface).foregroundColor(NativeChatColors.warning).fixedSize(horizontal:false,vertical:true)
                 Button("Refresh saved action state") { run { try model.refreshWebhookRecovery();catalogue = try await model.loadWebhooks() } }.disabled(busy)
             }
-            if !model.pendingWebhookActions.isEmpty {
+            if !model.pendingWebhookActions.isEmpty, !changing {
                 VStack(alignment:.leading,spacing:10) {
                     Text("Unconfirmed integration actions").font(.nativeHeading)
                     Text("These actions are remembered after restart and will not be repeated automatically. Check the server outcome before allowing another attempt.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
@@ -88,7 +91,7 @@ struct NativeWebhooksView: View {
                         }
                     }.frame(minHeight: CGFloat(min(entries.count, 3)) * 92, maxHeight: 290)
                     Button("New \(kind.noun)…") { confirm = "create" }.disabled(!catalogue.canCreate || model.webhookRecoveryError != nil || model.uncertainWebhookCreates.contains(kind))
-                    if model.uncertainWebhookCreates.contains(kind) { Text("An earlier creation is unconfirmed. Inspect integrations in the official client before creating another.").foregroundColor(NativeChatColors.warning) }
+                    if !changing, model.uncertainWebhookCreates.contains(kind) { Text("An earlier creation is unconfirmed. Inspect integrations in the official client before creating another.").foregroundColor(NativeChatColors.warning) }
                     NativeIntegratedAppsView(model: model)
                 }
             }
@@ -97,6 +100,7 @@ struct NativeWebhooksView: View {
         }
         .padding(20).frame(width: 640).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent)
         .interactiveDismissDisabled(busy || hasUnsavedChanges)
+        .modifier(NativeUnfinishedWorkTracking(model: model, work: hasUnsavedChanges ? .form : busy ? .submission : nil))
         // Kept on the window, because the button above goes away or turns off while a channel is being made.
         .sheet(isPresented: $createsChannel) {
             NativeCreateChannelView(model: model, allowsEncryption: false, opensChannel: false) { use($0) }
@@ -111,8 +115,10 @@ struct NativeWebhooksView: View {
             }
         } message: { _ in Text(dialogMessage) }
         .fileImporter(isPresented: $choosesPhoto, allowedContentTypes: [.image]) { result in
-            do { chosenPhoto = try NativeProfilePhoto.render(NativeProfilePhoto.load(result.get())); chosenEmoji = nil; failure = nil }
-            catch { failure = error.localizedDescription }
+            run {
+                let photo = try NativeProfilePhoto.render(await NativeProfilePhoto.loadInBackground(result.get()))
+                try Task.checkCancellation(); chosenPhoto = photo; chosenEmoji = nil
+            }
         }
         .task(id: photoKey) {
             photo = nil
@@ -124,7 +130,7 @@ struct NativeWebhooksView: View {
         .onChange(of: model.connected) { if !$0 { dismiss() } }
     }
     private func editor(_ value: ChatWebhookSnapshot) -> some View {
-        let uncertain = model.webhookRecoveryError != nil || model.uncertainWebhookIDs.contains(value.detail.user_id)
+        let uncertain = model.webhookRecoveryError != nil || !changing && model.uncertainWebhookIDs.contains(value.detail.user_id)
         return VStack(alignment: .leading, spacing: 12) {
             Text("\(value.kind.noun.prefix(1).uppercased() + value.kind.noun.dropFirst()) · ID \(value.detail.user_id)").foregroundColor(NativeChatColors.muted)
             HStack(spacing: 12) {
@@ -185,7 +191,10 @@ struct NativeWebhooksView: View {
             }
             if !uncertain, let token = value.detail.token {
                 secretField("Token", value: token.reveal())
-                if value.kind.externalMethod != nil, let url = try? model.webhookIncomingURL(value) { secretField("Incoming URL", value: url) }
+                if value.kind.externalMethod != nil, let url = try? model.webhookIncomingURL(value) {
+                    secretField("Incoming URL", value: url)
+                    if model.connectedThroughQuickConnect { Text("This address follows your QuickConnect connection of this moment. A service outside your network needs your NAS’s own public address instead.").font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
+                }
                 Toggle("Reveal credentials and callback", isOn: $reveal)
                 Text("Anyone with the token or incoming URL can use this integration. Copy only to a service you trust.").font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -250,14 +259,14 @@ struct NativeWebhooksView: View {
     private var photoKey: String { snapshot.map { "\($0.detail.user_id):\($0.photoVersion)" } ?? "" }
     private func savePhoto(original: ChatWebhookSnapshot) {
         let emoji = chosenEmoji, png = chosenPhoto
-        run {
+        run(changing: true) {
             if let emoji { accept(try await model.saveWebhookEmojiPhoto(emoji, original: original)) }
             else if let png { accept(try await model.saveWebhookPhoto(png, original: original)) }
         }
     }
     private func perform(_ action: String?) {
         let recovery = reviewedAction;reviewedAction = nil
-        run {
+        run(changing: action != "recover") {
             switch action {
             case "recover": if let recovery { catalogue = try await model.acknowledgeWebhookOutcome(recovery);snapshot = nil;reveal = false }
             case "create": if let catalogue { accept(try await model.createWebhook(kind: kind, original: catalogue)) }
@@ -272,11 +281,16 @@ struct NativeWebhooksView: View {
             }
         }
     }
-    private func run(_ action: @escaping @MainActor () async throws -> Void) {
-        guard !busy else { return }; busy = true; failure = nil; reveal = false
+    private func run(changing: Bool = false, _ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }; busy = true; self.changing = changing; failure = nil; reveal = false
         task = Task { @MainActor in
-            defer { busy = false }
-            do { try await action() } catch is CancellationError { } catch { failure = error.localizedDescription }
+            defer { busy = false; self.changing = false }
+            do { try await action() } catch is CancellationError { }
+            catch {
+                failure = error.localizedDescription
+                // The typed changes stay, compared with what the server has now.
+                if let current = (error as? ChatWebhookFailure)?.current { snapshot = current; catalogue = current.catalogue }
+            }
         }
     }
 }

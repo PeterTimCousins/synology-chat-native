@@ -49,8 +49,8 @@ enum ChatAttachmentSelection {
     }
 }
 
-/// This error can only be produced before a Post/create upload is handed to
-/// URLSession. It must never classify an unknown post-dispatch outcome as safe.
+/// This error means that the server cannot have received the whole Post/create upload.
+/// It must never classify an unknown post-dispatch outcome as safe.
 struct ChatAttachmentPreflightFailure:LocalizedError {
     let message:String
     /// False when the connection, the server, the sign-in or a cancelled upload was the reason. The same file can then be sent later.
@@ -58,10 +58,16 @@ struct ChatAttachmentPreflightFailure:LocalizedError {
     init(_ error:Error) {
         concernsFile = !Self.isOutsideFile(error)
         let detail = error is CancellationError ? "Attachment preparation stopped." :
+            Self.isDiskFull(error) ? NativeLocalizedStrings.text("Could not prepare the attachment. Check available disk space.") :
             (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("Could not prepare this attachment.")
         message = detail + " This file was not sent."
     }
     var errorDescription:String? { message }
+    private static func isDiskFull(_ error:Error) -> Bool {
+        let error = error as NSError,cause = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        return error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError
+            || [error,cause].contains { $0?.domain == NSPOSIXErrorDomain && $0?.code == Int(ENOSPC) }
+    }
     /// Before an upload the server is asked only about its settings, the account and the conversation, so its
     /// failures say nothing about the file. `readingFile` is for a NAS file, which the server itself looks up.
     static func isOutsideFile(_ error:Error,readingFile:Bool = false) -> Bool {
@@ -69,7 +75,7 @@ struct ChatAttachmentPreflightFailure:LocalizedError {
         guard let error = error as? ChatAPIError else { return false }
         guard readingFile else { return true }
         switch error {
-        case .invalidResponse: return false
+        case .invalidResponse, .package: return false
         case .server(let code): return code == 117 || error.stopsFollowingFiles
         default: return true
         }

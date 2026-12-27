@@ -28,7 +28,7 @@ enum NativeAttachmentImageLoader {
               let properties = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
               let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
               let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-              width > 0,height > 0,width <= 16000,height <= 16000,width <= 32000000 / height else { return nil }
+              width > 0,height > 0,width <= 16000,height <= 16000,width <= NativeViewerImage.maximumPixels / height else { return nil }
         let image = CGImageSourceCreateThumbnailAtIndex(source,0,[
             kCGImageSourceCreateThumbnailFromImageAlways:true,
             kCGImageSourceCreateThumbnailWithTransform:true,

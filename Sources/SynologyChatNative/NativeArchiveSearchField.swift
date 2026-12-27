@@ -36,6 +36,8 @@ struct NativeArchiveSearchField:View {
     @Binding var query:String
     let submit:()->Void
     let cancel:()->Void
+    /// Tells the window that Escape belongs to the field and its suggestions.
+    var focusChanged:(Bool)->Void = { _ in }
     @State private var selection = NSRange(location:0,length:0)
     @State private var focused = false
     @State private var highlighted:ChatSearchQuery.Suggestion?
@@ -63,7 +65,7 @@ struct NativeArchiveSearchField:View {
             }
             Text("Use from:, has:, filetype:, before:, after:, @person or #tag.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
         }
-        .onChange(of:focused) { if $0 { dismissed = nil } }
+        .onChange(of:focused) { if $0 { dismissed = nil };focusChanged($0) }
         .onChange(of:rawTrigger) { if $0 != dismissed { dismissed = nil } }
     }
     private func run() { dismissed = rawTrigger;highlighted = nil;submit() }

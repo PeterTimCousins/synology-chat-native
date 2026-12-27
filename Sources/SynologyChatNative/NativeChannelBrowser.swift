@@ -16,7 +16,7 @@ struct NativeChannelBrowserView:View {
     @State private var showingDetails:ChatChannel?
     @State private var previewing:ChatChannel?
     @State private var joinedFromPreview = false
-    private var entries:[ChatChannel] { (scope == 0 ? model.channels.filter { ["public","private"].contains($0.type) } : available).filter { query.isEmpty || model.title($0).localizedCaseInsensitiveContains(query) || ($0.purpose ?? "").localizedCaseInsensitiveContains(query) } }
+    private var entries:[ChatChannel] { (scope == 0 ? model.channels.filter { ["public","private"].contains($0.type) } : available).filter { query.isEmpty || model.title($0).matchesName(query) || ($0.purpose ?? "").matchesName(query) } }
     var body:some View {
         VStack(spacing:0) {
             HStack {
@@ -64,7 +64,8 @@ struct NativeChannelBrowserView:View {
             let access = pendingLeave?.type == "private" ? "You will lose access to this private encrypted channel and may need another invitation to return." : "You will stop receiving messages from this encrypted channel."
             return access + " Rejoining encrypted channels currently requires Synology’s official app. Unsent encrypted drafts remain only in this session and are cleared when encryption locks."
         }
-        return pendingLeave?.type == "private" ? "You will lose access to this private channel and may need another invitation to return. Your unsent draft stays on this Mac." : "You will stop receiving messages from this channel. You can look for it in Available to join later."
+        let unsent = pendingLeave.map { !model.unsentDrafts(in:$0.id).isEmpty } == true ? " " + NativeLocalizedStrings.text("Your unsent text is not kept in the channel. You can copy it after leaving.") : ""
+        return (pendingLeave?.type == "private" ? "You will lose access to this private channel and may need another invitation to return." : "You will stop receiving messages from this channel. You can look for it in Available to join later.") + unsent
     }
     private func row(_ channel:ChatChannel) -> some View {
         HStack(alignment:.top,spacing:14) {

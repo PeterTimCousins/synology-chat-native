@@ -54,6 +54,8 @@ extension ChatNotificationPreferences {
     @Published fileprivate(set) var failure: String?
     private var preferences: ChatNotificationPreferences?
     private var clock = ChatServerClock(offset: 0)
+    /// The difference between the two clocks as last read.
+    var lastClock: ChatServerClock? { preferences == nil ? nil : clock }
     private var timeZone: TimeZone?
     private var timer: Timer?
     private(set) var revision = 0
@@ -82,6 +84,10 @@ extension ChatNotificationPreferences {
     func update(timeZone: TimeZone?) {
         guard timeZone != self.timeZone else { return }
         self.timeZone = timeZone; evaluate()
+    }
+    /// What was last known, for when the server cannot be asked.
+    func pausesAlerts(now: Date = Date()) -> Bool {
+        preferences?.pausesAlerts(at: clock.date(now: now), timeZone: timeZone) == true
     }
     func evaluate(now: Date = Date()) {
         timer?.invalidate(); timer = nil
@@ -155,13 +161,20 @@ struct NativeSnoozeMenu: View {
     @ObservedObject var snooze: NativeSnoozeState
     let openPreferences: () -> Void
 
-    private var title: String { snooze.status.map { model.snoozeDescription($0) } ?? NativeLocalizedStrings.text("Pause notifications") }
+    private var off: Bool { !model.notificationsEnabled || model.notificationsBlocked }
+    private var title: String {
+        snooze.status.map { model.snoozeDescription($0) } ?? NativeLocalizedStrings.text(off ? "Notifications are off in Chat Native" : "Pause notifications")
+    }
 
     var body: some View {
         Menu {
             if let failure = snooze.failure { Text(verbatim: failure); Divider() }
             if let status = snooze.status { Text(verbatim: model.snoozeDescription(status)) }
-            if !model.notificationsEnabled { Text("Notifications are off in Chat Native") }
+            if !model.notificationsEnabled {
+                Text("Notifications are off in Chat Native")
+                Button("Turn on notifications") { Task { await model.toggleNotifications() } }.disabled(!model.connected)
+                Divider()
+            }
             if model.notificationsBlocked { Button("macOS is blocking notifications…") { NativeNotificationPermission.openSystemSettings() }; Divider() }
             if snooze.status?.temporary == true { Button("Resume now") { change(0) }.disabled(!model.canChangeSnooze) }
             Section("Pause notifications for") {
@@ -172,7 +185,7 @@ struct NativeSnoozeMenu: View {
             Divider()
             Button("Notification preferences…", action: openPreferences).disabled(!model.connected)
         } label: {
-            Label { Text(verbatim: title) } icon: { Image(systemName: snooze.status == nil ? "bell" : "bell.slash.fill") }
+            Label { Text(verbatim: title) } icon: { Image(systemName: snooze.status != nil ? "bell.slash.fill" : off ? "bell.slash" : "bell") }
                 .labelStyle(.iconOnly).frame(width: 24, height: 28)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

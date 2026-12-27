@@ -23,19 +23,21 @@ struct NativeFileAttachmentCard: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack(spacing:11) {
-                Image(systemName:presentation.symbol)
-                    .font(.system(size:20,weight:.medium)).foregroundColor(NativeChatColors.accent)
-                    .frame(width:40,height:44).background(NativeChatColors.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius:8)).accessibilityHidden(true)
-                VStack(alignment:.leading,spacing:4) {
-                    Text(filename).font(.system(size:13,weight:.semibold))
-                        .lineLimit(1).truncationMode(.middle).help(filename)
-                        .accessibilityLabel(filename)
-                    Text(presentation.metadata).font(.caption).foregroundColor(NativeChatColors.muted)
-                        .lineLimit(1).truncationMode(.tail)
-                }.frame(minWidth:0,maxWidth:.infinity,alignment:.leading)
+                HStack(spacing:11) {
+                    Image(systemName:presentation.symbol)
+                        .font(.system(size:20,weight:.medium)).foregroundColor(NativeChatColors.accent)
+                        .frame(width:40,height:44).background(NativeChatColors.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius:8)).accessibilityHidden(true)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(filename).font(.system(size:13,weight:.semibold))
+                            .lineLimit(1).truncationMode(.middle).help(filename)
+                            .accessibilityLabel(filename)
+                        Text(presentation.metadata).font(.caption).foregroundColor(NativeChatColors.muted)
+                            .lineLimit(1).truncationMode(.tail)
+                    }.frame(minWidth:0,maxWidth:.infinity,alignment:.leading)
+                }.overlay { NativeFileDragSource(post:post,model:model,help:filename) }
                 if saving {
-                    Button { model.cancelDownload(postID:post.id) } label: { Image(systemName:"xmark") }
+                    Button { NativeCancelSaveClick.perform { model.cancelDownload(postID:post.id) } } label: { Image(systemName:"xmark") }
                         .buttonStyle(NativeToolbarButtonStyle())
                         .accessibilityLabel("Cancel download of " + filename).help("Cancel download")
                 } else {

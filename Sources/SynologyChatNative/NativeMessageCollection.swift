@@ -93,7 +93,7 @@ struct NativeMessageCollection: View {
             }
             .onReceive(model.collectionResyncs) { epoch in
                 guard epoch == model.accountGeneration else { return }
-                closeOwnedPreviews();library.recover(accountGeneration:epoch)
+                library.recover(accountGeneration:epoch)
             }
             .onChange(of:model.accountGeneration) { _ in expandedMessages.removeAll();closeOwnedPreviews();library.clear();closeCollection() }
             .sheet(isPresented:Binding(get:{ model.searchImageOwner == previewOwner && model.imageViewerPost != nil },set:{ if !$0 { closeOwnedImage() } })) {
@@ -129,7 +129,7 @@ struct NativeMessageCollection: View {
                 if model.canRead(post.channel_id) {
                     NativeMessageSummary(post:post,model:model,openImage:{ openImage(post) },openDocument:{ model.openCollectionDocument(post,owner:previewOwner,playMedia:model.documentKind(post)?.isMedia == true) }, expandExcerpt: expand,
                         showPollInConversation: { showInConversation(post) }, closeList: { closeCollection() })
-                } else { Label("Unlock this conversation to read the saved message.",systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
+                } else { Label(model.unreadableReason(post.channel_id,whenLocked:NativeLocalizedStrings.text("Unlock this conversation to read the saved message.")),systemImage:"lock").font(.nativeInterface).foregroundColor(NativeChatColors.muted) }
             }
             if pinned, !post.isReply, post.channel_id == channelID, model.canBrowsePinsAndFiles(post.channel_id) {
                 NativeReplyCountButton(count: post.comment_count.flatMap { $0 >= 0 ? Int64($0) : nil }, latestReply: nil, unread: model.unreadReplyCount(in: post)) {
@@ -223,6 +223,8 @@ struct NativeMessageCollection: View {
                 let root = try await model.pinnedThreadRoot(pin)
                 guard visible, collectionPresented.wrappedValue, pendingThread == request, library.posts.contains(where: { $0.id == pin.id }) else { return }
                 guard let root else { actionError = NativeLocalizedStrings.text("Message no longer available"); return }
+                // The thread is already beside this list, so only the list is in the way.
+                if model.threadRoot?.id == root.id { closeCollection();return }
                 await model.openThread(root)
             } catch is CancellationError {
             } catch {
@@ -245,7 +247,7 @@ struct NativeMessageCollection: View {
     private func closeOwnedDocument() { if model.searchDocumentOwner == previewOwner || model.collectionDocumentOwner == previewOwner { model.closeDocumentPreview() } }
     private func closeOwnedPreviews() { model.closeCollectionPreviews(owner:previewOwner) }
     private func openImage(_ post:ChatPost) {
-        guard !updating,model.canReadSearchImage(post) else { return }
-        model.openSearchImage(post,context:library.posts,owner:previewOwner,hasMore:library.hasMore,loadMore:library.imageGalleryLoader())
+        guard !updating,model.canReadCollectionImage(post) else { return }
+        model.openSearchImage(post,context:library.posts,owner:previewOwner,inCollection:true,hasMore:library.hasMore,loadMore:library.imageGalleryLoader())
     }
 }

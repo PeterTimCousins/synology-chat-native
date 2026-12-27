@@ -19,7 +19,6 @@ private struct NativeConversationDropHost<Content:View>:NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions(by:.zero)
     }
     private func configure(_ view:NativeConversationDropContainer) {
-        view.host.registerForDraggedTypes(NativeConversationFileDropReader.attachmentTypes)
         view.canReceive = { model.canReceiveConversationFileDrop(inThread:true) }
         view.receive = { providers in
             let accepted = model.receiveConversationFileDrop(providers,inThread:true)
@@ -28,6 +27,7 @@ private struct NativeConversationDropHost<Content:View>:NSViewRepresentable {
             #endif
             return accepted
         }
+        view.receivePromised = { model.receivePromisedFiles(from:$0,inThread:true) }
     }
 }
 
@@ -39,19 +39,22 @@ private struct NativeConversationDropHost<Content:View>:NSViewRepresentable {
     let host:NativeConversationDropHostingView
     var canReceive:(()->Bool)?
     var receive:(([NSItemProvider])->Bool)?
+    var receivePromised:((NSPasteboard)->Bool)?
     init(content:AnyView) {
         host = NativeConversationDropHostingView(rootView:content)
         super.init(frame:.zero)
         host.dropContainer = self
         host.sizingOptions = [];host.autoresizingMask = [.width,.height];addSubview(host)
         wantsLayer = true;layer?.cornerRadius = 8
-        registerForDraggedTypes(NativeConversationFileDropReader.attachmentTypes);host.registerForDraggedTypes(NativeConversationFileDropReader.attachmentTypes)
+        let types = NativeConversationFileDropReader.attachmentTypes + NativePromisedFiles.types
+        registerForDraggedTypes(types);host.registerForDraggedTypes(types)
     }
     required init?(coder:NSCoder) {nil}
     override func layout() { super.layout();host.frame = bounds.insetBy(dx:2,dy:2) }
     private func eligible(_ sender:NSDraggingInfo)->Bool {
         canReceive?() == true && sender.draggingSourceOperationMask.contains(.copy) &&
-            NativeConversationFileDropReader.hasAttachments(sender.draggingPasteboard)
+            sender.draggingPasteboard.types?.contains(.init(NativeConversationFileDropReader.ownDragType)) != true &&
+            (NativeConversationFileDropReader.hasAttachments(sender.draggingPasteboard) || NativePromisedFiles.areOffered(by:sender.draggingPasteboard))
     }
     private func highlight(_ active:Bool) { layer?.borderColor = NSColor.systemMint.cgColor;layer?.borderWidth = active ? 2 : 0 }
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation {
@@ -65,8 +68,9 @@ private struct NativeConversationDropHost<Content:View>:NSViewRepresentable {
     override func draggingExited(_ sender:NSDraggingInfo?) { highlight(false) }
     override func prepareForDragOperation(_ sender:NSDraggingInfo)->Bool { eligible(sender) }
     override func performDragOperation(_ sender:NSDraggingInfo)->Bool {
-        highlight(false);guard eligible(sender),
-            let providers = NativeConversationFileDropReader.attachmentProviders(from:sender.draggingPasteboard) else { return false }
+        highlight(false);guard eligible(sender) else { return false }
+        if NativePromisedFiles.areOffered(by:sender.draggingPasteboard) { return receivePromised?(sender.draggingPasteboard) == true }
+        guard let providers = NativeConversationFileDropReader.attachmentProviders(from:sender.draggingPasteboard) else { return false }
         return receive?(providers) == true
     }
     override func concludeDragOperation(_ sender:NSDraggingInfo?) { highlight(false) }

@@ -15,7 +15,7 @@ struct NativeNameSettingsView: View {
             }
             NativeAccountSettingStatus(setting: setting)
         }
-        .onAppear { setting.start(load: model.loadNameSettings, save: { try await model.saveNameSettings(original: $0, format: $1) }) }
+        .onAppear { setting.start(load: model.loadNameSettings, save: { try await model.saveNameSettings(original: $0, format: $1) }, unseen: model.unsavedSettingNotice()) }
         .onDisappear { setting.stop() }
     }
 }

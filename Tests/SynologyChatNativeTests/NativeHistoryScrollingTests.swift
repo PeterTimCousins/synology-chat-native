@@ -272,6 +272,31 @@ import XCTest
         }
     }
 
+    func testReadingKeysMoveTheConversationWhenAMessageHasTheKeyboard() async throws {
+        let server = Server(count: 60, viewed: 60, text: Self.text)
+        try await read(server) { reader in
+            let scroll = try reader.scroll, observer = reader.views(NativeTimelineViewport.Observer.self).first
+            let press: (NSEvent) -> Bool = (scroll as? NativeTimelineScrollView).map { view in { view.handleReadingKey($0) } } ?? { observer?.handleReadingKey($0) == true }
+            let document = try XCTUnwrap(scroll.documentView), window = try XCTUnwrap(scroll.window)
+            func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                               characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+            }
+            let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 50, height: 20)); field.isEditable = false; field.isSelectable = true
+            document.addSubview(field); defer { field.removeFromSuperview() }
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let start = scroll.documentVisibleRect.minY
+            XCTAssertTrue(press(try key(116))); let up = scroll.documentVisibleRect.minY
+            XCTAssertNotEqual(up, start, accuracy: 50, reader.name)
+            XCTAssertTrue(press(try key(115)))
+            XCTAssertFalse(press(try key(116, .shift)), "Selecting text keeps its own keys")
+            XCTAssertTrue(press(try key(119)))
+            XCTAssertEqual(document.isFlipped ? scroll.documentVisibleRect.maxY - document.bounds.maxY : scroll.documentVisibleRect.minY - document.bounds.minY, 0, accuracy: 2, reader.name)
+            field.isEditable = true
+            XCTAssertFalse(press(try key(116)), "A field being edited keeps its own keys")
+        }
+    }
+
     // MARK: Pages that end early
 
     func testScrollingDownFromTheUnreadLineLoadsNewerMessagesAndReadsOnlyWhatWasReached() async throws {

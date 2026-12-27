@@ -15,7 +15,7 @@ struct NativeBotBrowserView: View {
     private var entries: [ChatBotEntry] {
         (catalogue?.entries ?? []).filter {
             (scope == 0 || scope == 1 && $0.subscribed || scope == 2 && $0.blocked)
-            && (query.isEmpty || $0.bot.nickname.localizedCaseInsensitiveContains(query) || ($0.bot.chatbot_props?.purpose.localizedCaseInsensitiveContains(query) ?? false))
+            && (query.isEmpty || $0.bot.nickname.matchesName(query) || ($0.bot.chatbot_props?.purpose.matchesName(query) ?? false))
         }
     }
     var body: some View {
@@ -24,7 +24,7 @@ struct NativeBotBrowserView: View {
                 Label("Browse bots", systemImage: "sparkles").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
                 NativeRefreshButton { refresh() }.disabled(busy)
-                NativeCloseButton { dismiss() }.disabled(busy)
+                NativeCloseButton { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
             }
             Text("Bots are integrations connected to your Synology account. Subscribing can enable their messages; unsubscribing affects only your account.").font(.nativeInterface).foregroundColor(NativeChatColors.muted)
             HStack {
@@ -34,12 +34,16 @@ struct NativeBotBrowserView: View {
             if busy { ProgressView("Checking bots…") }
             if let failure { Text(failure).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             if let error = model.botSubscriptionRecoveryError { Text(error).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
-            if !model.pendingBotSubscriptions.isEmpty {
+            if !model.pendingBotSubscriptions.isEmpty, !busy {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Refresh checks pending operations without repeating them, including after an app restart.").font(.nativeInterface)
                     ForEach(model.pendingBotSubscriptions.values.sorted { $0.botID < $1.botID }) { intent in
                         let name = catalogue?.entries.first(where: { $0.id == intent.botID })?.bot.nickname ?? "Bot \(intent.botID)"
-                        Text("\(name) · \(intent.blocked ? "unsubscribe" : "subscribe") awaiting confirmation").font(.nativeDetail)
+                        HStack(alignment: .top) {
+                            Text("\(name) · \(intent.blocked ? "unsubscribe" : "subscribe") awaiting confirmation").font(.nativeDetail)
+                            Spacer()
+                            NativeClearWarningButton { try model.acknowledgeBotSubscription(intent); refresh() }.disabled(model.botSubscriptionRecoveryError != nil)
+                        }
                     }
                 }.foregroundColor(NativeChatColors.warning)
             }
@@ -77,7 +81,7 @@ struct NativeBotBrowserView: View {
                     if entry.subscribed { act(entry) } else { removing = false; confirmation = entry }
                 }
                 if entry.subscribed { Button("Unsubscribe…", role: .destructive) { removing = true; confirmation = entry } }
-                if model.pendingBotSubscriptions[entry.id] != nil { Text("Check pending operation").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
+                if model.pendingBotSubscriptions[entry.id] != nil, !busy { Text("Check pending operation").font(.nativeDetail).foregroundColor(NativeChatColors.warning) }
                 Spacer()
             }.disabled(busy || model.botSubscriptionRecoveryError != nil || model.pendingBotSubscriptions[entry.id] != nil)
         }.padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius: 12))

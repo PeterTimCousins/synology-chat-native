@@ -4,7 +4,7 @@ import SwiftUI
 enum NativeQuickSwitchKeys {
     static func matches(_ characters: String?, modifiers: NSEvent.ModifierFlags) -> Bool {
         let relevant = modifiers.intersection([.command, .control, .option, .shift])
-        return characters?.lowercased() == "k" && (relevant == .command || relevant == .control)
+        return characters?.lowercased() == "k" && relevant == .command
     }
 }
 /// This monitor sees this app's own events only and is bound to its hosting window.
@@ -50,6 +50,8 @@ struct NativeQuickSwitchSearch: NSViewRepresentable {
         if (field.currentEditor() as? NSTextView)?.hasMarkedText() != true, field.stringValue != text {
             field.stringValue = text
         }
+        // A field that was turned off lost the keyboard, so it takes it back when it is on again.
+        if !enabled { context.coordinator.focused = false }
         if enabled && !context.coordinator.focused {
             context.coordinator.focused = true
             DispatchQueue.main.async { [weak field] in if let field, field.window != nil { field.window?.makeFirstResponder(field) } }

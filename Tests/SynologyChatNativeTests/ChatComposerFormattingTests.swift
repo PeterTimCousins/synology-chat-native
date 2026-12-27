@@ -261,7 +261,7 @@ final class ChatComposerFormattingTests: XCTestCase {
     func testEscapedDelimitersKeepToolbarOnTheOriginalUTF16Selection() {
         for (source, style, plain) in [
             (#"`emoji \`👩‍💻\` suffix`"#, ChatComposerEdit.Style.code, #"emoji \`👩‍💻\` suffix"#),
-            (#"~emoji \~👩‍💻 suffix~"#, .strike, #"emoji \~👩‍💻 suffix"#),
+            (#"~emoji \~👩‍💻 suffix~"#, .strike, "emoji ~👩‍💻 suffix"),
             ("```\n" + #"example \``` 👩‍💻 suffix"# + "\n```", .codeBlock, #"example \``` 👩‍💻 suffix"#)
         ] {
             for selectedText in ["👩‍💻", "suffix"] {

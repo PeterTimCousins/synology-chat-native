@@ -12,7 +12,7 @@ struct NativeSidebarSettingsView: View {
             }
             NativeAccountSettingStatus(setting: setting)
         }
-        .onAppear { setting.start(load: model.loadSidebarSettings, save: { try await model.saveSidebarSettings(original: $0, pinUnread: $1) }) }
+        .onAppear { setting.start(load: model.loadSidebarSettings, save: { try await model.saveSidebarSettings(original: $0, pinUnread: $1) }, unseen: model.unsavedSettingNotice()) }
         .onDisappear { setting.stop() }
     }
 }

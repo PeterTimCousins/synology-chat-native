@@ -152,7 +152,7 @@ struct NativeReactionPicker: View {
                         let current = NativeEmojiGrid(query: query, recent: recent, tones: preferences.skinTones)
                         if let choice = current.choice(for: command, selected: selected, leading: current.searching ? searchLeading : browseLeading) {
                             if command == .submit { pick(choice.emoji) }
-                            else { selected = choice; proxy.scrollTo(choice.row) }
+                            else { selected = choice; proxy.scrollTo(choice.row); NativeAnnouncement.post(choice.emoji.displayName) }
                         }
                         return true
                     }.frame(height: 24)

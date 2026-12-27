@@ -45,6 +45,7 @@ struct NativeMemberAccessRow: View {
     @State private var confirming = false
     @State private var working = false
     @State private var failure: String?
+    @State private var visible = false
     private var lacksAccess: Bool { model.membersWithoutAccess(channel.id).contains(user.user_id) }
 
     var body: some View {
@@ -57,7 +58,7 @@ struct NativeMemberAccessRow: View {
                         Button("Check again", action: refresh).font(.nativeDetail).disabled(busy)
                     }
                 } else if !model.canRead(channel.id) {
-                    Text("Unlock this conversation to restore their access.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                    Text(model.unreadableReason(channel.id,whenLocked:NativeLocalizedStrings.text("Unlock this conversation to restore their access."))).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 } else if !ChatEncryptedChannelInvitation.hasUsablePublicKey(user) {
                     Text("They need to set up Chat encryption first.").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                     if user.canStartConversation { NativeEncryptionReminderButton(model: model, user: user) }
@@ -68,6 +69,7 @@ struct NativeMemberAccessRow: View {
                 }
                 if let failure { Text(failure).font(.nativeDetail).foregroundColor(NativeChatColors.warning).fixedSize(horizontal: false, vertical: true) }
             }
+            .onAppear { visible = true }.onDisappear { visible = false }
             .confirmationDialog("Restore access for \(model.displayName(user))?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Restore access") { restore() }
                 Button("Cancel", role: .cancel) { }
@@ -77,12 +79,17 @@ struct NativeMemberAccessRow: View {
     private func restore() {
         guard !working else { return }
         working = true; failure = nil
+        let session = model.accountGeneration, name = model.displayName(user)
         // The request is not tied to this window: closing it must not hide a sent request's result.
         Task { @MainActor in
             defer { working = false }
             do { try await model.restoreAccess(for: user, channelID: channel.id) }
             catch is CancellationError { }
-            catch { failure = model.accessRecoveryUnconfirmed(user.user_id, channelID: channel.id) ? nil : error.localizedDescription }
+            catch {
+                let unconfirmed = model.accessRecoveryUnconfirmed(user.user_id, channelID: channel.id)
+                failure = unconfirmed ? nil : error.localizedDescription
+                if !visible, !unconfirmed, session == model.accountGeneration { model.error = NativeLocalizedStrings.objects("Access for %@ was not restored. %@", name, error.localizedDescription) }
+            }
         }
     }
 }

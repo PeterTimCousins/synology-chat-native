@@ -74,6 +74,8 @@ struct ChatNotificationText {
     /// Replaces @u:ID with the name the timeline shows. Code blocks and unknown
     /// people keep the original text.
     static func readable(_ message: String, names: [Int64: String]) -> String {
+        // The same plain text as elsewhere: emoji as emoji, links by their label and no style marks.
+        if !message.contains("<pre") { return ChatMessageFormatting.plainText(message.replacingOccurrences(of: " &nbsp;", with: "  "), mentions: names) }
         let source = message.replacingOccurrences(of: " &nbsp;", with: "  ") as NSString
         var result = "", position = 0
         for match in tokens.matches(in: source as String, range: NSRange(location: 0, length: source.length)) {
@@ -119,7 +121,7 @@ extension NativeChatPreviewModel {
         guard post.type == "system" else { return nil }
         return post.systemEventText(names: names, viewerID: userID, readDeletedContent: { [self] content in
             let source = channels.first { $0.id == content.channelID ?? post.channel_id }
-            return preview && !content.encrypted && source?.encrypted == false ? content.text : nil
+            return preview && !content.encrypted && source?.encrypted == false ? (content.isFile ? content.text : ChatMentions.named(content.text, names: mentionNames)) : nil
         }, replyAuthorID: post.system_props?.value["trigger_user_id"]?.integer)
     }
 }

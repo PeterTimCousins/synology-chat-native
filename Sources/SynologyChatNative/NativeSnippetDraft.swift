@@ -34,9 +34,16 @@ struct NativeSnippetDraft:Equatable {
     }
     // SwiftUI draft-change observation must retain Unicode encoding changes too.
     static func == (lhs:Self,rhs:Self) -> Bool { lhs.hasSameBytes(as:rhs) }
+    /// The reason why this filename cannot be used.
+    static func filenameProblem(_ filename:String) -> ChatTransferError? {
+        let filename = filename.trimmingCharacters(in:.whitespacesAndNewlines)
+        if filename.contains("\"") { return ChatTransferError(interfaceKey:"Leave double quotes out of the filename.") }
+        guard !filename.isEmpty,filename != ".lease",filename.utf8.count <= 255,ChatMultipartBody.safeFilename(filename) == filename else { return ChatTransferError(interfaceKey:"Enter a filename of up to 255 bytes without folders or control characters.") }
+        return nil
+    }
     func validated() throws -> Self {
         var value = self;value.filename = filename.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !value.filename.isEmpty,value.filename != ".lease",value.filename.utf8.count <= 255,ChatMultipartBody.safeFilename(value.filename) == value.filename else { throw ChatTransferError(interfaceKey:"Enter a filename of up to 255 bytes without folders or control characters.") }
+        if let problem = Self.filenameProblem(value.filename) { throw problem }
         guard !content.isEmpty,!content.contains("\0") else { throw ChatTransferError(interfaceKey:"Enter some snippet text without null characters.") }
         guard content.utf8.count <= Self.maximumBytes else { throw ChatTransferError(interfaceKey:"Snippets can contain up to 1 MiB of UTF-8 text.") }
         guard ChatMessageText.isAllowed(caption) else { throw ChatTransferError(interfaceKey:"Keep the description within 2,000 characters.") }
@@ -63,11 +70,11 @@ enum NativeSnippetSyntax {
         let hash = ["python","ruby","r","sh","yaml","powershell"].contains(language)
         let sql = ["sql","mysql","pgsql"].contains(language)
         let markup = ["xml","html"].contains(language)
-        let c = ["swift","javascript","typescript","java","c_cpp","csharp","kotlin","golang","rust","css","json"].contains(language)
+        let c = ["swift","javascript","jsx","typescript","java","c_cpp","csharp","kotlin","golang","rust","css","json"].contains(language)
         guard hash || sql || markup || c else { return [] }
         let keywords:Set<String> = Set((sql ? "select from where join inner outer left right on as and or not null true false insert into values update set delete create table index drop alter group by having order asc desc limit distinct union case when then else end" : language == "python" ? "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield" : "let var const func function class struct enum protocol extension import return if else for while switch case break continue default guard throw throws try catch async await public private internal static final override self super true false null nil new void int string boolean typeof interface type export package in is as do where defer") .split(separator:" ").map(String.init))
         let units = Array(text.utf16);var i = 0;var result:[NativeSyntaxToken] = []
-        let ecmaScript = language == "javascript" || language == "typescript"
+        let ecmaScript = ["javascript","jsx","typescript"].contains(language)
         func endsLineComment(_ unit: UInt16) -> Bool {
             unit == 10 || unit == 13 || (ecmaScript && (unit == 0x2028 || unit == 0x2029))
         }

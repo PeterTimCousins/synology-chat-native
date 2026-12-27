@@ -503,14 +503,16 @@ import XCTest
         XCTAssertEqual(EditConflictProtocol.writes, 0)
     }
 
-    func testRecoveredThreadEditsExpireOnAccessLossAndSignOut() async throws {
+    func testRecoveredThreadEditsOutliveAccessLossAndExpireOnSignOut() async throws {
         let model = try await setup()
         let channels = model.channels
         try loseThread(model, id: 900, text: "First private edit")
         XCTAssertNotNil(model.recoveredThreadEdit)
         model.channels = []
+        XCTAssertEqual(model.recoveredThreadEdit?.text, "First private edit", "Offered to copy wherever the person is")
+        XCTAssertNotNil(model.recoveredThreadEdit?.lostConversation)
         model.channels = channels
-        XCTAssertNil(model.recoveredThreadEdit)
+        XCTAssertNil(model.recoveredThreadEdit?.lostConversation)
         try loseThread(model, id: 910, text: "Second private edit")
         XCTAssertNotNil(model.recoveredThreadEdit)
         model.signOutLocally()

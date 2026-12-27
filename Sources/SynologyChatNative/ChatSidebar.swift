@@ -41,6 +41,13 @@ extension ChatChannel {
     }
 }
 enum ChatSidebarProjection {
+    /// The number for the Dock and menu bar. Conversations the sidebar never shows cannot be read, so they do not count.
+    static func badgeCount(_ channels: [ChatChannel], blockedBots: Set<Int64>) -> Int {
+        channels.reduce(0) { total, channel in
+            guard (channel.hide_global_at ?? 0) == 0, channel.type != "chatbot" || !blockedBots.contains(channel.creator_id ?? 0) else { return total }
+            return min(9999, total + channel.badgeUnreadCount)
+        }
+    }
     static func anchor(_ channel: ChatChannel, pinUnread: Bool) -> ChatSidebarAnchor {
         .init(channelID: channel.id, inUnread: pinUnread && channel.sidebarUnreadCount > 0, badgeCount: channel.badgeUnreadCount)
     }
@@ -59,7 +66,7 @@ enum ChatSidebarProjection {
             guard channel.id > 0, channel.is_closed != true, channel.is_joined != false, !closed.contains(channel.id),
                   (channel.hide_global_at ?? 0) == 0, ["public","private","anonymous","synobot","chatbot"].contains(channel.type),
                   channel.type != "chatbot" || !blockedBots.contains(channel.creator_id ?? 0) else { return false }
-            if !query.isEmpty { return ([title(channel)] + searchNames(channel)).contains { $0.localizedCaseInsensitiveContains(query) } }
+            if !query.isEmpty { return ([title(channel)] + searchNames(channel)).contains { $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil } }
             return channel.is_star == true || !channel.hiddenFromSidebar(selectedID: selectedID, notifyType: notifyType)
         }
         return ChatSidebarGroup.allCases.compactMap { section in

@@ -7,6 +7,10 @@ extension NativeDesktopPreferences {
     /// As in other chat apps. A choice made in Settings is kept.
     nonisolated static let returnSendsByDefault = true
     nonisolated static let checksSpellingKey = "nativeDesktop.checksSpelling"
+    /// Off until chosen in the Edit menu, so that code and names are sent as typed.
+    nonisolated static let correctsSpellingKey = "nativeDesktop.correctsSpelling"
+    nonisolated static let smartQuotesKey = "nativeDesktop.smartQuotes"
+    nonisolated static let smartDashesKey = "nativeDesktop.smartDashes"
 }
 
 struct NativeComposerSettings: View {

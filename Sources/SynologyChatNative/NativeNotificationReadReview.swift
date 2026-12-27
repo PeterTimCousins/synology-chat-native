@@ -28,11 +28,14 @@ struct ChatNotificationReadReview {
         fileprivate(set) var clearedThreads: Set<Int64> = []
         /// A message that arrived while the list was loading may not be counted in it.
         fileprivate let requestedAt: Date
-        var isEmpty: Bool { viewedThrough.isEmpty && cleared.isEmpty && clearedThreads.isEmpty }
+        /// Set when a conversation may have gone. Nobody can open messages of one that is no longer listed.
+        fileprivate(set) var listed: Set<Int64>?
+        var isEmpty: Bool { viewedThrough.isEmpty && cleared.isEmpty && clearedThreads.isEmpty && listed == nil }
 
         func covers(_ item: ChatDeliveredNotification, scope: String) -> Bool {
             guard item.identifier.hasPrefix("native-api:"), let destination = ChatNotificationDestination(userInfo: item.userInfo),
                   destination.accountScope == scope else { return false }
+            if let listed, !listed.contains(destination.channelID) { return item.date < requestedAt }
             if let thread = destination.threadID { return clearedThreads.contains(thread) && item.date < requestedAt }
             if let posted = (item.userInfo["nativePostTime"] as? String).flatMap(Double.init), posted > 0,
                let viewed = viewedThrough[destination.channelID], posted <= viewed { return true }
@@ -48,6 +51,7 @@ struct ChatNotificationReadReview {
     mutating func update(_ channels: [ChatChannel], requestedAt: Date) -> Update {
         let current = Dictionary(channels.map { ($0.id, State($0)) }, uniquingKeysWith: { first, _ in first })
         var result = Update(requestedAt: requestedAt)
+        if !current.isEmpty, known.isEmpty || known.keys.contains(where: { current[$0] == nil }) { result.listed = Set(current.keys) }
         for (id, state) in current where known[id] != state {
             if state.unread == 0 && state.viewedThrough > 0 { result.viewedThrough[id] = state.viewedThrough }
             guard let old = known[id] else { continue }

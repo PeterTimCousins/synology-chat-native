@@ -88,7 +88,9 @@ struct ChatPollDraft:Equatable {
         expiry = expires ? Date(timeIntervalSince1970:details.poll.options.expire_at/1000) : ChatScheduleDraft.defaultDate()
     }
     func validated(at now:Date = Date()) throws -> ChatPollDraft {
-        var value = self;value.question = question.trimmingCharacters(in:.whitespacesAndNewlines)
+        var value = self
+        // A question is one line. Text pasted from elsewhere can hold several.
+        value.question = question.split(whereSeparator:\.isNewline).map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }.joined(separator:" ")
         value.choices = choices.map { .init(serverID:$0.serverID,text:$0.text.trimmingCharacters(in:.whitespacesAndNewlines)) }.filter { !$0.text.isEmpty }
         guard !value.question.isEmpty,value.question.utf16.count <= 120 else { throw ChatPollError("Enter a question of up to 120 characters.") }
         guard value.choices.count >= 2,value.choices.allSatisfy({ $0.text.utf16.count <= 120 }) else { throw ChatPollError("Add at least two options, each up to 120 characters.") }

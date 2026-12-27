@@ -41,7 +41,7 @@ enum NativeConversationBootstrap {
         if error is CancellationError { return false }
         if let error = error as? ChatAPIError {
             switch error {
-            case .invalidServer, .unsupportedAPI, .chatNotInstalled: return false
+            case .invalidServer, .unsupportedAPI, .chatNotInstalled, .package, .packageMissing: return false
             case .server(105): return false
             case .server: return !error.isExpiredSession
             case .http(let status): return ![401, 403].contains(status)

@@ -89,6 +89,8 @@ struct NativeSearchablePDF: View {
     @Binding var page: Int
     let findRequest: Int
     var initialPage = 1
+    /// Tells the preview around it that Escape closes the search first.
+    var searching: Binding<Bool>? = nil
     let openLink: (URL) -> Void
 
     @State private var showingFind = false
@@ -124,7 +126,7 @@ struct NativeSearchablePDF: View {
                         .accessibilityLabel("Previous match").keyboardShortcut("g", modifiers: [.command, .shift]).disabled(query.isEmpty)
                     Button { find(backwards: false) } label: { Image(systemName: "chevron.down") }
                         .accessibilityLabel("Next match").keyboardShortcut("g", modifiers: .command).disabled(query.isEmpty)
-                    Button("Done") { closeFind() }
+                    Button("Done") { closeFind() }.keyboardShortcut(searching == nil ? nil : .cancelAction)
                 }.padding(.horizontal, 16).padding(.vertical, 8)
                 Divider()
             }
@@ -144,7 +146,8 @@ struct NativeSearchablePDF: View {
             // may still be scanning when the reader moves to another page.
             if search != nil, match?.page != visiblePage - 1 { resetSearch() }
         }
-        .onDisappear { resetSearch() }
+        .onChange(of: showingFind) { searching?.wrappedValue = $0 }
+        .onDisappear { resetSearch(); searching?.wrappedValue = false }
     }
 
     private func find(backwards: Bool) {

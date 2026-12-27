@@ -12,8 +12,8 @@ extension NativeChatPreviewModel {
     func canPerform(_ command: NativeMenuCommand) -> Bool {
         guard !signingOut else { return false }
         switch command {
-        case .newConversation: return canInteract && !channelManagementBusy
-        case .newChannel: return canCreateNamedChannel
+        case .newConversation: return canInteract && !channelManagementBusy && !isEditingMessage
+        case .newChannel: return canCreateNamedChannel && !isEditingMessage
         case .search: return connected && !isEditingMessage
         case .quickSwitcher: return canPresentQuickSwitcher
         case .threads, .savedMessages, .reminders: return connected

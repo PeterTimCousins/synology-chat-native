@@ -108,9 +108,13 @@ enum ChatSlashSyntax {
                      query: String(name.prefix(selection.location - 1)), marker: "/")
     }
     static func insert(_ command: ChatSlashCommand, trigger: ChatMentionCompletion.Trigger,
-                       text: String, selection: NSRange) -> ChatComposerEdit.Result? {
+                       text: String, selection: NSRange, known: [String] = []) -> ChatComposerEdit.Result? {
         guard completionTrigger(text: text, selection: selection) == trigger else { return nil }
-        return ChatComposerEdit.insert("/" + command.name, into: text, selection: trigger.range, separated: true)
+        // A word that was already there stays when a command is typed in front of it.
+        let range = ChatMentionCompletion.replacement(for: trigger, text: text, selection: selection) { word in
+            known.contains { $0.caseInsensitiveCompare(word) == .orderedSame } || command.name.lowercased().hasPrefix(word.lowercased())
+        }
+        return ChatComposerEdit.insert("/" + command.name, into: text, selection: range, separated: true)
     }
     static func arguments(_ text: String) -> String {
         guard let name = name(text) else { return "" }

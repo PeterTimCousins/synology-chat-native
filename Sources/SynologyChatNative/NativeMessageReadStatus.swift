@@ -39,7 +39,7 @@ struct NativeMessageReadStatusView: View {
     private func name(_ id:Int64) -> String { model.names[id] ?? "User \(id)" }
     private var visible:[Int64] {
         ids.filter { id in
-            query.isEmpty || name(id).localizedCaseInsensitiveContains(query)
+            query.isEmpty || name(id).matchesName(query)
                 || model.directory.first(where:{ $0.user_id == id }).map { ChatNameFormat.matches($0,query:query) } == true
         }.sorted { left,right in
             let order = name(left).localizedCaseInsensitiveCompare(name(right))

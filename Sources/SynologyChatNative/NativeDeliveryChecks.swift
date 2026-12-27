@@ -98,13 +98,23 @@ extension NativeChatPreviewModel {
         guard !deliveryChecks.attempts.isEmpty else { return }
         for (place, attempt) in deliveryChecks.attempts {
             let draft = (place.rootID.map { threadDrafts[$0] } ?? drafts[place.channelID]) ?? ""
-            guard draft.utf8.elementsEqual(attempt.text.utf8), loaded.contains(where: { post in
-                post.channel_id == place.channelID && (post.isReply ? post.thread_id : nil) == place.rootID
-                    && attempt.isAnswered(by: post, text: messageText(post), userID: userID)
-            }) else { continue }
+            // Text typed after the failed message follows it on a new line, and stays.
+            let rest: String
+            if draft.utf8.elementsEqual(attempt.text.utf8) { rest = "" }
+            else if draft.utf8.starts(with: (attempt.text + "\n").utf8) { rest = String(decoding: draft.utf8.dropFirst(attempt.text.utf8.count + 1), as: UTF8.self) }
+            else { continue }
+            guard shownPost(answering: attempt, at: place, in: loaded) != nil else { continue }
             deliveryChecks.remove(place)
-            if let rootID = place.rootID { threadDrafts[rootID] = "" } else { drafts[place.channelID] = "" }
+            if let rootID = place.rootID { threadDrafts[rootID] = rest } else { drafts[place.channelID] = rest }
             if let error, Self.unconfirmedDeliveryNotices.contains(error) { self.error = nil }
+            // Another unsent text can be waiting in the same composer, with a notice of its own.
+            removeNotices(Set(textNotices(at: place).filter { notice in rest.isEmpty || Self.unconfirmedDeliveryNotices.contains { notice.text.hasSuffix($0) } }.map(\.id)))
+        }
+    }
+    func shownPost(answering attempt: NativeDeliveryChecks.Attempt, at place: NativeDeliveryChecks.Place, in loaded: [ChatPost]? = nil) -> ChatPost? {
+        (loaded ?? (place.rootID == nil ? posts : replies)).first { post in
+            post.channel_id == place.channelID && (post.isReply ? post.thread_id : nil) == place.rootID
+                && attempt.isAnswered(by: post, text: messageText(post), userID: userID)
         }
     }
     static var unconfirmedDeliveryNotices: [String] {

@@ -32,6 +32,8 @@ import SwiftUI
     private var updates: [Int64: ChatPost] = [:]
     private var updateOrder: [Int64] = []
     private(set) var task: Task<Void, Never>?
+    /// Something arrived during a load that may have missed it. One more read follows, and one is enough.
+    private var needsRebase = false, followsUp = false
     typealias Loader = (String, Int, ChatSearchFilters) async throws -> ChatSearchPage
     private struct Request {
         let kind: Kind; let query: String; let channelID: Int64?
@@ -45,7 +47,7 @@ import SwiftUI
     func clear() {
         task?.cancel(); task = nil; revision = UUID(); galleryScope = UUID(); context = nil
         posts = []; offset = 0; wantedPages = 1; searched = false; loading = false; hasMore = false; failure = nil
-        consumedIDs = []; contentVersions = [:]; deletedIDs = []; updates = [:]; updateOrder = []
+        consumedIDs = []; contentVersions = [:]; deletedIDs = []; updates = [:]; updateOrder = []; needsRebase = false
     }
     func load(kind: Kind, query: String, channelID: Int64?, action: LoadAction = .replace, pinSort: ChatPinSort = .pinned, fileOptions: ChatLibraryFileOptions? = nil, accountGeneration: Int? = nil, knownDeletedPosts: Set<Int64> = [], readableName: ((ChatPost) -> String?)? = nil, using loader: @escaping Loader) {
         let request = Request(kind:kind,query:query.trimmingCharacters(in:.whitespacesAndNewlines),channelID:channelID,pinSort:pinSort,files:fileOptions,account:accountGeneration,loader:loader,readableName:readableName)
@@ -80,6 +82,8 @@ import SwiftUI
             guard known || loading || posts.count != previousCount else { return }
         case .invalidated:
             guard known || loading else { return }
+            // Ordinary messages keep arriving. Starting over for each of them would never finish.
+            guard known else { if !followsUp { needsRebase = true }; return }
         case .updated(let post):
             guard post.id == change.postID, post.channel_id == change.channelID, !deletedIDs.contains(post.id),
                   known || eligible(post, context) else { return }
@@ -197,7 +201,9 @@ import SwiftUI
         }
     }
 
-    private func fetch(_ request: Request, rebase: Bool, delayed: Bool) {
+    private func fetch(_ request: Request, rebase: Bool, delayed: Bool, followsUp: Bool = false) {
+        if rebase { needsRebase = false }
+        self.followsUp = followsUp
         task?.cancel(); let key = UUID(); revision = key
         let next = rebase ? 0 : offset, pages = rebase ? wantedPages : 1
         let existing = rebase ? [] : posts
@@ -220,6 +226,7 @@ import SwiftUI
                 guard !Task.isCancelled, revision == key else { return }
                 if request.kind.tracksContentRevisions { rows = resolveContentVersions(rows, rawIDs: rawIDs, request: request) }
                 posts = reconciled(rows,request); offset = position; consumedIDs = rawIDs; hasMore = more
+                if needsRebase { fetch(context ?? request, rebase:true, delayed:true, followsUp:true) }
             } catch {
                 guard !Task.isCancelled, revision == key else { return }
                 failure = (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("Could not update these results. Refresh to try again.")
@@ -377,7 +384,7 @@ struct NativeConversationLibrary: View {
                 HStack(spacing: 12) {
                     if model.downloading.contains(post.id) {
                         ProgressView().controlSize(.small)
-                        Button("Cancel save") { model.cancelDownload(postID: post.id) }
+                        Button("Cancel save") { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } }
                     } else {
                         Group {
                             Button("Save") { Task { await model.saveAttachment(post) } }

@@ -78,6 +78,22 @@ struct NativeTimelineViewport:NSViewRepresentable {
             schedule()
             return handled
         }
+        func handleReadingKey(_ event: NSEvent) -> Bool {
+            guard let scroll = enclosingScrollView, NativeReadingKeys.areMeant(for: scroll, event) else { return false }
+            switch event.keyCode {
+            case 116: return pageFromComposer(forward: false)
+            case 121: return pageFromComposer(forward: true)
+            case 115, 119:
+                cancelCorrection()
+                readingAnchor = nil
+                userScrolled = true
+                let handled = NativeTimelinePaging.goToEdge(scroll, end: event.keyCode == 119)
+                schedule()
+                return handled
+            default: return false
+            }
+        }
+        private var readingKeys: NativeReadingKeys?
 
         private var token = UUID()
         private var changed:((Int64,Bool)->Void)?
@@ -506,6 +522,7 @@ struct NativeTimelineViewport:NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { cancelCorrection(); attachmentPaste.attach(to: nil) }
+            readingKeys = window == nil ? nil : NativeReadingKeys { [weak self] in self?.handleReadingKey($0) == true }
             schedule()
         }
         override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview();schedule() }

@@ -17,7 +17,7 @@ struct NativeCalendarPreferencesView: View {
             }
             NativeAccountSettingStatus(setting: setting)
         }
-        .onAppear { setting.start(load: model.loadCalendarDetectionPreference, save: { try await model.saveCalendarDetectionPreference($1, original: $0) }) }
+        .onAppear { setting.start(load: model.loadCalendarDetectionPreference, save: { try await model.saveCalendarDetectionPreference($1, original: $0) }, unseen: model.unsavedSettingNotice()) }
         .onDisappear { setting.stop() }
     }
 }

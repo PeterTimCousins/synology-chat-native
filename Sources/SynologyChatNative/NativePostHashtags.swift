@@ -37,8 +37,7 @@ struct NativePostHashtagsView: View {
             highlighted = command == .up && (highlighted ?? 0) == 0 ? nil : NativeEmojiPickerNavigation.move(selected: highlighted, count: suggestions.count, columns: 1, command: command)
             // The keyboard stays in the field, so VoiceOver has to be told which suggestion Return would add.
             if let highlighted {
-                NSAccessibility.post(element: NSApp.mainWindow ?? NSApp as Any, notification: .announcementRequested,
-                                     userInfo: [.announcement: "#" + suggestions[highlighted], .priority: NSAccessibilityPriorityLevel.high.rawValue])
+                NativeAnnouncement.post("#" + suggestions[highlighted])
             }
             return true
         case .submit:

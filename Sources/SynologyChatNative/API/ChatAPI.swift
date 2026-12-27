@@ -69,6 +69,25 @@ enum ChatParameter: Encodable {
 
 enum ChatAPIError: LocalizedError {
     case invalidServer, unsupportedAPI, chatNotInstalled, invalidResponse, server(Int), http(Int), connection
+    /// Another package answered with a code of its own, which means something else in Chat.
+    case package(String, Int)
+    case packageMissing(String)
+
+    static func package(of api: String) -> (name: String, prefix: String)? {
+        for (prefix, name) in [("SYNO.SynologyDrive.", "Synology Drive"), ("SYNO.Cal.", "Synology Calendar"), ("SYNO.FileStation.", "File Station"), ("SYNO.Core.File", "File Station")] where api.hasPrefix(prefix) { return (name, prefix) }
+        return nil
+    }
+    /// Codes from 100 to 119 mean the same in every package.
+    static func refusal(_ code: Int, from api: String) -> Self {
+        guard code > 0, !(100...119).contains(code), let package = package(of: api) else { return .server(code) }
+        return .package(package.name, code)
+    }
+
+    /// The server refuses every read that names a message which is gone, also as the place to read around.
+    static func meansMissingPost(_ error: Error) -> Bool {
+        if case ChatAPIError.server(402) = error { return true }
+        return false
+    }
 
     /// The server may have committed a mutation before this failure reached the client.
     var mayHaveAppliedMutation: Bool {
@@ -145,6 +164,10 @@ enum ChatAPIError: LocalizedError {
         case .server(let code):
             if let key = Self.serverReasons[code] { return text(key) }
             return integer("Synology Chat returned error %lld.",code)
+        case .package(let name, let code):
+            return NativeLocalizedStrings.objects("%@ returned error %@.",name,String(code),language:language,bundle:bundle ?? NativeLocalizedStrings.resourceBundle)
+        case .packageMissing(let name):
+            return NativeLocalizedStrings.object("%@ is not installed or not running on this server. Contact your administrator.",name,language:language,bundle:bundle ?? NativeLocalizedStrings.resourceBundle)
         case .http(let code): return integer("The server returned HTTP %lld.",code)
         case .connection: return text("Could not connect securely. Check the server connection and try again.")
         }
@@ -213,9 +236,15 @@ class NoChatRedirects: NSObject, URLSessionTaskDelegate, URLSessionDownloadDeleg
 }
 
 final class ChatAPIClient {
-    private let credentials: ChatSession
+    private let routeLock = NSLock()
+    private var route: (session: ChatSession, network: URLSession)
+    /// Kept until the end, because a request may still be about to start on an earlier one.
+    private var earlierNetworks: [URLSession] = []
+    private var credentials: ChatSession { routeLock.withLock { route.session } }
+    var network: URLSession { routeLock.withLock { route.network } }
+    /// The server's code when it no longer knows this sign-in. Set before the first request.
+    var onExpiredSession: ((Int) -> Void)?
     private let created = Date()
-    let network: URLSession
     let makeAttachmentNetwork: (() -> URLSession)?
     private var endpoints: [String: ChatAPIEndpoint] = [:]
     private let sharedReads = ChatSharedReads()
@@ -233,21 +262,28 @@ final class ChatAPIClient {
               !session.sid.isEmpty, session.hasValidTLSIdentity else {
             throw ChatAPIError.invalidServer
         }
-        credentials = session
         self.makeAttachmentNetwork = makeAttachmentNetwork
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 45
-        self.network = network ?? URLSession(configuration: configuration, delegate: NoChatRedirects(tlsIdentity: session.tlsIdentity), delegateQueue: nil)
+        route = (session, network ?? URLSession(configuration: configuration, delegate: NoChatRedirects(tlsIdentity: session.tlsIdentity), delegateQueue: nil))
+    }
+
+    /// The same server and sign-in at another address. Requests already on their way end at the old one.
+    func move(to session: ChatSession) {
+        routeLock.withLock {
+            earlierNetworks.append(route.network)
+            route = (session, URLSession(configuration: route.network.configuration, delegate: NoChatRedirects(tlsIdentity: session.tlsIdentity), delegateQueue: nil))
+        }
     }
 
     func makeConnectionDelegate(onUploadProgress: ChatUploadProgressCallback? = nil, onDownloadProgress: ChatDownloadProgressCallback? = nil) -> NoChatRedirects {
         NoChatRedirects(tlsIdentity: credentials.tlsIdentity, onUploadProgress: onUploadProgress, onDownloadProgress: onDownloadProgress)
     }
 
-    deinit { network.invalidateAndCancel() }
+    deinit { for network in earlierNetworks + [route.network] { network.invalidateAndCancel() } }
 
     func discover() async throws {
         let request = try makeRequest(api: "SYNO.API.Info", method: "query", version: 1,
@@ -650,8 +686,10 @@ final class ChatAPIClient {
         let surrounding: [ChatPost]
         if let retainedPosts { surrounding = retainedPosts }
         else {
-            let page = try await mainContextPage(channelID: channelID, postID: postID, previous: 15, next: 15)
-            surrounding = try ChatHistoryWindow.validated(page, channelID: channelID)
+            do {
+                let page = try await mainContextPage(channelID: channelID, postID: postID, previous: 15, next: 15)
+                surrounding = try ChatHistoryWindow.validated(page, channelID: channelID)
+            } catch where ChatAPIError.meansMissingPost(error) { return ([], false) }
         }
         if let target = surrounding.first(where: { $0.id == postID }), !requiresRoot || !target.isReply {
             return (surrounding, false)
@@ -679,7 +717,9 @@ final class ChatAPIClient {
     }
 
     func exactContextPost(channelID: Int64, postID: Int64, requiresRoot: Bool, threadID: Int64? = nil) async throws -> ChatPost? {
-        let exact = try await mainContextPage(channelID: channelID, postID: postID, previous: 0, next: 0, threadID: threadID)
+        let exact: [ChatPost]
+        do { exact = try await mainContextPage(channelID: channelID, postID: postID, previous: 0, next: 0, threadID: threadID) }
+        catch where ChatAPIError.meansMissingPost(error) { return nil }
         guard !exact.isEmpty else { return nil }
         guard exact.count == 1, let post = exact.first, post.id == postID, post.channel_id == channelID,
               !requiresRoot || !post.isReply, threadID == nil || post.thread_id == threadID else { throw ChatAPIError.invalidResponse }
@@ -1245,6 +1285,8 @@ final class ChatAPIClient {
             if api.hasPrefix("SYNO.Chat."), !endpoints.isEmpty, !endpoints.keys.contains(where: { $0.hasPrefix("SYNO.Chat.") }) {
                 throw ChatAPIError.chatNotInstalled
             }
+            if !endpoints.isEmpty, let package = ChatAPIError.package(of: api), ["SYNO.SynologyDrive.", "SYNO.Cal."].contains(package.prefix),
+               !endpoints.keys.contains(where: { $0.hasPrefix(package.prefix) }) { throw ChatAPIError.packageMissing(package.name) }
             throw ChatAPIError.unsupportedAPI
         }
         return try makeRequest(api: api, method: method, version: version, path: endpoint.path,
@@ -1310,23 +1352,28 @@ final class ChatAPIClient {
 #endif
         let data: Data
         let response: URLResponse
+        let trace = ChatRequestTrace.current, probe = trace.map { _ in ChatRequestTrace.Probe() }
         do {
             if let read { (data, response) = try await read() }
-            else { (data, response) = try await (session ?? network).data(for: request) }
+            else { (data, response) = try await (session ?? network).data(for: request, delegate: probe) }
+            trace?.note(sent: true)
         }
-        catch is CancellationError { throw CancellationError() }
-        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
-        catch { throw ChatAPIError.connection }
+        catch {
+            trace?.note(sent: probe?.mayHaveSent(error) ?? true)
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw ChatAPIError.connection
+        }
         guard let http = response as? HTTPURLResponse else { throw ChatAPIError.invalidResponse }
         guard http.statusCode == 200 else { throw ChatAPIError.http(http.statusCode) }
         let envelope: APIEnvelope<T>
         do { envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data) }
         catch { throw ChatAPIError.invalidResponse }
         guard envelope.success else {
-            let failure = ChatAPIError.server(envelope.error?.code ?? -1)
+            let failure = ChatAPIError.refusal(envelope.error?.code ?? -1, from: request.url?.lastPathComponent ?? "")
             if case .server(let code) = failure, failure.isExpiredSession {
                 ChatSessionLog.noteRefusal(ChatSessionLog.refusal(of: request, code: code, hasToken: !credentials.synoToken.isEmpty,
                                                                   clientAge: Date().timeIntervalSince(created)))
+                onExpiredSession?(code)
             }
             throw failure
         }
@@ -1703,6 +1750,11 @@ struct ChatMessageSearchResults {
     mutating func removeAll(where predicate: (ChatPost) -> Bool) {
         rows.removeAll(where: predicate)
     }
+    /// Shows an edited message with its present text.
+    mutating func replace(with post: ChatPost) {
+        guard let index = rows.firstIndex(where: { $0.id == post.id && $0.channel_id == post.channel_id }), post.isNewerRevision(than: rows[index]) else { return }
+        rows[index] = post
+    }
 
     func globalCountUpperBound(in readableChannels: [Int64], visibleCount: Int) -> Int? {
         // Unreadable channels can be excluded by the count query. Overlapping or
@@ -1742,7 +1794,7 @@ struct ChatMessageSearchResults {
 }
 
 struct ChatNotificationPreferences: Decodable {
-    let notification_showmessage: Bool?
+    var notification_showmessage: Bool?
     let notification_browser_active: Bool?
     let notification_mute: Bool?
     var snooze:Int64? = nil

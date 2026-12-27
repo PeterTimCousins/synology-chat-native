@@ -129,7 +129,7 @@ struct NativeForwardMessageView:View {
 #endif
     private var destinations:[ChatQuickSwitchEntry] {
         (snapshot?.entries ?? []).filter {
-            ChatForwardPolicy.destination($0) && (query.isEmpty || $0.title(in: model.nameFormat).localizedCaseInsensitiveContains(query) || $0.score(query) > 0)
+            ChatForwardPolicy.destination($0) && (query.isEmpty || $0.title(in: model.nameFormat).matchesName(query) || $0.score(query) > 0)
         }.sorted { $0.title(in: model.nameFormat).localizedCaseInsensitiveCompare($1.title(in: model.nameFormat)) == .orderedAscending }
     }
     private var selectedEntries: [ChatQuickSwitchEntry] {
@@ -144,7 +144,7 @@ struct NativeForwardMessageView:View {
             HStack {
                 Label("Forward message",systemImage:"arrowshape.turn.up.right").labelStyle(NativeDialogTitleStyle()).nativeDialogTitle()
                 Spacer()
-                Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close forwarding").disabled(busy)
+                Button { dismiss() } label: { Image(systemName:"xmark") }.accessibilityLabel("Close forwarding").keyboardShortcut(.cancelAction).disabled(busy)
             }.nativeDialogBar().buttonStyle(NativeToolbarButtonStyle())
             Divider().overlay(NativeChatColors.separator)
             NativeWaitingNotificationNotice(model:model)
@@ -152,7 +152,7 @@ struct NativeForwardMessageView:View {
                 Text("From \(model.names[post.creator_id] ?? "a member")").font(.nativeDetail).foregroundColor(NativeChatColors.muted)
                 NativeCappedMessage(height:150) { NativeMessageSummary(post:post,model:model,hashtagAction:.inactive,offersFileActions:false,maximumImageWidth:180) }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(16).background(NativeChatColors.surface).clipShape(RoundedRectangle(cornerRadius:12)).padding(20)
-            if needsReview {
+            if needsReview,!busy {
                 HStack { Text("A saved forwarding operation needs review.").font(.nativeInterface).foregroundColor(NativeChatColors.warning);Spacer();Button("Review pending actions") { showRecovery = true } }.padding(.horizontal,20).padding(.bottom,12)
             }
             if confirmed.isEmpty {
@@ -223,7 +223,7 @@ struct NativeForwardMessageView:View {
             }.padding(20)
         }.frame(width:620,height:650).foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance().tint(NativeChatColors.accent).interactiveDismissDisabled(busy)
             // An unconfirmed forward must stay on screen until its warning has been read.
-            .modifier(NativeUnfinishedWorkTracking(model:model,work:busy ? .submission : uncertain ? .openEditor : !selection.isEmpty && confirmed.isEmpty ? .form : nil,owner:workOwner))
+            .modifier(NativeUnfinishedWorkTracking(model:model,work:busy ? .submission : uncertain ? .openEditor : !selection.isEmpty && confirmed.isEmpty ? .openEditor : nil,owner:workOwner))
             .sheet(isPresented:$showRecovery) { NativePendingChannelActionsView(model:model) }
             .onAppear { session = model.pollSessionGeneration;model.conversationLibraryVisible = true;load() }
             .onDisappear { task?.cancel();task = nil;model.conversationLibraryVisible = false }
@@ -260,6 +260,10 @@ struct NativeForwardMessageView:View {
             }
         }
     }
+    static func stoppedMessage(byPerson:Bool,startsConversation:Bool)->String {
+        NativeLocalizedStrings.text(byPerson ? "Stopped. No message was forwarded." : "No message was forwarded because the connection was interrupted. Try again.")
+            + (startsConversation ? " " + NativeLocalizedStrings.text("A new conversation may have been created.") : "")
+    }
     private func submit() {
         guard let snapshot, !selectionLocked, !needsReview, !selection.isEmpty,
               selection.count <= ChatForwardPolicy.destinationLimit, model.canForward(post) else { return }
@@ -267,8 +271,13 @@ struct NativeForwardMessageView:View {
         let targets = selection
         task = Task { @MainActor in
             defer { busy = false }
-            do { let result = try await model.forwardMessage(post,to:targets,reviewed:snapshot);try Task.checkCancellation();confirmed = result }
-            catch is CancellationError { }
+            // "Stop waiting" may come too late. A confirmed forward is then shown as confirmed.
+            do { confirmed = try await model.forwardMessage(post,to:targets,reviewed:snapshot);uncertain = false;failure = nil }
+            catch is CancellationError {
+                // The store reports everything that was sent in another way.
+                guard session == model.pollSessionGeneration else { return }
+                uncertain = false;failure = Self.stoppedMessage(byPerson:Task.isCancelled,startsConversation:snapshot.entries.contains { targets.contains($0.id) && $0.channel == nil })
+            }
             catch { failure = error.localizedDescription;uncertain = (error as? NativeForwardFailure)?.uncertain ?? false }
         }
     }

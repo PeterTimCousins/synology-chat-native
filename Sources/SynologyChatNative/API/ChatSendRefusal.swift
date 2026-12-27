@@ -6,6 +6,7 @@ extension ChatAPIError {
     /// as does a failure without a code (-1).
     var isDefiniteRefusal: Bool {
         if case .server(let code) = self { return code > 0 && code != 117 }
+        if case .package = self { return true }
         return false
     }
 

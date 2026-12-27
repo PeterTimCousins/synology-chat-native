@@ -38,6 +38,9 @@ enum NativeOriginalKind {
         return nil
     }
     @Published private(set) var failure: String?
+    struct PageRequest: Equatable { let id = UUID(); let number: Int }
+    /// The window was open already when a page was asked for.
+    @Published var requestedPage: PageRequest?
     private var retired = false
 
     init(post: ChatPost, archiveID: Int64?, filename: String, style: ChatAppearanceStyle, kind: NativeOriginalKind, initialPage: Int,
@@ -107,8 +110,8 @@ enum NativeOriginalKind {
     }
 
     func openLink(_ url: URL) {
-        guard !retired, isReadable(post), let destination = ChatMessageLinks.webURL(url.absoluteString) else { return }
-        NSWorkspace.shared.open(destination)
+        guard !retired, isReadable(post) else { return }
+        NativePDFLinks.open(url)
     }
 
     func reload() {
@@ -173,7 +176,7 @@ private struct OriginalAttachmentView: View {
             }
             if kind == .pdf {
                 if case .pdf(let document) = viewer.display {
-                    DetachedPDFReader(document: document, initialPage: initialPage, openLink: viewer.openLink)
+                    DetachedPDFReader(document: document, initialPage: initialPage, requestedPage: viewer.requestedPage, openLink: viewer.openLink)
                 } else { loadingOrFailure.frame(maxWidth: .infinity, maxHeight: .infinity) }
             } else {
                 NativeImageZoomView(currentImage: { viewer.image?.image }, label: filename,
@@ -210,6 +213,7 @@ private struct OriginalAttachmentView: View {
 private struct DetachedPDFReader: View {
     weak var document: PDFDocument?
     let initialPage: Int
+    let requestedPage: NativeOriginalAttachmentWindow.PageRequest?
     let openLink: (URL) -> Void
     @State private var page = 1
     @State private var command = NativePDFCommand()
@@ -235,7 +239,10 @@ private struct DetachedPDFReader: View {
                 }.buttonStyle(NativeToolbarButtonStyle()).padding(12)
                 Divider()
                 NativeSearchablePDF(document: document, command: command, page: $page,
-                                    findRequest: findRequest, initialPage: initialPage, openLink: openLink)
+                                    findRequest: findRequest, initialPage: requestedPage?.number ?? initialPage, openLink: openLink)
+                    .onChange(of: requestedPage) { request in
+                        if let request { command = .init(action: .goToPage(request.number), targetDocument: document) }
+                    }
             }
         }
     }

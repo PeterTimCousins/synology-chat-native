@@ -9,6 +9,7 @@ struct NativeArchiveSearchView:View {
     var initialQuery = ""
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var fieldFocused = false
     @State private var submitted:ChatSearchQuery?
     @State private var collection:ChatArchiveCollection = .messages
     @State private var selectedPeriod:Int64 = 0
@@ -23,13 +24,13 @@ struct NativeArchiveSearchView:View {
     @State private var opening:ChatArchiveMatch?
     private var readable:[ChatArchive] { scopes.filter { $0.isReadable && model.canReadArchive($0) && model.archivePeriodPresentation($0).isAvailable } }
     private var chosen:[ChatArchive] { readable.filter { selectedPeriod == 0 || $0.id == selectedPeriod } }
-    private var field:NativeArchiveSearchField { .init(model:model,query:$query,submit:{ search(reset:true) },cancel:{ dismiss() }) }
+    private var field:NativeArchiveSearchField { .init(model:model,query:$query,submit:{ search(reset:true) },cancel:{ dismiss() },focusChanged:{ fieldFocused = $0 }) }
     var body:some View {
         VStack(spacing:0) {
             HStack {
                 Text("Search archived history").nativeDialogTitle()
                 Spacer()
-                Button { dismiss() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archive search").keyboardShortcut(.cancelAction)
+                Button { dismiss() } label:{ Image(systemName:"xmark") }.accessibilityLabel("Close archive search").keyboardShortcut(fieldFocused ? nil : .cancelAction)
             }.buttonStyle(NativeToolbarButtonStyle()).nativeDialogBar()
             field.padding(.horizontal,20).padding(.bottom,12)
             HStack {
@@ -44,7 +45,7 @@ struct NativeArchiveSearchView:View {
             if let failure { Text(failure).foregroundColor(NativeChatColors.warning).padding(12) }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:12) {
-                    if results.rows.isEmpty && !busy && failure == nil { Text("No matching archived messages").foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,70) }
+                    if results.rows.isEmpty && !busy && failure == nil && total != nil { Text("No matching archived messages").foregroundColor(NativeChatColors.muted).frame(maxWidth:.infinity).padding(.vertical,70) }
                     ForEach(results.rows) { match in
                         VStack(alignment:.leading,spacing:8) {
                             HStack {
@@ -111,14 +112,14 @@ struct NativeArchiveSearchView:View {
             do { submitted = try ChatSearchQuery.archive(query,users:field.users) }
             catch { busy = false;failure = error.localizedDescription;return }
         }
-        let start = results.position.offset,category = collection,periods = chosen,epoch = model.archiveContentEpoch
+        let start = results.position.offset,category = collection,periods = chosen,epoch = periods.map(model.archiveContentEpoch(of:))
         guard !periods.isEmpty,let submitted else { busy = false;failure = "Choose a readable archive period and a search of up to 1,000 characters.";return }
         busy = true;failure = nil
         task = Task { @MainActor in
             defer { if request == id { busy = false } }
             do {
                 let result = try await model.searchArchivedMessages(kind:kind,name:name,scopes:periods,query:submitted.keyword,collection:category,filters:submitted.filters,offset:start)
-                try Task.checkCancellation();guard request == id,model.archiveContentEpoch == epoch else { return }
+                try Task.checkCancellation();guard request == id,periods.map(model.archiveContentEpoch(of:)) == epoch else { return }
                 results.append(result.matches, endingAt:result.position)
                 total = result.total
             } catch is CancellationError { }

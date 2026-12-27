@@ -12,6 +12,8 @@ struct ChatTransferError: LocalizedError {
     /// A create request may have reached the server without a usable receipt.
     /// Callers must use this state rather than interpreting translated prose.
     let deliveryNeedsReview: Bool
+    /// The connection ended before the server answered an upload. The sender may know that part of the file never left.
+    var endedWithoutAnswer = false
     /// Preserve server/user/recovery text exactly, even if it matches a key.
     init(message:String,deliveryNeedsReview:Bool = false) {
         presentation = .verbatim(message);self.deliveryNeedsReview = deliveryNeedsReview
@@ -95,6 +97,11 @@ enum ChatMultipartBody {
 
     static let encryptedFileLimit = Int64(1 << 25)
     static let encryptionOverhead: Int64 = 40
+
+    /// Characters that reverse the letters after them can make "gpj.exe" read as a picture.
+    static func withoutDirectionControls(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.map { (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) ? "_" : $0 }))
+    }
 
     static func safeFilename(_ input: String) -> String {
         let leaf = (input.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent
@@ -214,10 +221,18 @@ extension ChatAPIClient {
         let data: Data; let response: URLResponse
         let transferNetwork = attachmentNetwork(totalLimit: Self.wholeFileLimit, onUploadProgress: onProgress)
         defer { transferNetwork.invalidateAndCancel() }
-        do { (data, response) = try await transferNetwork.upload(for: request, fromFile: body) }
+        // Upload progress still goes to the session's own delegate.
+        let probe = ChatRequestTrace.Probe()
+        do { (data, response) = try await transferNetwork.upload(for: request, fromFile: body, delegate: probe) }
         catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw ChatTransferError(interfaceKey: "Upload delivery could not be confirmed. Check the conversation before uploading again.",deliveryNeedsReview:true)
+            // Without a connection, nothing can have reached the server.
+            if !probe.mayHaveSent(error) {
+                throw ChatAttachmentPreflightFailure(ChatAPIError.connection)
+            }
+            var lost = ChatTransferError(interfaceKey: "Upload delivery could not be confirmed. Check the conversation before uploading again.",deliveryNeedsReview:true)
+            lost.endedWithoutAnswer = true
+            throw lost
         }
         let unconfirmed = ChatTransferError(interfaceKey: "Upload delivery could not be confirmed. Check the conversation before uploading again.",deliveryNeedsReview:true)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw unconfirmed }
@@ -321,7 +336,8 @@ extension ChatAPIClient {
             .load(request, configuration: configuration)
     }
 
-    func saveAttachment(postID: Int64, to destination: URL, decryptionKey: Data? = nil, onProgress: ChatDownloadProgressCallback? = nil, authorizeCommit:(@MainActor (@escaping () throws -> Void) async throws -> Void)? = nil) async throws {
+    /// Without `replacing` the commit refuses a place that is taken, and can be tried again with another one.
+    func saveAttachment(postID: Int64, to destination: URL, replacing: Bool = true, decryptionKey: Data? = nil, onProgress: ChatDownloadProgressCallback? = nil, authorizeCommit:(@MainActor (@escaping (URL) throws -> Void) async throws -> Void)? = nil) async throws {
         guard ChatSavedDownloadFile.validDestination(destination), !destination.hasDirectoryPath else { throw ChatTransferError(interfaceKey: "Choose a local file or a mounted folder for the saved attachment.") }
         let request = try requestForCall(api: "SYNO.Chat.Post.File", method: "get", version: 2,
                                          parameters: ["post_id": .integer(postID)])
@@ -361,7 +377,7 @@ extension ChatAPIClient {
             }
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
             try Task.checkCancellation()
-            let commit = {
+            let commit = { (destination: URL) throws -> Void in
                 try Task.checkCancellation()
                 var markedFile = staged
                 var metadata = URLResourceValues()
@@ -372,12 +388,12 @@ extension ChatAPIClient {
                 // Some mounted volumes cannot store quarantine metadata.
                 try? markedFile.setResourceValues(metadata)
                 var directory: ObjCBool = false
-                if FileManager.default.fileExists(atPath: destination.path, isDirectory: &directory) {
+                if replacing, FileManager.default.fileExists(atPath: destination.path, isDirectory: &directory) {
                     guard !directory.boolValue else { throw ChatTransferError(interfaceKey: "Choose a filename instead of replacing a folder.") }
                     _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
                 } else { try FileManager.default.moveItem(at: staged, to: destination) }
             }
-            if let authorizeCommit { try await authorizeCommit(commit) } else { try commit() }
+            if let authorizeCommit { try await authorizeCommit(commit) } else { try commit(destination) }
         } catch is CancellationError { throw CancellationError() }
         catch let error as ChatCryptoError { throw error }
         catch let error as ChatTransferError { throw error }
@@ -431,7 +447,9 @@ extension ChatAPIClient {
             let post:ChatPost
             if let body {
                 let network = attachmentNetwork(totalLimit: Self.wholeFileLimit);defer { network.invalidateAndCancel() }
-                let (bytes,response) = try await network.upload(for:request,fromFile:body)
+                let trace = ChatRequestTrace.current,probe = ChatRequestTrace.Probe(),bytes:Data,response:URLResponse
+                do { (bytes,response) = try await network.upload(for:request,fromFile:body,delegate:probe);trace?.note(sent:true) }
+                catch { trace?.note(sent:probe.mayHaveSent(error));throw error }
                 guard let response = response as? HTTPURLResponse,response.statusCode == 200 else { throw ChatPollCreationFailure.uncertain }
                 struct Envelope:Decodable { struct Failure:Decodable { let code:Int };let success:Bool;let data:ChatPost?;let error:Failure? }
                 guard let result = try? JSONDecoder().decode(Envelope.self,from:bytes) else { throw ChatPollCreationFailure.uncertain }

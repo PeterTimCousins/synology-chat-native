@@ -11,7 +11,7 @@ struct NativeFileAttachmentPresentation {
         let ext = (filename as NSString).pathExtension.lowercased()
         if isImage {
             symbol = "photo";typeLabel = "Image"
-        } else if let kind = documentKind ?? NativeDocumentKind.forFilename(filename) {
+        } else if let kind = documentKind ?? (ext == "ts" ? nil : NativeDocumentKind.forFilename(filename)) {
             switch kind {
             case .pdf: symbol = "doc.richtext";typeLabel = "PDF document"
             case .text: symbol = "doc.text";typeLabel = "Text document"
