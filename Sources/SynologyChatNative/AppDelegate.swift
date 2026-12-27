@@ -95,12 +95,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     #if DEBUG
     @IBAction func openEncryptedUIFixture(_ sender: Any?) { NativeEncryptedUIFixture.present() }
-    @IBAction func stageSyntheticMedia(_ sender:Any?) { nativePreviewWindowController?.stageSyntheticMedia() }
-    @IBAction func stageSyntheticAnimatedImage(_ sender:Any?) { nativePreviewWindowController?.stageSyntheticAnimatedImage() }
-    @IBAction func stageSyntheticDocument(_ sender:Any?) { nativePreviewWindowController?.stageSyntheticDocument() }
-    @IBAction func reviewSyntheticPastedImage(_ sender:Any?) { nativePreviewWindowController?.reviewSyntheticComposerInput(image:true) }
-    @IBAction func reviewSyntheticDroppedFiles(_ sender:Any?) { nativePreviewWindowController?.reviewSyntheticComposerInput(image:false) }
-    @IBAction func stageSyntheticAttachmentBatch(_ sender: Any?) { nativePreviewWindowController?.stageSyntheticAttachmentBatch() }
     @IBAction func openReadStatusFixture(_ sender: Any?) { NativeReadStatusFixture.present() }
     @IBAction func openArchiveFixture(_ sender:Any?) { NativeArchiveUIFixture.present() }
     @IBAction func openChannelRecoveryFixture(_ sender:Any?) { NativeArchiveUIFixture.present(recovery:true) }

@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum NativeChannelGuestsFixture {
     private static var controller: NativeGuestsFixtureWindow?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             controller?.close()
             NativeGuestsFixtureProtocol.guests = NativeGuestsFixtureProtocol.initialGuests

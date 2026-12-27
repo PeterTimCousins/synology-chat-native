@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum NativePollRecoveryFixture {
     private static var controller:Controller?
     static func present() {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else { return }
         controller?.close()
         Task {
             let directory = URL(fileURLWithPath:"/private/tmp/native-channel-invitation-fixture.poll-recovery-"+UUID().uuidString)

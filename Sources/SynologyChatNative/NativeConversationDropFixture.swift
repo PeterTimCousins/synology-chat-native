@@ -78,7 +78,7 @@ import UniformTypeIdentifiers
         }
     }
     static func present(inThread:Bool = false) {
-        guard Bundle.main.bundleIdentifier == bundleID || (NativeChatAppConfiguration.standalone && NativeChatAppConfiguration.allowsOfficialSessionImport) else { return }
+        guard Bundle.main.bundleIdentifier == bundleID || (NativeChatAppConfiguration.standalone && NativeChatAppConfiguration.allowsFixtures) else { return }
         calibrationWindow?.close();calibrationWindow = nil;controller?.close()
         do {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("native-conversation-drop-"+UUID().uuidString)

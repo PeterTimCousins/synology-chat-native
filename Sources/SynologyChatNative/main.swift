@@ -2,39 +2,6 @@ import AppKit
 import Foundation
 
 #if DEBUG
-if let check = CommandLine.arguments.dropFirst().first(where: {
-    ["--native-own-threads-read-check", "--native-own-reminder-read-check", "--native-own-archive-read-check", "--native-own-typing-check", "--native-own-history-read-check"].contains($0)
-}) {
-    guard NativeChatAppConfiguration.allowsPrivateSignInFile else { exit(2) }
-    DispatchQueue.global().asyncAfter(deadline:.now()+90) { exit(2) }
-    Task { @MainActor in
-        let passed: Bool
-        switch check {
-        case "--native-own-threads-read-check": passed = await ChatOwnReadProbe.checkThreads()
-        case "--native-own-reminder-read-check": passed = await ChatOwnReadProbe.checkReminder()
-        case "--native-own-typing-check": passed = await ChatOwnReadProbe.checkTyping()
-        case "--native-own-history-read-check": passed = await ChatOwnHistoryReadProbe.run()
-        default: passed = await ChatOwnReadProbe.checkArchive()
-        }
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of:"--native-own-send-live-probe") {
-    guard CommandLine.arguments.indices.contains(index+1),NativeChatAppConfiguration.allowsPrivateSignInFile else { exit(2) }
-    let receipt = URL(fileURLWithPath:CommandLine.arguments[index+1])
-    DispatchQueue.global().asyncAfter(deadline:.now()+150) { exit(2) }
-    let application = NSApplication.shared;application.setActivationPolicy(.prohibited)
-    Task { @MainActor in exit(await ChatOwnSendLiveProbe.run(receipt:receipt) ? 0 : 1) };application.run();exit(1)
-}
-if let index = CommandLine.arguments.firstIndex(of:"--native-own-edit-live-probe") {
-    guard CommandLine.arguments.indices.contains(index+1),CommandLine.arguments.contains("--disable-native-read-state") else { exit(2) }
-    let receipt = URL(fileURLWithPath:CommandLine.arguments[index+1])
-    guard !FileManager.default.fileExists(atPath:receipt.path) else { exit(2) }
-    DispatchQueue.global().asyncAfter(deadline:.now()+120) { exit(2) }
-    let application = NSApplication.shared;application.setActivationPolicy(.prohibited)
-    Task { @MainActor in exit(await ChatOwnEditLiveProbe.run(receipt:receipt) ? 0 : 1) };application.run();exit(1)
-}
 if let index = CommandLine.arguments.firstIndex(of:"--native-virtual-thread-editor-render") {
     guard CommandLine.arguments.indices.contains(index+1) else { exit(2) }
     let directory = URL(fileURLWithPath:CommandLine.arguments[index+1],isDirectory:true)
@@ -342,11 +309,6 @@ if Bundle.main.bundleIdentifier == "com.costwisegroup.synology-chat-native.slash
     exit(0)
 }
 
-if let index = CommandLine.arguments.firstIndex(of:"--native-inline-image-contract"), CommandLine.arguments.indices.contains(index+1) {
-    let receipt = URL(fileURLWithPath:CommandLine.arguments[index+1])
-    Task { @MainActor in exit(await ChatInlineImageContractProbe.run(receipt:receipt) ? 0 : 1) }
-    dispatchMain()
-}
 if Bundle.main.bundleIdentifier == "com.costwisegroup.synology-chat-native.channel-settings-fixture" {
     MainActor.assumeIsolated { NativeChannelSettingsUIFixture.run() }
     exit(0)
@@ -376,138 +338,7 @@ if let index = CommandLine.arguments.firstIndex(where: { ["--native-inline-audio
     fixtureApp.run()
     exit(1)
 }
-if let index = CommandLine.arguments.firstIndex(of: "--native-media-stream-probe"), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    Task { exit(await ChatMediaStreamingProbe.run(receipt: receipt) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of: "--native-media-range-probe"), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    Task { exit(await ChatMediaRangeProbe.run(receipt: receipt) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of: "--native-appearance-roundtrip"), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    Task { exit(await ChatAppearanceRoundTripProbe.run(receipt: receipt) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of: "--native-appearance-contract-probe"), CommandLine.arguments.indices.contains(index + 1) {
-    let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
-    Task { exit(await ChatAppearanceContractProbe.run(directory: directory) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(where: { ["--native-administrator-contract", "--native-administrator-verified"].contains($0) }), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    Task { exit(await ChatAdministratorContractProbe.run(receipt: receipt, verifyProduction: CommandLine.arguments[index] == "--native-administrator-verified") ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of: "--native-peter-check"), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    let send = CommandLine.arguments.contains("--send-one-peter-test")
-    let replyIndex = CommandLine.arguments.firstIndex(of: "--verify-peter-reply")
-    let reply = replyIndex.flatMap { CommandLine.arguments.indices.contains($0 + 1) ? CommandLine.arguments[$0 + 1] : nil }
-    Task { exit(await ChatPeterInteroperabilityProbe.run(receipt: receipt, send: send, expectedReply: reply) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(where:{["--native-reminder-delivery-probe","--native-reminder-cleanup-probe"].contains($0)}),CommandLine.arguments.indices.contains(index+1) {
-    let receipt = URL(fileURLWithPath:CommandLine.arguments[index+1]),cleanup = CommandLine.arguments[index] == "--native-reminder-cleanup-probe"
-    Task { @MainActor in exit(await ChatReminderDeliveryProbe.run(receiptURL:receipt,cleanup:cleanup) ? 0 : 1) }
-    dispatchMain()
-}
-if let index = CommandLine.arguments.firstIndex(of:"--native-collection-recovery-probe"), CommandLine.arguments.indices.contains(index + 1) {
-    let receipt = URL(fileURLWithPath:CommandLine.arguments[index + 1])
-    Task { @MainActor in exit(await ChatCollectionRecoveryProbe.run(receiptURL:receipt) ? 0 : 1) }
-    dispatchMain()
-}
-if CommandLine.arguments.contains("--native-upload-cancel-probe") {
-    Task { @MainActor in exit(await ChatUploadCancellationProbe.run() ? 0 : 1) }
-    dispatchMain()
-}
-if CommandLine.arguments.contains("--native-conversation-probe") {
-    Task { exit(await ChatConversationProbe.run() ? 0 : 1) }
-    dispatchMain()
-}
-if CommandLine.arguments.contains("--native-message-gap-probe") {
-    Task { @MainActor in exit(await ChatMessageGapProbe.run() ? 0 : 1) }
-    dispatchMain()
-}
-if CommandLine.arguments.contains("--native-quickconnect-probe") {
-    guard let index = CommandLine.arguments.firstIndex(of: "--quickconnect-id"), index + 1 < CommandLine.arguments.count else {
-        print("Supply --quickconnect-id ID for this read-only probe."); exit(1)
-    }
-    let id = CommandLine.arguments[index + 1]
-    Task { exit(await ChatQuickConnectProbe.run(id: id) ? 0 : 1) }
-    dispatchMain()
-}
 
-if CommandLine.arguments.contains("--native-feature-probe") {
-    Task {
-        let passed = await ChatReadOnlyFeatureProbe.run()
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-
-if CommandLine.arguments.contains("--native-attachment-probe") {
-    Task {
-        let passed = await ChatAttachmentProbe.run(inThread: CommandLine.arguments.contains("--thread-attachment"))
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-
-if CommandLine.arguments.contains("--native-read-state-probe") {
-    Task { @MainActor in
-        let passed = await ChatReadStateProbe.run()
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-
-if CommandLine.arguments.contains("--native-thread-probe") {
-    Task { @MainActor in
-        let passed = await ChatThreadProbe.run(create: CommandLine.arguments.contains("--send-test-to-peter"))
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-
-if CommandLine.arguments.contains("--native-live-probe") {
-    Task { @MainActor in
-        let passed = await ChatLiveProbe.run(sendTest: CommandLine.arguments.contains("--send-test-to-peter"))
-        exit(passed ? 0 : 1)
-    }
-    dispatchMain()
-}
-
-// Development probe reports counts only and never prints URLs, tokens or message contents.
-if CommandLine.arguments.contains("--native-api-probe") {
-    Task {
-        do {
-            let imported = try OfficialChatSessionLoader.load()
-            let client = try ChatAPIClient(session: imported.session)
-            try await client.discover()
-            print("API discovery verified.")
-            let users = try await client.users()
-            print("User decoding verified.")
-            let channels = try await client.channels()
-            print("Channel decoding verified.")
-            print("Native unread badge count: \(channels.reduce(0) { min(9999, $0 + $1.badgeUnreadCount) })")
-            var postCount = 0
-            if let channel = channels.first(where: { !$0.encrypted }) {
-                postCount = try await client.posts(channelID: channel.id).count
-                print("History decoding verified.")
-                _ = try await client.members(channelID: channel.id)
-            }
-            print("Native API verified: \(channels.count) channels, \(users.count) users, \(postCount) posts in first unencrypted channel.")
-            exit(0)
-        } catch {
-            print((error as? LocalizedError)?.errorDescription ?? "Native API probe failed.")
-            exit(1)
-        }
-    }
-    dispatchMain()
-}
 #endif
 
 let app = NSApplication.shared

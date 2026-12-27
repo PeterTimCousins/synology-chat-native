@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor enum NativeArchiveUIFixture {
     private static var controller:ArchiveFixtureWindow?
     static func present(recovery:Bool = false) {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             do {
                 controller?.close()

@@ -18,9 +18,6 @@ cp "$ROOT/packaging/PreviewAppIcon.icns" "$STAGING/Contents/Resources/PreviewApp
 python3 "$ROOT/scripts/copy-native-localizations.py" --build-directory "$ROOT/.build/debug" --resources "$STAGING/Contents/Resources" --info-plist "$STAGING/Contents/Info.plist"
 codesign --force --sign - "$STAGING"
 codesign --verify --deep --strict "$STAGING"
-if [[ -e "$APP" ]]; then
-    HISTORY="$(mktemp -d "$ROOT/build/fixtures/retained-channel-settings.XXXXXX")"
-    mv "$APP" "$HISTORY/Channel Settings Test.app"
-fi
+rm -rf -- "$APP"
 mv "$STAGING" "$APP"
 printf '%s\n' "$APP"

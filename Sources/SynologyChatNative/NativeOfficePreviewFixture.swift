@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor enum NativeOfficePreviewFixture {
     private static var controller: NativeOfficeFixtureWindow?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             controller?.close()
             do {

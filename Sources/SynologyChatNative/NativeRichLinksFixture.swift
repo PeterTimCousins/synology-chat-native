@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor enum NativeRichLinksFixture {
     private static var controller: NSWindowController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             do {
                 let model = try await makeModel()

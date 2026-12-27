@@ -89,11 +89,8 @@ PY
 python3 "$ROOT/scripts/copy-native-localizations.py" --build-directory "$ROOT/.build/debug" --resources "$STAGING/Contents/Resources" --info-plist "$STAGING/Contents/Info.plist"
 codesign --force --sign - "$STAGING"
 codesign --verify --deep --strict "$STAGING"
-if [[ -e "$APP" && -e "$PREVIOUS" ]]; then
-    mkdir -p "$ROOT/build/package-history"
-    HISTORY="$(mktemp -d "$ROOT/build/package-history/retained-preview-checks.XXXXXX")"
-    mv "$PREVIOUS" "$HISTORY/$(basename "$APP")"
-fi
+rm -rf -- "$PREVIOUS"
 if [[ -e "$APP" ]]; then mv "$APP" "$PREVIOUS";MOVED=1;fi
 mv "$STAGING" "$APP"
+rm -rf -- "$PREVIOUS"
 printf '%s\n' "$APP"

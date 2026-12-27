@@ -48,7 +48,6 @@ private struct NativeSignInView: View {
     /// Offered only when there is a session to continue.
     @State private var lastSession: ChatAccount?
     @State private var error: String?
-    @State private var showPrivateSignIn = false
     private var working: Bool { authenticationTask != nil || mutating || savedSignIn.working }
     private var identity: ChatSignInIdentity { .init(address: address, username: username, asGuest: asGuest) }
     private var requiresOTP: Bool { challenge?.identity == identity }
@@ -110,9 +109,7 @@ private struct NativeSignInView: View {
                 }
                 if allowsSavedSignIn {
                     Toggle("Keep me signed in on this Mac", isOn: $remember)
-                    Text(NativeChatAppConfiguration.allowsPrivateSignInFile
-                         ? "You stay signed in until you sign out. Private local sign-in uses the separate file you control."
-                         : "You stay signed in until you sign out. Your password and verification codes are never saved.")
+                    Text("You stay signed in until you sign out. Your password and verification codes are never saved.")
                         .font(.nativeDetail).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                     if lastSession != nil { Button("Forget last session") {
                         guard !working else { return }
@@ -141,10 +138,6 @@ private struct NativeSignInView: View {
                 }
             }.disabled(working)
             if let error { Text(error).foregroundColor(NativeChatColors.warning).font(.nativeInterface).fixedSize(horizontal: false, vertical: true) }
-            if allowsSavedSignIn, NativeChatAppConfiguration.allowsPrivateSignInFile {
-                Button("Use private local sign-in file…") { showPrivateSignIn = true }
-                    .disabled(working).buttonStyle(NativeLinkButtonStyle())
-            }
             HStack {
                 if allowsSavedSignIn, let lastSession, presentation.refused.map({ ChatAccountKeychain.matchesSession(lastSession, $0) }) != true {
                     Button(savedSignIn.working ? NativeLocalizedStrings.text("Restoring sign-in…") : NativeLocalizedStrings.object("Continue as %@", lastSession.username)) {
@@ -195,13 +188,7 @@ private struct NativeSignInView: View {
             .task { if allowsSavedSignIn { lastSession = try? await ChatAccountKeychain.loadAsync() } }
             .onDisappear { retireSignIn() }
             .onReceive(NotificationCenter.default.publisher(for: NativeApplicationQuit.confirmedNotification)) { _ in
-                retireSignIn(); showPrivateSignIn = false; dismiss()
-            }
-            .sheet(isPresented: $showPrivateSignIn) {
-                NativePrivateSignInView { account, warning in
-                    guard isCurrent() else { return }
-                    await onSignIn(account, warning)
-                }
+                retireSignIn(); dismiss()
             }
     }
 

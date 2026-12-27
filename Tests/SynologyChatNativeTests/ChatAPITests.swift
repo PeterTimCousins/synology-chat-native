@@ -334,14 +334,6 @@ final class ChatAPITests: XCTestCase {
         XCTAssertEqual(users[0].displayName, "Synthetic Bot")
     }
 
-    func testInvalidSessionImportDoesNotExposePayload() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: file) }
-        try "{\"type\":\"session\",\"data\":\"invalid-session-secret\"}\n".write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertThrowsError(try OfficialChatSessionLoader.load(from: file)) { error in
-            XCTAssertFalse(error.localizedDescription.contains("invalid-session-secret"))
-        }
-    }
 }
 
 private final class ChatResponseStub: URLProtocol {

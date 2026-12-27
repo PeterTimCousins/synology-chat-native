@@ -42,15 +42,12 @@ python3 "$ROOT/scripts/copy-native-localizations.py" --build-directory "$ROOT/.b
 IDENTITY="${CHAT_NATIVE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: / { print $2; exit }' || true)}"
 codesign --force --sign "${IDENTITY:--}" "$STAGING"
 codesign --verify --strict "$STAGING"
-# Retain older builds only after the replacement is fully built and verified.
-if [[ -e "$APP_DIR" && -e "$PREVIOUS" ]]; then
-    mkdir -p "$ROOT/build/package-history"
-    HISTORY_DIR="$(mktemp -d "$ROOT/build/package-history/retained-build.XXXXXX")"
-    mv "$PREVIOUS" "$HISTORY_DIR/$(basename "$APP_DIR")"
-fi
+# The current copy goes only after the new one is built, verified and in place. Older versions are in the Git history.
 if [[ -e "$APP_DIR" ]]; then
+    rm -rf -- "$PREVIOUS"
     mv "$APP_DIR" "$PREVIOUS"
     MOVED_PREVIOUS=1
 fi
 mv "$STAGING" "$APP_DIR"
+rm -rf -- "$PREVIOUS"
 printf '%s\n' "$APP_DIR"

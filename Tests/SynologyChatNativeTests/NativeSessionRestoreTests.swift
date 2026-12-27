@@ -159,15 +159,12 @@ import XCTest
         server.unreachable = true
         let model = model()
         // The wait continues from the Keychain after the sign-in window closes, so only a sign-in saved there may start one.
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        for storage in [ChatAccount.SessionStorage.memory, .privateFile(file)] {
-            var temporary = SessionTestServer.account()
-            temporary.sessionStorage = storage
-            await model.signIn(using: temporary, warning: nil)
-            try await server.settle()
-            XCTAssertFalse(model.waitingForServer)
-            XCTAssertNotNil(model.error)
-        }
+        var temporary = SessionTestServer.account()
+        temporary.sessionStorage = .memory
+        await model.signIn(using: temporary, warning: nil)
+        try await server.settle()
+        XCTAssertFalse(model.waitingForServer)
+        XCTAssertNotNil(model.error)
 
         var kept = SessionTestServer.account()
         kept.sessionStorage = .keychain

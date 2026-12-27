@@ -8,7 +8,7 @@ import SwiftUI
     private static var retained:Delegate?
     private static var previewController:PreviewController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             previewController?.close()
             do {

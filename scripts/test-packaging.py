@@ -58,14 +58,11 @@ class PackagingTests(unittest.TestCase):
             if failure in ("build", "sign"):
                 self.assertEqual((app / "preserved-marker").read_text(), "current")
                 self.assertEqual((previous / "preserved-marker").read_text(), "older")
-                self.assertFalse((root / "build/package-history").exists())
             else:
-                retained = list((root / "build/package-history").glob("*/*.app/preserved-marker"))
-                self.assertEqual([path.read_text() for path in retained], ["older"])
+                self.assertFalse(previous.exists(), "No old copy is left behind")
                 if failure == "install":
                     self.assertEqual((app / "preserved-marker").read_text(), "current", "Failed install must restore current app")
                 else:
-                    self.assertEqual((previous / "preserved-marker").read_text(), "current")
                     self.assertEqual((app / "Contents/MacOS/SynologyChatNative").read_text(), "synthetic")
                     manifest = plistlib.loads((app / "Contents/Info.plist").read_bytes())
                     self.assertEqual(manifest["CFBundleIdentifier"], "com.costwisegroup.synology-chat-native.api")
@@ -74,9 +71,10 @@ class PackagingTests(unittest.TestCase):
                     self.assertEqual((app / "Contents/Resources/NativeAppIcon.icns").read_bytes(), (root / "packaging/NativeAppIcon.icns").read_bytes())
                     for key in ("NSAppTransportSecurity", "NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
                         self.assertNotIn(key, manifest)
+            self.assertFalse((root / "build/package-history").exists())
             self.assertFalse(list((root / "build").glob("*-package.*")), "Private staging should be cleaned")
 
-    def testSuccessfulReplacementRetainsBothEarlierBuilds(self):
+    def testSuccessfulReplacementLeavesOnlyTheNewApp(self):
         for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script)
@@ -91,7 +89,7 @@ class PackagingTests(unittest.TestCase):
             with self.subTest(script=script):
                 self.run_case(script, "sign")
 
-    def testInstallFailureRestoresCurrentAppAndRetainsOlderBuild(self):
+    def testInstallFailureRestoresCurrentApp(self):
         for script in ("package-api-app.sh",):
             with self.subTest(script=script):
                 self.run_case(script, "install")
@@ -118,9 +116,11 @@ class PackagingTests(unittest.TestCase):
                 path = tools / name
                 path.write_text(content)
                 path.chmod(0o755)
-            result = subprocess.run(["bash", "scripts/package-native-preview.sh"], cwd=root,
-                env={**os.environ, "PATH": str(tools) + ":" + os.environ["PATH"]}, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            for _ in range(2):
+                result = subprocess.run(["bash", "scripts/package-native-preview.sh"], cwd=root,
+                    env={**os.environ, "PATH": str(tools) + ":" + os.environ["PATH"]}, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertEqual([path.name for path in (root / "build").iterdir()], ["Synology Chat API Preview.app"], "A rebuild leaves one copy")
             manifest = plistlib.loads((root / "build/Synology Chat API Preview.app/Contents/Info.plist").read_bytes())
             self.assertEqual(manifest["CFBundleIdentifier"], "com.costwisegroup.synology-chat-native.api-preview")
             self.assertEqual(manifest["CFBundleDisplayName"], "Chat Native Preview")

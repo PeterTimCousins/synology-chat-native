@@ -10,7 +10,7 @@ import SwiftUI
         window.setContentSize(NSSize(width: compact ? 800 : 1140, height: compact ? 600 : 790))
     }
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             do {
                 controller?.close()

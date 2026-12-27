@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum NativeDriveFilesFixture {
     private static var controller:NSWindowController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else {return}
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else {return}
         Task {
             controller?.close()
             let model = NativeChatPreviewModel(restoreNotificationPreference:false,makeClient:{session in let c = URLSessionConfiguration.ephemeral;c.protocolClasses = [DriveFilesFixtureProtocol.self];return try ChatAPIClient(session:session,network:URLSession(configuration:c))})

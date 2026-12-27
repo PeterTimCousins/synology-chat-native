@@ -20,9 +20,6 @@ printf '%s\n' "$FIXTURE_DATA" > "$STAGING/Contents/Resources/FixtureRecoveryDire
 python3 "$ROOT/scripts/copy-native-localizations.py" --build-directory "$ROOT/.build/debug" --resources "$STAGING/Contents/Resources" --info-plist "$STAGING/Contents/Info.plist"
 codesign --force --sign - "$STAGING"
 codesign --verify --deep --strict "$STAGING"
-if [[ -e "$APP" ]]; then
-    HISTORY="$(mktemp -d "$ROOT/build/fixtures/retained-bot-action.XXXXXX")"
-    mv "$APP" "$HISTORY/Bot Action Recovery Test.app"
-fi
+rm -rf -- "$APP"
 mv "$STAGING" "$APP"
 printf '%s\n' "$APP"

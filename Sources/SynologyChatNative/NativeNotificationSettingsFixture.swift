@@ -281,7 +281,7 @@ import SwiftUI
         return value
     }
     static func present(presence:Bool = false,profile:Bool = false,photo:Bool = false,devices:Bool = false,regional:Bool = false,launcher:Bool = false) {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             controller?.close();reset()
             guard let model = try? await makeModel() else { NSSound.beep();return }

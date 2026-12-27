@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum NativeScreenshotFixture {
     private static var controller:ScreenshotFixtureController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else {return}
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else {return}
         controller?.close()
         let model = NativeChatPreviewModel(restoreNotificationPreference:false)
         guard let channel = try? JSONDecoder().decode(ChatChannel.self,from:Data(#"{"channel_id":93,"name":"Peter","type":"anonymous","encrypted":false,"unread":0}"#.utf8)) else {return}

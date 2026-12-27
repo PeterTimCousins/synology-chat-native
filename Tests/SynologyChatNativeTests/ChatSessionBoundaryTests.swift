@@ -225,50 +225,6 @@ final class ChatSessionBoundaryTests: XCTestCase {
         }
     }
 
-    func testPrivateLogoutOnlyRetiresItsOwnSessionFile() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("private-session.json")
-        let credentials = try NativePrivateSignInFile.decode(Data(#"{"server":"https://synthetic.test","username":"old","password":"fixture"}"#.utf8))
-        func seed(_ sid: String) async throws -> ChatAccount {
-            try await NativePrivateSignInSession.signIn(credentials, otp: "fixture", file: file, authenticate: { _, _ in
-                ChatAccount(session: .init(baseURL: URL(string: "https://synthetic.test")!, sid: sid, synoToken: "fixture-token"),
-                            username: "old", importedFromOfficialApp: false)
-            }).account
-        }
-        for (reused, replaced, code) in [(false, false, 0), (true, false, 119), (true, true, 0), (false, false, 105)] {
-            let fresh = try await seed("old")
-            let active: ChatAccount
-            if reused {
-                active = try await NativePrivateSignInSession.signIn(credentials, otp: "", file: file, validate: { _ in }, authenticate: { _, _ in
-                    XCTFail("Expected the stored session"); return fresh
-                }).account
-            } else { active = fresh }
-            SessionBoundaryStub.route = { $0.standardResponse() }
-            let model = model()
-            await model.connect(using: active)
-            await model.connect()
-            XCTAssertTrue(model.canRevokeSession)
-            if replaced { _ = try await seed("new") }
-            let before = try Data(contentsOf: file)
-            var logouts = 0, keychainReads = 0
-            SessionBoundaryStub.route = { request in
-                guard request.api == "SYNO.API.Auth" else { request.standardResponse(); return }
-                XCTAssertEqual(request.method, "logout")
-                logouts += 1
-                request.respond(code == 0 ? #"{"success":true}"# : #"{"success":false,"error":{"code":\#(code)}}"#)
-            }
-            await model.signOutNativeSession { _ in keychainReads += 1 }
-            XCTAssertEqual(logouts, 1)
-            XCTAssertEqual(keychainReads, 0, "The private route must not consult Keychain")
-            XCTAssertEqual(model.connected, code == 105)
-            if replaced || code == 105 { XCTAssertEqual(try Data(contentsOf: file), before) }
-            else { XCTAssertFalse(FileManager.default.fileExists(atPath: file.path)) }
-            model.signOutLocally()
-        }
-    }
-
     func testMemoryOnlyLogoutDoesNotConsultSavedAccounts() async throws {
         var temporary = account("old")
         temporary.sessionStorage = .memory
@@ -286,24 +242,6 @@ final class ChatSessionBoundaryTests: XCTestCase {
         await model.signOutNativeSession { _ in XCTFail("Memory-only sign-out must not read Keychain") }
         XCTAssertEqual(logouts, 1)
         XCTAssertFalse(model.connected)
-    }
-
-    func testImportedOfficialSessionCannotBeRevokedByNativeSignOut() async throws {
-        SessionBoundaryStub.route = { $0.standardResponse() }
-        let model = model()
-        let source = account("borrowed")
-        let imported = ChatAccount(session: source.session, username: source.username, importedFromOfficialApp: true)
-        await model.connect(using: imported)
-        XCTAssertTrue(model.connected)
-        XCTAssertFalse(model.canRevokeSession)
-        var requests = 0
-        SessionBoundaryStub.route = { request in requests += 1; request.standardResponse() }
-        await model.signOutNativeSession()
-        XCTAssertTrue(model.connected, "Imported sessions expose local disconnect only")
-        XCTAssertEqual(requests, 0, "Native sign-out must neither revoke nor read the imported session")
-        model.signOutLocally()
-        XCTAssertFalse(model.connected)
-        XCTAssertEqual(requests, 0, "Local disconnect must leave the vendor session intact")
     }
 
     func testSignOutInvalidatesPendingBootstrapAndPreventsFurtherReads() async throws {

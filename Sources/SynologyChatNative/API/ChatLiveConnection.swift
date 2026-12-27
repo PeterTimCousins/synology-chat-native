@@ -346,11 +346,6 @@ final class ChatLiveConnection {
         return true
     }
 
-    #if DEBUG
-    /// Development probe: exercise the real reconnect loop without changing server or network settings.
-    func interruptTransportForProbe() { socket?.cancel() }
-    #endif
-
     private func startHeartbeat(_ ws: any ChatSocketTransport, interval: Int64, timeout: Int64) {
         heartbeatTask?.cancel()
         heartbeatTask = Task { [weak self, weak ws] in

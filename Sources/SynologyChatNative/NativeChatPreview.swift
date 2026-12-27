@@ -699,14 +699,9 @@ struct NativeChatPreviewView: View {
                         interruptedWait = model.stopWaitingForServer(); showSignIn()
                     }
                         .buttonStyle(NativeSendButtonStyle()).disabled(!model.waitingForServer && (model.connecting || model.restoringSavedSession))
-                    if NativeChatAppConfiguration.allowsOfficialSessionImport {
-                        Button("Use official app session") { Task { await model.connect() } }
-                            .font(.caption).disabled(model.connecting || model.restoringSavedSession)
-                    }
                 }
                 if !model.connected {
-                    Text(model.waitingForServer ? NativeLocalizedStrings.text("Waiting for your server…") :
-                        (NativeChatAppConfiguration.allowsOfficialSessionImport ? "Sign in directly, or use your current official app session while testing." : "Sign in to load your conversations."))
+                    Text(model.waitingForServer ? "Waiting for your server…" : "Sign in to load your conversations.")
                         .font(.system(size: NativeChatMetrics.detail)).foregroundColor(NativeChatColors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }.padding(.horizontal, model.connected ? 14 : 16).padding(.vertical, 12)
@@ -1274,119 +1269,6 @@ final class NativeChatPreviewWindowController: NSWindowController, NSWindowDeleg
     func windowDidBecomeKey(_ notification: Notification) { model.updateWindowVisibility(true, applicationActive: NSApp.isActive, applicationHidden: NSApp.isHidden) }
     func windowDidMiniaturize(_ notification: Notification) { model.updateWindowVisibility(false, applicationActive: NSApp.isActive, applicationHidden: NSApp.isHidden) }
     func windowDidDeminiaturize(_ notification: Notification) { model.updateWindowVisibility(true, applicationActive: NSApp.isActive, applicationHidden: NSApp.isHidden) }
-    #if DEBUG
-    func reviewSyntheticComposerInput(image:Bool) {
-        guard NativeChatAppConfiguration.allowsOfficialSessionImport,model.userID == 10,model.selection == 93,
-              model.selectedChannel?.type == "anonymous",model.attachmentBatch == nil,
-              model.threadRoot == nil || model.threadRoot?.id == 399431958735 else { return }
-        let rootID = model.threadRoot?.id
-        Task {
-            do {
-                let members = try await model.conversationMembers(channelID:93)
-                guard Set(members.map(\.id)) == Set([Int64(6),Int64(10)]),model.userID == 10,model.selection == 93,model.threadRoot?.id == rootID else { return }
-                let scope = rootID == nil ? "root" : "thread"
-                let caption = "Native " + (image ? "clipboard image" : "drop files") + " " + scope + " test — Peter."
-                let existing = rootID == nil ? model.draft : model.replyDraft
-                guard existing.isEmpty || existing == caption else { return }
-                @MainActor func findEditor(_ view:NSView) -> NativeComposerText.ComposerTextView? {
-                    if let editor = view as? NativeComposerText.ComposerTextView,editor.isEditable { return editor }
-                    for child in view.subviews { if let editor = findEditor(child) { return editor } }
-                    return nil
-                }
-                guard let content = (window?.attachedSheet ?? window)?.contentView,let editor = findEditor(content) else { return }
-                let board = NSPasteboard(name:.init("native-private-composer-test-"+UUID().uuidString))
-                defer { board.clearContents() }
-                if image { board.setData(NativeSyntheticClipboardImage.data,forType:.png) }
-                else {
-                    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("native-drop-fixture-"+UUID().uuidString)
-                    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
-                    var values:[NSPasteboardItem] = []
-                    for letter in ["a","b"] {
-                        let file = folder.appendingPathComponent("native-drop-"+scope+"-"+letter+".txt")
-                        try Data(("Synthetic native dropped file "+scope+" "+letter+". No private data.\n").utf8).write(to:file)
-                        let value = NSPasteboardItem();value.setString(file.absoluteString,forType:.fileURL);values.append(value)
-                    }
-                    board.writeObjects(values)
-                }
-                if rootID == nil { model.draft = caption } else { model.replyDraft = caption }
-                _ = editor.consumeAttachment(board)
-            } catch { model.error = "Could not prepare the synthetic composer input." }
-        }
-    }
-    func stageSyntheticMedia() {
-        guard NativeChatAppConfiguration.allowsOfficialSessionImport,model.userID == 10,model.selection == 93,
-              model.selectedChannel?.type == "anonymous",model.threadRoot == nil,model.draft.isEmpty,model.attachmentBatch == nil else { return }
-        Task {
-            do {
-                let members = try await model.conversationMembers(channelID:93)
-                guard Set(members.map(\.id)) == Set([Int64(6),Int64(10)]) else { return }
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("native-media-fixture-"+UUID().uuidString)
-                let files = try await NativeSyntheticMedia.files(in:folder)
-                guard model.userID == 10,model.selection == 93,model.threadRoot == nil,model.draft.isEmpty,model.attachmentBatch == nil else { try? FileManager.default.removeItem(at:folder);return }
-                model.draft = "Native audio playback test — Peter."
-                model.stageAttachments(files,inThread:false)
-            } catch { model.error = "Could not prepare synthetic media fixtures." }
-        }
-    }
-    func stageSyntheticAnimatedImage() {
-        guard NativeChatAppConfiguration.allowsOfficialSessionImport,model.userID == 10,model.selection == 93,model.selectedChannel?.type == "anonymous",model.threadRoot == nil,model.draft.isEmpty,model.attachmentBatch == nil else {return}
-        Task {
-            do {
-                let members = try await model.conversationMembers(channelID:93)
-                guard Set(members.map(\.id)) == Set([Int64(6),Int64(10)]),model.userID == 10,model.selection == 93,model.threadRoot == nil,model.draft.isEmpty,model.attachmentBatch == nil else {return}
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("native-animated-fixture-"+UUID().uuidString)
-                try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
-                let file = folder.appendingPathComponent("native-animated-viewer.gif")
-                try NativeSyntheticAnimatedImage.gif().write(to:file)
-                model.draft = "Native animated image viewer test — synthetic colours only."
-                model.stageAttachments([file],inThread:false)
-            } catch {model.error = "Could not prepare the synthetic animated image."}
-        }
-    }
-    func stageSyntheticDocument() {
-        guard NativeChatAppConfiguration.allowsOfficialSessionImport,model.userID == 10,model.selection == 93,
-              model.selectedChannel?.type == "anonymous",model.threadRoot == nil,model.draft.isEmpty,model.attachmentBatch == nil else { return }
-        Task {
-            do {
-                let members = try await model.conversationMembers(channelID:93)
-                guard Set(members.map(\.id)) == Set([Int64(6),Int64(10)]),model.userID == 10,model.selection == 93,model.threadRoot == nil,model.draft.isEmpty else { return }
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("native-document-fixture-"+UUID().uuidString)
-                try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
-                let file = folder.appendingPathComponent("native-document-preview.pdf")
-                try NativeSyntheticDocument.data().write(to:file)
-                model.draft = "Native PDF preview test — Peter."
-                model.stageAttachments([file],inThread:false)
-            } catch { model.error = "Could not prepare the synthetic PDF fixture." }
-        }
-    }
-    func stageSyntheticAttachmentBatch() {
-        guard NativeChatAppConfiguration.allowsOfficialSessionImport,model.userID == 10,model.selection == 93,
-              model.selectedChannel?.type == "anonymous",model.threadRoot == nil || model.threadRoot?.id == 399431958735 else { return }
-        let rootID = model.threadRoot?.id
-        Task {
-            do {
-                let members = try await model.conversationMembers(channelID:93)
-                guard Set(members.map(\.id)) == Set([Int64(6),Int64(10)]),model.userID == 10,model.selection == 93,model.threadRoot?.id == rootID else { return }
-                let scope = rootID == nil ? "root" : (model.threadViewingContext ? "thread-context" : "thread")
-                let captionScope = scope.replacingOccurrences(of:"-",with:" ")
-                let caption = rootID == nil ? model.draft : model.replyDraft
-                guard caption.isEmpty || caption.hasPrefix("Native multi " + captionScope + " test — ") else { return }
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("synology-native-multi-fixture-"+UUID().uuidString)
-                try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
-                let files = try ["a","b"].map { letter -> URL in
-                    let file = folder.appendingPathComponent("native-multi-"+scope+"-"+letter+".txt")
-                    try Data(("Synthetic native multi-file "+scope+" "+letter+" fixture. No private data.\n").utf8).write(to:file)
-                    return file
-                }
-                if caption.isEmpty {
-                    if rootID == nil { model.draft = "Native multi root test — first file." }
-                    else { model.replyDraft = "Native multi " + captionScope + " test — first file." }
-                }
-                model.stageAttachments(files,inThread:rootID != nil)
-            } catch { model.error = "Could not stage the synthetic attachment fixture." }
-        }
-    }
-    #endif
     func setCompactSize(_ compact: Bool) {
         guard !isNativeFullScreen else { return }
         let size = compact ? NSSize(width: 820, height: 600) : NSSize(width: 1120, height: 780)

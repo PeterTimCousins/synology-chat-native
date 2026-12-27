@@ -369,25 +369,6 @@ final class ChatSignInParityTests: XCTestCase {
             authentication: ChatAuthentication()).frame(width: 384).padding(28), name: "sign-in-code-step", width: 440, height: 200)
     }
 
-    func testPrivateSignInAcceptsADiscoveredPortButNoOther() async throws {
-        func accepts(_ typed: String, _ actual: String) async throws -> Bool {
-            let credentials = try NativePrivateSignInFile.decode(JSONSerialization.data(withJSONObject: ["server": typed, "username": "u", "password": "p"]))
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            defer { try? FileManager.default.removeItem(at: folder) }
-            do {
-                _ = try await NativePrivateSignInSession.signIn(credentials, otp: "", file: folder.appendingPathComponent("session.json"), authenticate: { _, _ in
-                    .init(session: .init(baseURL: URL(string: actual)!, sid: "s", synoToken: ""), username: "u", importedFromOfficialApp: false)
-                })
-                return true
-            } catch ChatSignInError.response { return false }
-        }
-        for (typed, actual, expected) in [("https://nas.test", "https://nas.test:5001", true), ("https://nas.test", "https://nas.test", true),
-                                          ("https://nas.test", "https://nas.test:8443", false), ("https://nas.test:443", "https://nas.test:5001", false)] {
-            let accepted = try await accepts(typed, actual)
-            XCTAssertEqual(accepted, expected, typed + " " + actual)
-        }
-    }
 }
 
 private final class MemoryTrust: ChatDeviceTrustStore, @unchecked Sendable {

@@ -3,7 +3,7 @@ import Security
 
 struct ChatAccount: Codable {
     enum SessionStorage: Equatable {
-        case keychain, memory, privateFile(URL)
+        case keychain, memory
     }
     // The sign-in route determines storage. Persisted data cannot choose a cleanup path.
     private enum CodingKeys: String, CodingKey {
@@ -88,17 +88,12 @@ enum ChatSignInError: LocalizedError {
     }
 }
 
-/// Production connections use only the native client's own account. The explicit
-/// development import path must never become a fallback for a release build.
+/// The app connects with its own sign-in only. An early test version could borrow the official app's session,
+/// so a saved account that is marked that way is refused.
 enum ChatConnectionAccount {
-    static func select(supplied: ChatAccount?, current: ChatAccount?, allowOfficialImport: Bool,
-                       loadOfficial: () throws -> ChatAccount = { try OfficialChatSessionLoader.load() }) throws -> ChatAccount {
-        if let account = supplied ?? current {
-            guard allowOfficialImport || !account.importedFromOfficialApp else { throw ChatSignInError.sessionRequired }
-            return account
-        }
-        guard allowOfficialImport else { throw ChatSignInError.sessionRequired }
-        return try loadOfficial()
+    static func select(supplied: ChatAccount?, current: ChatAccount?) throws -> ChatAccount {
+        guard let account = supplied ?? current, !account.importedFromOfficialApp else { throw ChatSignInError.sessionRequired }
+        return account
     }
 }
 

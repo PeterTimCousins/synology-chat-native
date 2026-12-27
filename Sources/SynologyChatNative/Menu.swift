@@ -140,16 +140,7 @@ enum MenuBuilder {
             action: #selector(AppDelegate.openNativePreview(_:)), keyEquivalent: "")
         nativeItem.target = delegate
         #if DEBUG
-        if NativeChatAppConfiguration.standalone && NativeChatAppConfiguration.allowsOfficialSessionImport {
-            developerMenu.addItem(withTitle:"Stage Synthetic Media",action:#selector(AppDelegate.stageSyntheticMedia(_:)),keyEquivalent:"").target = delegate
-            developerMenu.addItem(withTitle:"Stage Synthetic Animated Image",action:#selector(AppDelegate.stageSyntheticAnimatedImage(_:)),keyEquivalent:"").target = delegate
-            developerMenu.addItem(withTitle:"Stage Synthetic PDF",action:#selector(AppDelegate.stageSyntheticDocument(_:)),keyEquivalent:"").target = delegate
-            developerMenu.addItem(withTitle:"Review Synthetic Pasted Image",
-                action:#selector(AppDelegate.reviewSyntheticPastedImage(_:)),keyEquivalent:"").target = delegate
-            developerMenu.addItem(withTitle:"Review Synthetic Dropped Files",
-                action:#selector(AppDelegate.reviewSyntheticDroppedFiles(_:)),keyEquivalent:"").target = delegate
-            developerMenu.addItem(withTitle:"Stage Synthetic Peter Files",
-                action:#selector(AppDelegate.stageSyntheticAttachmentBatch(_:)),keyEquivalent:"").target = delegate
+        if NativeChatAppConfiguration.standalone && NativeChatAppConfiguration.allowsFixtures {
             developerMenu.addItem(withTitle:"Open Appearance Fixture", action:#selector(AppDelegate.openAppearanceFixture(_:)),keyEquivalent:"").target = delegate
             developerMenu.addItem(withTitle:"Toggle Appearance Fixture Size", action:#selector(AppDelegate.toggleAppearanceFixtureSize(_:)),keyEquivalent:"").target = delegate
             developerMenu.addItem(withTitle:"Open Read Details Fixture",

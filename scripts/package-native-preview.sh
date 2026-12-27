@@ -16,7 +16,7 @@ swift build -c "$CONFIGURATION" --disable-automatic-resolution
 mkdir -p "$ROOT/build"
 mkdir -p "$(dirname "$APP_DIR")"
 STAGING="$(mktemp -d "$ROOT/build/native-preview-package.XXXXXX")"
-PREVIOUS=""
+PREVIOUS="${APP_DIR%.app}.previous.app"
 MOVED_PREVIOUS=0
 cleanup() {
     local result=$?
@@ -43,11 +43,10 @@ IDENTITY="${CHAT_NATIVE_SIGNING_IDENTITY:-$(security find-identity -v -p codesig
 codesign --force --sign "${IDENTITY:--}" "$STAGING"
 codesign --verify --deep --strict "$STAGING"
 if [[ -e "$APP_DIR" ]]; then
-    mkdir -p "$ROOT/build/package-history"
-    HISTORY="$(mktemp -d "$ROOT/build/package-history/retained-native-preview.XXXXXX")"
-    PREVIOUS="$HISTORY/$(basename "$APP_DIR")"
+    rm -rf -- "$PREVIOUS"
     mv "$APP_DIR" "$PREVIOUS"
     MOVED_PREVIOUS=1
 fi
 mv "$STAGING" "$APP_DIR"
+rm -rf -- "$PREVIOUS"
 printf '%s\n' "$APP_DIR"

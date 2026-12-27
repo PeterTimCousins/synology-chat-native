@@ -5,7 +5,7 @@ import AppKit
 @MainActor enum NativeNASFilesFixture {
     private static var controller:NSWindowController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsOfficialSessionImport else {return}
+        guard NativeChatAppConfiguration.standalone,NativeChatAppConfiguration.allowsFixtures else {return}
         Task {
             controller?.close()
             let model = NativeChatPreviewModel(restoreNotificationPreference:false,makeClient:{session in let c = URLSessionConfiguration.ephemeral;c.protocolClasses = [NASFilesFixtureProtocol.self];return try ChatAPIClient(session:session,network:URLSession(configuration:c))})

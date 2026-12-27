@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor enum NativeBotSubscriptionsFixture {
     private static var controller: SubscriptionFixtureController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         controller?.close()
         NativeBotSubscriptionFixtureProtocol.reset(); NativeBotSubscriptionFixtureProtocol.hasChannel = false
         Task { @MainActor in

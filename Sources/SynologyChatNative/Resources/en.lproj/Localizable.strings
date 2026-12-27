@@ -957,7 +957,6 @@
 "Enter some snippet text without null characters." = "Enter some snippet text without null characters.";
 "Enter the encryption password you set in Synology Chat. Unlocking happens on this Mac; the password and unlocked keys are kept only for this app session." = "Enter the encryption password you set in Synology Chat. Unlocking happens on this Mac; the password and unlocked keys are kept only for this app session.";
 "Enter your verification code to finish signing in." = "Enter your verification code to finish signing in.";
-"Enter your verification code to finish the local sign-in." = "Enter your verification code to finish the local sign-in.";
 "Event" = "Event";
 "Event location" = "Event location";
 "Event notes" = "Event notes";
@@ -1282,7 +1281,6 @@
 "Loading stickers…" = "Loading stickers…";
 "Loading threads…" = "Loading threads…";
 "Loading…" = "Loading…";
-"Local sign-in could not connect to Synology Chat. Check the server connection and try again." = "Local sign-in could not connect to Synology Chat. Check the server connection and try again.";
 "Location" = "Location";
 "Lock encrypted conversations" = "Lock encrypted conversations";
 "Lookup unavailable" = "Lookup unavailable";
@@ -1647,7 +1645,6 @@
 "Private channel purpose" = "Private channel purpose";
 "Private channel verified" = "Private channel verified";
 "Private key saved. Keep the file somewhere private." = "Private key saved. Keep the file somewhere private.";
-"Private local sign-in" = "Private local sign-in";
 "Profile description" = "Profile description";
 "Profile photo" = "Profile photo";
 "Profile photo…" = "Profile photo…";
@@ -2053,7 +2050,6 @@
 "Sidebar preferences…" = "Sidebar preferences…";
 "Sign in" = "Sign in";
 "Sign in as a guest" = "Sign in as a guest";
-"Sign in directly, or use your current official app session while testing." = "Sign in directly, or use your current official app session while testing.";
 "Sign in to Synology Chat" = "Sign in to Synology Chat";
 "Sign in to Synology Chat to connect." = "Sign in to Synology Chat to connect.";
 "Sign in to connect directly to your server." = "Sign in to connect directly to your server.";
@@ -2068,7 +2064,6 @@
 "Sign-in was rejected by the server (%lld)." = "Sign-in was rejected by the server (%lld).";
 "Signed in, but the private session could not be saved. A later rebuild may require sign-in again." = "Signed in, but the private session could not be saved. A later rebuild may require sign-in again.";
 "Signed in, but this Mac’s trust could not be updated in Keychain. You may need a verification code again next time." = "Signed in, but this Mac’s trust could not be updated in Keychain. You may need a verification code again next time.";
-"Signing in from local file…" = "Signing in from local file…";
 "Signing in…" = "Signing in…";
 "Signing out…" = "Signing out…";
 "Size and date" = "Size and date";
@@ -2255,7 +2250,6 @@
 "The event request was sent, but its result could not be confirmed. Check Synology Calendar before creating another event from this message. This request will not be retried." = "The event request was sent, but its result could not be confirmed. Check Synology Calendar before creating another event from this message. This request will not be retried.";
 "The expiry date has not changed." = "The expiry date has not changed.";
 "The file changed or could not be read completely. Choose it again." = "The file changed or could not be read completely. Choose it again.";
-"The file contains a local plaintext password protected by owner-only permissions. Remove it when you no longer need preview sign-in." = "The file contains a local plaintext password protected by owner-only permissions. Remove it when you no longer need preview sign-in.";
 "The file or its access changed. Refresh and review it again." = "The file or its access changed. Refresh and review it again.";
 "The file or its access changed. Refresh and select it again." = "The file or its access changed. Refresh and select it again.";
 "The folder changed while loading. Refresh before continuing." = "The folder changed while loading. Refresh before continuing.";
@@ -2279,9 +2273,6 @@
 "The link would exceed the message limit. Shorten your message and review again." = "The link would exceed the message limit. Shorten your message and review again.";
 "The live connection changed. Refresh before changing the encryption password." = "The live connection changed. Refresh before changing the encryption password.";
 "The live connection changed. Refresh encryption status before continuing." = "The live connection changed. Refresh encryption status before continuing.";
-"The local sign-in changed. Start again before entering a verification code." = "The local sign-in changed. Start again before entering a verification code.";
-"The local sign-in file is invalid. Run the hidden Terminal prompt again." = "The local sign-in file is invalid. Run the hidden Terminal prompt again.";
-"The local username or password was not accepted. Update it using the hidden Terminal prompt." = "The local username or password was not accepted. Update it using the hidden Terminal prompt.";
 "The media range could not be read securely." = "The media range could not be read securely.";
 "The members above keep access. This action changes the existing conversation for everyone in it." = "The members above keep access. This action changes the existing conversation for everyone in it.";
 "The message ID returned by the server is no longer in the pending list." = "The message ID returned by the server is no longer in the pending list.";
@@ -2295,7 +2286,6 @@
 "The name preference change could not be confirmed. Refresh to check the server before saving again." = "The name preference change could not be confirmed. Refresh to check the server before saving again.";
 "The name preference changed in another client. Refresh before saving." = "The name preference changed in another client. Refresh before saving.";
 "The new passwords do not match." = "The new passwords do not match.";
-"The normal Synology session is reused across preview rebuilds. Synology can request a new verification code when that session expires or is revoked." = "The normal Synology session is reused across preview rebuilds. Synology can request a new verification code when that session expires or is revoked.";
 "The notification change could not be confirmed. Refresh to check the server before saving again." = "The notification change could not be confirmed. Refresh to check the server before saving again.";
 "The password did not unlock this PDF." = "The password did not unlock this PDF.";
 "The people in a destination changed. Refresh and review it before forwarding." = "The people in a destination changed. Refresh and review it before forwarding.";
@@ -2304,13 +2294,10 @@
 "The poll changed. Refresh before trying again." = "The poll changed. Refresh before trying again.";
 "The poll was created, but its local protection could not be cleared. Review the outcome before creating another poll." = "The poll was created, but its local protection could not be cleared. Review the outcome before creating another poll.";
 "The preference change could not be confirmed. Refresh to check the server before trying again." = "The preference change could not be confirmed. Refresh to check the server before trying again.";
-"The preview reads your local file directly. Your password is not displayed here or saved to Keychain." = "The preview reads your local file directly. Your password is not displayed here or saved to Keychain.";
 "The previous change could not be confirmed. Refresh to check the server before changing tags again." = "The previous change could not be confirmed. Refresh to check the server before changing tags again.";
 "The private channel is not yet confirmed with the requested details. Check Synology Chat; the request will not be resent." = "The private channel is not yet confirmed with the requested details. Check Synology Chat; the request will not be resent.";
 "The private channel is verified, but saved recovery state could not be updated. Resolve storage and refresh saved state before another conversion." = "The private channel is verified, but saved recovery state could not be updated. Resolve storage and refresh saved state before another conversion.";
 "The private key file could not be opened." = "The private key file could not be opened.";
-"The private local sign-in file is not ready. Run the hidden Terminal prompt first." = "The private local sign-in file is not ready. Run the hidden Terminal prompt first.";
-"The private sign-in file and its folder must belong to you and allow access only to your account." = "The private sign-in file and its folder must belong to you and allow access only to your account.";
 "The recurrence cutoff must not be before the event starts." = "The recurrence cutoff must not be before the event starts.";
 "The regional preference change could not be confirmed. Refresh before trying again." = "The regional preference change could not be confirmed. Refresh before trying again.";
 "The reminder change could not be confirmed. Refresh Reminders before trying again." = "The reminder change could not be confirmed. Refresh Reminders before trying again.";
@@ -2609,7 +2596,6 @@
 "Try again" = "Try again";
 "Try loading images again" = "Try loading images again";
 "Try loading this audio again" = "Try loading this audio again";
-"Try local sign-in" = "Try local sign-in";
 "Tuesday" = "Tuesday";
 "Turn dates into links you can use to create a calendar event." = "Turn dates into links you can use to create a calendar event.";
 "Turn off" = "Turn off";
@@ -2701,11 +2687,9 @@
 "Use from:, has:, filetype:, before:, after:, @person or #tag." = "Use from:, has:, filetype:, before:, after:, @person or #tag.";
 "Use from:, in:, has:, filetype:, before:, after:, @person or #tag." = "Use from:, in:, has:, filetype:, before:, after:, @person or #tag.";
 "Use has:file, has:vote, has:url, has:reaction, has:pin or has:bookmark. Quote the token to search it literally." = "Use has:file, has:vote, has:url, has:reaction, has:pin or has:bookmark. Quote the token to search it literally.";
-"Use official app session" = "Use official app session";
 "Use one caption for all files" = "Use one caption for all files";
 "Use only letters, numbers, hyphens and underscores in the command name." = "Use only letters, numbers, hyphens and underscores in the command name.";
 "Use private key file…" = "Use private key file…";
-"Use private local sign-in file…" = "Use private local sign-in file…";
 "Use selected file" = "Use selected file";
 "Use the YouTube controls to play. If this video cannot play here, open it on YouTube." = "Use the YouTube controls to play. If this video cannot play here, open it on YouTube.";
 "Use the display-name editor to save /nickname changes." = "Use the display-name editor to save /nickname changes.";
@@ -2781,7 +2765,6 @@
 "You must change your password. Change it in DSM, then sign in again." = "You must change your password. Change it in DSM, then sign in again.";
 "You no longer have access to Synology Chat. Contact your administrator." = "You no longer have access to Synology Chat. Contact your administrator.";
 "You stay away until you turn this off, even while using Chat. You can still send and receive messages." = "You stay away until you turn this off, even while using Chat. You can still send and receive messages.";
-"You stay signed in until you sign out. Private local sign-in uses the separate file you control." = "You stay signed in until you sign out. Private local sign-in uses the separate file you control.";
 "You stay signed in until you sign out. Your password and verification codes are never saved." = "You stay signed in until you sign out. Your password and verification codes are never saved.";
 "You were removed from the channel." = "You were removed from the channel.";
 "You were removed from “%@”." = "You were removed from “%@”.";

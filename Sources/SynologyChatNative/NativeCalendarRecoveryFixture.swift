@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor enum NativeCalendarRecoveryFixture {
     private static var controller: CalendarRecoveryWindow?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         Task {
             controller?.close()
             do {

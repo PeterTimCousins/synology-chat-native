@@ -2007,8 +2007,7 @@ final class NativeChatPreviewModel: ObservableObject {
         thumbnailCache.removeAllObjects()
         defer { if expected == connectionGeneration { connecting = false } }
         do {
-            let saved = try ChatConnectionAccount.select(supplied: supplied, current: account,
-                allowOfficialImport: NativeChatAppConfiguration.allowsOfficialSessionImport)
+            let saved = try ChatConnectionAccount.select(supplied: supplied, current: account)
             let imported: ChatAccount
             if let quick = saved.connectionAddress {
                 guard let identity = saved.serverIdentity else { throw ChatSignInError.response }
@@ -3155,9 +3154,6 @@ final class NativeChatPreviewModel: ObservableObject {
                                       removeSavedAccount: (ChatAccount) async throws -> Void) async -> SignOutOutcome {
         var warning: String?
         switch account.sessionStorage {
-        case .privateFile(let file):
-            do { try await NativePrivateSignInSession.remove(ifMatching: account, from: file) }
-            catch { warning = "Signed out, but the preview could not clear its private session file." }
         case .keychain:
             do { try await removeSavedAccount(account) }
             catch { warning = "Signed out, but your session could not be removed from this Mac. Choose “Forget last session” in the sign-in window." }
@@ -3307,8 +3303,7 @@ final class NativeChatPreviewModel: ObservableObject {
         refreshSnooze()
         readState?.stop()
         threadReadState?.stop(); threadReadState = nil
-        // The canonical Peter read-state lifecycle has been verified against the live server.
-        if !CommandLine.arguments.contains("--disable-native-read-state"), let api = client, let id = live?.connectionID {
+        if let api = client, let id = live?.connectionID {
             let state = ChatReadState(api: api, connectionID: id)
             state.onRead = { [weak self] _ in self?.refreshChannels() }
             readState = state
@@ -3337,7 +3332,6 @@ final class NativeChatPreviewModel: ObservableObject {
 
     #if DEBUG
     func suspendLiveForProbe() { live?.stop() }
-    func resumeLiveForProbe() { live?.start() }
     #endif
 
     func updateWindowVisibility(_ visible: Bool, applicationActive: Bool, applicationHidden: Bool = false) {

@@ -24,9 +24,8 @@ python3 -B scripts/test-packaging.py   # packaging tests
 ./scripts/release.sh                   # build/Chat-Native.zip, the file that goes with a release
 ```
 
-Tests use made-up servers and people. The debug build also contains checks that were written for the maintainer's own
-server and test accounts. Do not run those against your server. The debug preview can also read a sign-in file that you
-create yourself, outside this project; the released app cannot.
+Tests use made-up servers and people. The preview app has a **Developer** menu that opens made-up conversations; none of
+that is in the released app. Each script replaces its own earlier build, so only one copy of an app stays in `build/`.
 
 The pictures on the front page come from a test, so they never show real conversations:
 

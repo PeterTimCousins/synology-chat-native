@@ -8,7 +8,7 @@ import SwiftUI
 enum NativeEncryptedUIFixture {
     private static var controller: NSWindowController?
     static func present() {
-        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsOfficialSessionImport else { return }
+        guard NativeChatAppConfiguration.standalone, NativeChatAppConfiguration.allowsFixtures else { return }
         do {
             let model = try makeModel()
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),

@@ -27,11 +27,10 @@ final class NativeChatAppConfigurationTests: XCTestCase {
         }
     }
 
-    func testOfficialSessionImportIsLimitedToDebugDevelopmentApps() {
+    func testFixturesAreLimitedToDebugDevelopmentApps() {
         for id: String? in [nil, "com.costwisegroup.synology-chat-native", "com.costwisegroup.synology-chat-native.api-preview", "com.costwisegroup.synology-chat-native.api"] {
-            XCTAssertFalse(NativeChatAppConfiguration.allowsOfficialSessionImport(bundleID: id, debugBuild: false))
-            XCTAssertEqual(NativeChatAppConfiguration.allowsOfficialSessionImport(bundleID: id, debugBuild: true), id != "com.costwisegroup.synology-chat-native.api")
+            XCTAssertFalse(NativeChatAppConfiguration.allowsFixtures(bundleID: id, debugBuild: false))
+            XCTAssertEqual(NativeChatAppConfiguration.allowsFixtures(bundleID: id, debugBuild: true), id != "com.costwisegroup.synology-chat-native.api")
         }
     }
-
 }

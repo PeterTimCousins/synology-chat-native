@@ -9,7 +9,7 @@ enum NativeChatAppConfiguration {
     }
     static func automaticallyRestoresSavedSession(bundleID: String?) -> Bool {
         // Development rebuilds must not trigger protected credential prompts.
-        // The preview offers explicit saved-session and official-app-session actions.
+        // The preview offers its last session in the sign-in window instead.
         bundleID == "com.costwisegroup.synology-chat-native.api"
     }
     static var automaticallyRestoresSavedSession: Bool { automaticallyRestoresSavedSession(bundleID: Bundle.main.bundleIdentifier) }
@@ -18,13 +18,13 @@ enum NativeChatAppConfiguration {
     static func enablesNativeMessageViewport(bundleID: String?, arguments: [String]) -> Bool { isNativeClient(bundleID: bundleID, arguments: arguments) }
     static var usesNativeMessageViewport: Bool { enablesNativeMessageViewport(bundleID: Bundle.main.bundleIdentifier, arguments: CommandLine.arguments) }
     static var developmentUI: Bool { Bundle.main.bundleIdentifier != "com.costwisegroup.synology-chat-native.api" }
-    static var allowsPrivateSignInFile: Bool { Bundle.main.bundleIdentifier == "com.costwisegroup.synology-chat-native.api-preview" }
-    static func allowsOfficialSessionImport(bundleID: String?, debugBuild: Bool) -> Bool {
+    /// Made-up conversations for looking at the interface. They are not part of an optimized build.
+    static func allowsFixtures(bundleID: String?, debugBuild: Bool) -> Bool {
         debugBuild && bundleID != "com.costwisegroup.synology-chat-native.api"
     }
-    static var allowsOfficialSessionImport: Bool {
+    static var allowsFixtures: Bool {
         #if DEBUG
-        return allowsOfficialSessionImport(bundleID: Bundle.main.bundleIdentifier, debugBuild: true)
+        return allowsFixtures(bundleID: Bundle.main.bundleIdentifier, debugBuild: true)
         #else
         return false
         #endif
