@@ -5,7 +5,7 @@ struct NativeHistoryArchiveActionView:View {
     let channelID:Int64
     @Environment(\.dismiss) private var dismiss
     @State private var preparation:ChatHistoryArchivePreparation?
-    @State private var receipt:ChatArchive?
+    @State private var archived:ChatHistoryArchived?
     @State private var busy = false
     @State private var confirm = false
     @State private var failure:String?
@@ -21,7 +21,10 @@ struct NativeHistoryArchiveActionView:View {
                 Spacer()
                 NativeCloseButton { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
             }
-            if let receipt {
+            if let archived,archived.archive == nil {
+                Label("History archived",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
+                Text("The messages have left the channel. Their archive is not listed yet; look in Archive history in a moment.").fixedSize(horizontal:false,vertical:true)
+            } else if let receipt = archived?.archive {
                 Label("History archived",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
                 Text("The server confirmed a new archive for “\(receipt.props.channel.name)”. The channel remains open for new messages.")
                 if receipt.props.channel.encrypted { Text("This archive is encrypted. Unlock it in archive history with your Chat encryption password.").foregroundColor(NativeChatColors.muted).fixedSize(horizontal:false,vertical:true) }
@@ -56,8 +59,8 @@ struct NativeHistoryArchiveActionView:View {
         task = Task { @MainActor in
             defer { busy = false;submitting = false }
             do {
-                if check { receipt = try await model.checkHistoryArchive(channelID:channelID) }
-                else if archive,let preparation { receipt = try await model.archiveHistory(preparation) }
+                if check { archived = try await model.checkHistoryArchive(channelID:channelID) }
+                else if archive,let preparation { archived = try await model.archiveHistory(preparation) }
                 else { preparation = try await model.prepareHistoryArchive(channelID:channelID) }
             } catch is CancellationError { }
             catch { preparation = nil;failure = error.localizedDescription }

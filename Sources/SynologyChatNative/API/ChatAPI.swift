@@ -34,7 +34,10 @@ extension URLComponents {
 /// It never contains an address, a name or any part of a session.
 enum ChatSessionLog {
     private static let log = Logger(subsystem: "com.costwisegroup.synology-chat-native", category: "native-session")
-    static func note(_ event: StaticString) { log.notice("Session \(event.description, privacy: .public)") }
+    static func note(_ event: StaticString) {
+        log.notice("Session \(event.description, privacy: .public)")
+        ChatLog.session(event)
+    }
     static func refusal(of request: URLRequest, code: Int, hasToken: Bool, clientAge: TimeInterval) -> String {
         let name = request.url?.lastPathComponent ?? ""
         let known = name.hasPrefix("SYNO.") && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_") }
@@ -1353,6 +1356,8 @@ final class ChatAPIClient {
         let data: Data
         let response: URLResponse
         let trace = ChatRequestTrace.current, probe = trace.map { _ in ChatRequestTrace.Probe() }
+        let started = Date()
+        func failed(_ error: Error) { ChatLog.answer(request, error: error, after: Date().timeIntervalSince(started)) }
         do {
             if let read { (data, response) = try await read() }
             else { (data, response) = try await (session ?? network).data(for: request, delegate: probe) }
@@ -1360,16 +1365,21 @@ final class ChatAPIClient {
         }
         catch {
             trace?.note(sent: probe?.mayHaveSent(error) ?? true)
+            failed(error)
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw ChatAPIError.connection
         }
         guard let http = response as? HTTPURLResponse else { throw ChatAPIError.invalidResponse }
-        guard http.statusCode == 200 else { throw ChatAPIError.http(http.statusCode) }
+        guard http.statusCode == 200 else {
+            failed(ChatAPIError.http(http.statusCode))
+            throw ChatAPIError.http(http.statusCode)
+        }
         let envelope: APIEnvelope<T>
         do { envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data) }
-        catch { throw ChatAPIError.invalidResponse }
+        catch { failed(error); throw ChatAPIError.invalidResponse }
         guard envelope.success else {
             let failure = ChatAPIError.refusal(envelope.error?.code ?? -1, from: request.url?.lastPathComponent ?? "")
+            failed(failure)
             if case .server(let code) = failure, failure.isExpiredSession {
                 ChatSessionLog.noteRefusal(ChatSessionLog.refusal(of: request, code: code, hasToken: !credentials.synoToken.isEmpty,
                                                                   clientAge: Date().timeIntervalSince(created)))
@@ -1377,6 +1387,7 @@ final class ChatAPIClient {
             }
             throw failure
         }
+        ChatLog.answer(request, after: Date().timeIntervalSince(started))
         return envelope
     }
 }

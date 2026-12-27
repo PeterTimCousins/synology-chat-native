@@ -341,6 +341,10 @@ if let index = CommandLine.arguments.firstIndex(where: { ["--native-inline-audio
 
 #endif
 
+if NativeChatAppConfiguration.standalone {
+    ChatLog.start(folder: ChatLog.folder(product: NativeChatAppConfiguration.productName),
+                  version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")
+}
 let app = NSApplication.shared
 // Synchronous process entry is on the main thread. Capture before menus and
 // account models, without an asynchronous startup gap.

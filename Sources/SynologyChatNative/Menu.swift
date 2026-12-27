@@ -22,6 +22,7 @@ enum MenuBuilder {
         let menu = NSMenu(title: titles.text("Help"))
         menu.addItem(withTitle: titles.text("Synology Chat Help"), action: #selector(AppDelegate.openChatHelp(_:)), keyEquivalent: "?").target = delegate
         add("Keyboard Shortcuts", .shortcuts, key: "/", to: menu, titles, delegate)
+        menu.addItem(withTitle: titles.text("Show Log in Finder"), action: #selector(AppDelegate.showLog(_:)), keyEquivalent: "").target = delegate
         return menu
     }
 

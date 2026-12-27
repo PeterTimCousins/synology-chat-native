@@ -156,6 +156,8 @@ extension NativeDesktopPreferencesTests {
         XCTAssertEqual(menu.title,"Help");XCTAssertEqual(item.title,"Synology Chat Help")
         XCTAssertTrue(item.target === delegate);XCTAssertTrue(delegate.responds(to:item.action))
         XCTAssertEqual(MenuBuilder.helpPage.host,"www.synology.com")
+        let log = try XCTUnwrap(menu.items.last)
+        XCTAssertEqual(log.title,"Show Log in Finder");XCTAssertTrue(log.target === delegate);XCTAssertTrue(delegate.responds(to:log.action))
     }
 }
 @MainActor private final class FakeLoginItem: NativeLoginItemService {

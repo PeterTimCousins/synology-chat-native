@@ -54,7 +54,7 @@ import XCTest
         let (_,model) = try await setup();model.selection = 97;model.draft = "Copy this unsent draft"
         let review = try await model.prepareChannelClose(channelID:97);XCTAssertEqual(CloseProtocol.writes,0)
         let receipt = try await model.closeChannel(review)
-        XCTAssertEqual(receipt.id,27);XCTAssertEqual(CloseProtocol.writes,1)
+        XCTAssertEqual(receipt.archive?.id,27);XCTAssertEqual(CloseProtocol.writes,1)
         XCTAssertEqual(CloseProtocol.closeFields?["version"],"4");XCTAssertEqual(CloseProtocol.closeFields?["channel_id"],"97");XCTAssertNil(CloseProtocol.closeFields?["archive_id"])
         XCTAssertNil(model.selection);XCTAssertEqual(model.drafts[97],"Copy this unsent draft");XCTAssertTrue(model.channels.isEmpty);XCTAssertTrue(model.pendingChannelClosures.isEmpty);XCTAssertTrue(model.knownClosedChannelIDs.contains(97))
     }
@@ -102,12 +102,13 @@ import XCTest
         do { _ = try await model.closeChannel(review);XCTFail("Uncertain request repeated") } catch { }
         CloseProtocol.closed = true
         let receipt = try await model.checkChannelClose(channelID:97)
-        XCTAssertEqual(receipt.id,27);XCTAssertEqual(CloseProtocol.writes,1);XCTAssertTrue(model.pendingChannelClosures.isEmpty)
+        XCTAssertEqual(receipt.archive?.id,27);XCTAssertEqual(CloseProtocol.writes,1);XCTAssertTrue(model.pendingChannelClosures.isEmpty)
     }
     func testMissingWrongOrDuplicateArchiveCannotConfirmClosure() async throws {
         let (_,model) = try await setup(),review = try await model.prepareChannelClose(channelID:97)
-        CloseProtocol.hideArchive = true
-        do { _ = try await model.closeChannel(review);XCTFail("Missing archive confirmed") } catch { }
+        CloseProtocol.hideArchive = true;CloseProtocol.loseAnswer = true
+        do { _ = try await model.closeChannel(review);XCTFail("Lost answer confirmed") } catch { }
+        do { _ = try await model.checkChannelClose(channelID:97);XCTFail("Missing archive confirmed") } catch { }
         CloseProtocol.hideArchive = false;CloseProtocol.reason = "user_trigger"
         do { _ = try await model.checkChannelClose(channelID:97);XCTFail("Wrong reason confirmed") } catch { }
         CloseProtocol.reason = "channel_closed";CloseProtocol.receiptChannel = 999
@@ -115,6 +116,47 @@ import XCTest
         CloseProtocol.receiptChannel = 97;CloseProtocol.duplicate = true
         do { _ = try await model.checkChannelClose(channelID:97);XCTFail("Duplicate receipt confirmed") } catch { }
         XCTAssertEqual(CloseProtocol.writes,1);XCTAssertNotNil(model.pendingChannelClosures[97])
+    }
+    /// Seen on a real NAS: a channel without messages is closed, and there is nothing to archive.
+    func testChannelWithoutMessagesIsClosedWhenTheServerSaysSo() async throws {
+        let (_,model) = try await setup();model.selection = 97
+        let review = try await model.prepareChannelClose(channelID:97);CloseProtocol.hideArchive = true
+        let closed = try await model.closeChannel(review)
+        XCTAssertNil(closed.archive);XCTAssertEqual(CloseProtocol.writes,1)
+        XCTAssertTrue(model.pendingChannelClosures.isEmpty);XCTAssertTrue(model.knownClosedChannelIDs.contains(97));XCTAssertNil(model.selection)
+    }
+    func testAcceptedCloseDoesNotNeedAReadableArchiveList() async throws {
+        let (_,model) = try await setup(),review = try await model.prepareChannelClose(channelID:97)
+        CloseProtocol.refuseArchivesAfterClose = true
+        let closed = try await model.closeChannel(review)
+        XCTAssertNil(closed.archive);XCTAssertTrue(model.pendingChannelClosures.isEmpty)
+    }
+    func testAcceptedCloseWaitsForAListThatLagsBehind() async throws {
+        let (_,model) = try await setup(),review = try await model.prepareChannelClose(channelID:97)
+        CloseProtocol.staleLists = 2
+        let closed = try await model.closeChannel(review)
+        XCTAssertEqual(closed.archive?.id,27);XCTAssertEqual(CloseProtocol.writes,1);XCTAssertTrue(model.pendingChannelClosures.isEmpty)
+    }
+    func testCloseEventConfirmsARequestWhoseAnswerWasLost() async throws {
+        let (_,model) = try await setup();model.selection = 97
+        let review = try await model.prepareChannelClose(channelID:97)
+        CloseProtocol.loseAnswer = true;CloseProtocol.hideArchive = true
+        do { _ = try await model.closeChannel(review);XCTFail("Lost answer confirmed") } catch { }
+        XCTAssertNotNil(model.pendingChannelClosures[97])
+        model.handleLiveEvent(.init(name:"client.channel.close",payload:.object(["channel":.object(["channel_id":.integer(97)])])))
+        let closed = try await model.checkChannelClose(channelID:97)
+        XCTAssertNil(closed.archive);XCTAssertTrue(model.pendingChannelClosures.isEmpty);XCTAssertEqual(CloseProtocol.writes,1)
+    }
+    func testOwnClosingIsNotReportedAsALostConversation() async throws {
+        let (_,model) = try await setup();model.selection = 97
+        let review = try await model.prepareChannelClose(channelID:97)
+        CloseProtocol.loseAnswer = true;CloseProtocol.hideArchive = true
+        do { _ = try await model.closeChannel(review);XCTFail("Lost answer confirmed") } catch { }
+        // The list read shows the closing before the event does.
+        model.handleLiveEvent(.init(name:"client.channel.update",payload:.object(["channel_id":.integer(97)])))
+        for _ in 0..<200 where model.selection == 97 { try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertNil(model.selection)
+        XCTAssertFalse(model.sessionNotices.contains { $0.text == "This conversation is no longer available." })
     }
     func testNestedCloseEventInvalidatesOldTimelineAndPreservesDraft() async throws {
         let (_,model) = try await setup();let channel = try XCTUnwrap(model.channels.first)
@@ -153,13 +195,14 @@ import XCTest
 private final class CloseProtocol:URLProtocol {
     static let initial:[String:Any] = ["channel_id":97,"name":"Synthetic-close-test","type":"private","encrypted":false,"unread":0,"is_joined":true,"total_member_count":1]
     static var channel = initial
-    static var closed = false,allow = true,ignoreWrite = false,hideArchive = false,duplicate = false,holdWrite = false
+    static var closed = false,allow = true,ignoreWrite = false,hideArchive = false,duplicate = false,holdWrite = false,loseAnswer = false,refuseArchivesAfterClose = false
+    static var staleLists = 0
     static var writes = 0,receiptChannel = 97
     static var reason = "channel_closed"
     static var closeFields:[String:String]?
     static var held:CloseProtocol?
     static var onWrite:(()->Void)?
-    static func reset() { channel = initial;closed = false;allow = true;ignoreWrite = false;hideArchive = false;duplicate = false;holdWrite = false;writes = 0;receiptChannel = 97;reason = "channel_closed";closeFields = nil;held = nil;onWrite = nil }
+    static func reset() { channel = initial;closed = false;allow = true;ignoreWrite = false;hideArchive = false;duplicate = false;holdWrite = false;loseAnswer = false;refuseArchivesAfterClose = false;staleLists = 0;writes = 0;receiptChannel = 97;reason = "channel_closed";closeFields = nil;held = nil;onWrite = nil }
     override class func canInit(with request:URLRequest)->Bool { true }
     override class func canonicalRequest(for request:URLRequest)->URLRequest { request }
     override func startLoading() {
@@ -169,9 +212,13 @@ private final class CloseProtocol:URLProtocol {
         var query = URLComponents();query.percentEncodedQuery = String(decoding:data,as:UTF8.self)
         let fields = Dictionary((query.queryItems ?? []).map { ($0.name,$0.value ?? "") },uniquingKeysWith:{ _,last in last }),method = fields["method"] ?? "",api = request.url!.lastPathComponent
         if api == "SYNO.Chat.Misc" { finish(["success":true,"data":["acls":[["acl_name":"channel_close","allow":Self.allow],["acl_name":"channel_archive","allow":true],["acl_name":"channel_set","allow":true]]]]);return }
-        if api == "SYNO.Chat.Channel",method == "close" { Self.writes += 1;Self.closeFields = fields;if !Self.ignoreWrite { Self.closed = true };if Self.holdWrite { Self.held = self;Self.onWrite?();return };finish(["success":true]);return }
+        if api == "SYNO.Chat.Channel",method == "close" { Self.writes += 1;Self.closeFields = fields;if !Self.ignoreWrite { Self.closed = true };if Self.holdWrite { Self.held = self;Self.onWrite?();return };if Self.loseAnswer { client?.urlProtocol(self,didFailWithError:URLError(.networkConnectionLost));return };finish(["success":true]);return }
         if api == "SYNO.Chat.Channel",method == "get" { finish(["success":true,"data":["channel":Self.channel]]);return }
-        if api == "SYNO.Chat.Channel" { finish(["success":true,"data":["channels":Self.closed ? [] : [Self.channel]]]);return }
+        if api == "SYNO.Chat.Channel" {
+            let stale = Self.closed && Self.staleLists > 0;if stale { Self.staleLists -= 1 }
+            finish(["success":true,"data":["channels":Self.closed && !stale ? [] : [Self.channel]]]);return
+        }
+        if api == "SYNO.Chat.Archive",Self.closed,Self.refuseArchivesAfterClose { finish(["success":false,"error":["code":416]]);return }
         if api == "SYNO.Chat.Archive",method == "list_name" { finish(["success":true,"data":["channel_names":["Synthetic-close-test"]]]);return }
         if api == "SYNO.Chat.Archive" {
             var channel = Self.channel;channel["channel_id"] = Self.receiptChannel

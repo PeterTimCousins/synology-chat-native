@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification:Notification) {
+        ChatLog.quit()
         nativeMenuBar?.stop()
         nativePreviewWindowController?.prepareForTermination()
         NativeMediaTemporaryFiles.shared.removeAll()
@@ -73,6 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         openNativePreview(nil); nativePreviewWindowController?.showDesktopSettings()
     }
 
+    /// For a report about a problem. The log holds no messages, names or addresses.
+    @IBAction func showLog(_ sender: Any?) {
+        guard let log = ChatLog.shared else { return }
+        log.finish()
+        NSWorkspace.shared.activateFileViewerSelecting([log.file])
+    }
     @IBAction func openChatHelp(_ sender: Any?) { NSWorkspace.shared.open(MenuBuilder.helpPage) }
 
     @IBAction func reload(_ sender: Any?) { nativePreviewWindowController?.refreshMessages() }

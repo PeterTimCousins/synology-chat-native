@@ -200,6 +200,7 @@ final class ChatAuthentication {
         let result: Login = try await request(login, using: loginNetwork)
         guard result.success else {
             let code = result.error?.code
+            ChatLog.note("Sign-in refused with code", code: code ?? -1)
             if let code, [403, 404, 406].contains(code) {
                 codeStep = .init(emergencyCode: Self.emergencyCodeRoute(server: resolved, endpoint: info.data?[Self.emergencyCodeAPI],
                                                                         username: identity.username), wasTrusted: trusted != nil)
@@ -261,6 +262,7 @@ final class ChatAuthentication {
                 if attempt > 0 { ChatSessionLog.note("accepted after waiting") }
                 return nil
             }
+            ChatLog.note("Session refused directly after sign-in, code", code: code)
             ChatSessionLog.noteRefusal("refused directly after sign-in code=\(code) check=\(attempt + 1)")
             refused = code
         }
@@ -270,12 +272,23 @@ final class ChatAuthentication {
     private func request<T: Decodable>(_ request: URLRequest, using network: URLSession) async throws -> T {
         try Task.checkCancellation()
         let data: Data; let response: URLResponse
+        let started = Date()
         do { (data, response) = try await network.data(for: request) }
-        catch { throw ChatSignInError.connection }
+        catch {
+            ChatLog.answer(request, error: error, after: Date().timeIntervalSince(started))
+            throw ChatSignInError.connection
+        }
         try Task.checkCancellation()
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ChatSignInError.response }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else {
+            ChatLog.answer(request, error: ChatAPIError.http(status ?? -1), after: Date().timeIntervalSince(started))
+            throw ChatSignInError.response
+        }
         do { return try JSONDecoder().decode(T.self, from: data) }
-        catch { throw ChatSignInError.response }
+        catch {
+            ChatLog.answer(request, error: error, after: Date().timeIntervalSince(started))
+            throw ChatSignInError.response
+        }
     }
 }
 

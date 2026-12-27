@@ -503,7 +503,7 @@ import SwiftUI
     }
 
     func testUnconfirmedArchiveStopsBeforeInviting() async throws {
-        let server = try ParityServer(), model = try await makeModel(server, selection: 25); server.hidesArchive = true
+        let server = try ParityServer(), model = try await makeModel(server, selection: 25); server.hidesArchive = true; server.dropReplyTo = "archive"
         let review = try await model.invitationSnapshot(channelID: 25)
         do { try await model.archiveThenInvite([30], channelID: 25, reviewed: review); XCTFail("Invited without a confirmed archive") }
         catch { XCTAssertTrue(error.localizedDescription.hasSuffix("No one was added."), error.localizedDescription) }
@@ -511,6 +511,12 @@ import SwiftUI
         XCTAssertFalse(model.offersHistoryHiding(try channel(25, model)), "A pending archive must be checked first")
         do { try await model.archiveThenInvite([30], channelID: 25, reviewed: review); XCTFail("Repeated the archive") } catch { }
         XCTAssertEqual(server.writes.count, 1)
+    }
+    func testAnAcceptedArchiveThatIsNotListedYetStillLetsPeopleIn() async throws {
+        let server = try ParityServer(), model = try await makeModel(server, selection: 25); server.hidesArchive = true
+        let review = try await model.invitationSnapshot(channelID: 25)
+        try await model.archiveThenInvite([30], channelID: 25, reviewed: review)
+        XCTAssertEqual(server.writes.map(\.method), ["archive", "invite"]); XCTAssertEqual(server.members[25], [10, 20, 30])
     }
     func testAnImpossibleInvitationLeavesHistoryAlone() async throws {
         let server = try ParityServer(), model = try await makeModel(server, selection: 25)
@@ -530,10 +536,10 @@ import SwiftUI
         let server = try ParityServer(), model = try await makeModel(server, selection: 25)
         model.guestManagement.activate(scope: String(repeating: "a", count: 64))
         let list = try await model.loadChannelGuests(channelID: 25), change = ChatGuestChange.invite(email: "new@example.invalid", expireAt: 0, language: "enu")
-        server.hidesArchive = true
+        server.hidesArchive = true; server.dropReplyTo = "archive"
         do { _ = try await model.archiveThenInviteGuest(change, original: list); XCTFail("Invited a guest without a confirmed archive") } catch { }
         XCTAssertEqual(server.writes.map(\.method), ["archive"])
-        server.hidesArchive = false; _ = try await model.checkHistoryArchive(channelID: 25)
+        server.hidesArchive = false; server.dropReplyTo = nil; _ = try await model.checkHistoryArchive(channelID: 25)
         do { _ = try await model.archiveThenInviteGuest(.invite(email: "old@example.invalid", expireAt: 0, language: "enu"), original: list); XCTFail("Archived for an existing guest") } catch { }
         XCTAssertEqual(server.writes.count, 1)
         server.latestPost[25] = 210
@@ -761,7 +767,7 @@ import SwiftUI
         try await screen.wait("Return elsewhere still adds people") { server.members[25] == [10, 20, 30] }
     }
     func testACheckedArchiveLetsTheInvitationContinueWithoutAnotherArchive() async throws {
-        let server = try ParityServer(), model = try await makeModel(server, selection: 25); server.hidesArchive = true
+        let server = try ParityServer(), model = try await makeModel(server, selection: 25); server.hidesArchive = true; server.dropReplyTo = "archive"
         let review = try await model.invitationSnapshot(channelID: 25)
         let screen = ParityScreen(NativeAddMembersView.renderFixture(model: model, snapshot: review, selected: [30], error: nil), width: 540, height: 600)
         defer { screen.close() }
@@ -773,7 +779,7 @@ import SwiftUI
         try await screen.wait("The archive was not left unconfirmed") { model.pendingHistoryArchives[25] != nil && !model.channelManagementBusy }
         try await screen.settle()
         XCTAssertFalse(try screen.isEnabled("Add people")); XCTAssertFalse(screen.shows("Earlier messages are now archived. You can add people."))
-        server.hidesArchive = false
+        server.hidesArchive = false; server.dropReplyTo = nil
         _ = try await model.checkHistoryArchive(channelID: 25); await model.historyTask?.value
         try await screen.settle()
         XCTAssertTrue(screen.shows("Earlier messages are now archived. You can add people.")); XCTAssertTrue(try screen.isEnabled("Add people"))

@@ -32,7 +32,7 @@ import XCTest
         let review = try await model.prepareHistoryArchive(channelID:97)
         XCTAssertEqual(HistoryArchiveProtocol.writes,0)
         let receipt = try await model.archiveHistory(review)
-        XCTAssertEqual(model.selection,97);XCTAssertEqual(receipt.id,26);XCTAssertEqual(model.draft,"Keep this draft");XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
+        XCTAssertEqual(model.selection,97);XCTAssertEqual(receipt.archive?.id,26);XCTAssertEqual(model.draft,"Keep this draft");XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
         XCTAssertEqual(HistoryArchiveProtocol.writes,1)
         let fields = try XCTUnwrap(HistoryArchiveProtocol.archiveWire)
         XCTAssertEqual(fields["version"],"2");XCTAssertEqual(fields["channel_id"],"97")
@@ -67,7 +67,7 @@ import XCTest
         HistoryArchiveProtocol.channel["encrypted"] = true;HistoryArchiveProtocol.channel["channel_key_enc"] = "synthetic wrapped key"
         let (_,model) = try await setup(),review = try await model.prepareHistoryArchive(channelID:97)
         let receipt = try await model.archiveHistory(review)
-        XCTAssertTrue(receipt.props.channel.encrypted);XCTAssertEqual(HistoryArchiveProtocol.writes,1);XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
+        XCTAssertEqual(receipt.archive?.props.channel.encrypted,true);XCTAssertEqual(HistoryArchiveProtocol.writes,1);XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
         let fields = try XCTUnwrap(HistoryArchiveProtocol.archiveWire)
         XCTAssertEqual(fields["channel_id"],"97");XCTAssertFalse(fields.values.contains { $0.contains("wrapped key") })
         XCTAssertNil(model.channelActionRecoveryError,"Saving an encrypted record must not disable archiving")
@@ -101,7 +101,20 @@ import XCTest
         do { _ = try await model.prepareHistoryArchive(channelID:97);XCTFail("Uncertain guard bypassed") } catch { }
         HistoryArchiveProtocol.hideReceipt = false
         let result = try await model.checkHistoryArchive(channelID:97)
-        XCTAssertEqual(result.id,26);XCTAssertEqual(HistoryArchiveProtocol.writes,1);XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
+        XCTAssertEqual(result.archive?.id,26);XCTAssertEqual(HistoryArchiveProtocol.writes,1);XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
+    }
+    func testAcceptedArchiveIsConfirmedWhenTheMessagesHaveLeftTheChannel() async throws {
+        let (_,model) = try await setup(),review = try await model.prepareHistoryArchive(channelID:97)
+        HistoryArchiveProtocol.hideReceipt = true;HistoryArchiveProtocol.emptyAfterWrite = true
+        let result = try await model.archiveHistory(review)
+        XCTAssertNil(result.archive);XCTAssertEqual(HistoryArchiveProtocol.writes,1);XCTAssertTrue(model.pendingHistoryArchives.isEmpty)
+    }
+    func testMessagesThatLeftDoNotProveAnArchiveWhoseAnswerWasLost() async throws {
+        let (_,model) = try await setup(),review = try await model.prepareHistoryArchive(channelID:97)
+        HistoryArchiveProtocol.hideReceipt = true;HistoryArchiveProtocol.emptyAfterWrite = true;HistoryArchiveProtocol.loseAnswer = true
+        do { _ = try await model.archiveHistory(review);XCTFail("Lost answer accepted") } catch { }
+        do { _ = try await model.checkHistoryArchive(channelID:97);XCTFail("Deleted messages taken for an archive") } catch { }
+        XCTAssertNotNil(model.pendingHistoryArchives[97]);XCTAssertEqual(HistoryArchiveProtocol.writes,1)
     }
     func testWrongArchiveRangeAndChannelNeverConfirm() async throws {
         let (_,model) = try await setup(),review = try await model.prepareHistoryArchive(channelID:97)
@@ -145,13 +158,13 @@ private final class HistoryArchiveProtocol:URLProtocol {
     static let initial:[String:Any] = ["channel_id":97,"name":"Synthetic-archive-test","type":"private","encrypted":false,"unread":0,"is_joined":true]
     static var channel = initial
     static var latest = 200,receiptEnd = 200,receiptChannel = 97,writes = 0
-    static var allowed = true,empty = false,hideReceipt = false
+    static var allowed = true,empty = false,hideReceipt = false,emptyAfterWrite = false,loseAnswer = false
     static var receiptPatch:[String:Any] = [:]
     static var archiveWire:[String:String]?
     static var held:HistoryArchiveProtocol?
     static var holdWrite = false
     static var onWrite:(()->Void)?
-    static func reset() { channel = initial;latest = 200;receiptEnd = 200;receiptChannel = 97;writes = 0;allowed = true;empty = false;hideReceipt = false;receiptPatch = [:];archiveWire = nil;held = nil;holdWrite = false;onWrite = nil }
+    static func reset() { channel = initial;latest = 200;receiptEnd = 200;receiptChannel = 97;writes = 0;allowed = true;empty = false;hideReceipt = false;emptyAfterWrite = false;loseAnswer = false;receiptPatch = [:];archiveWire = nil;held = nil;holdWrite = false;onWrite = nil }
     override class func canInit(with request:URLRequest)->Bool { true }
     override class func canonicalRequest(for request:URLRequest)->URLRequest { request }
     override func startLoading() {
@@ -162,9 +175,9 @@ private final class HistoryArchiveProtocol:URLProtocol {
         let fields = Dictionary((query.queryItems ?? []).map { ($0.name,$0.value ?? "") },uniquingKeysWith:{ _,last in last })
         let api = request.url!.lastPathComponent
         if api == "SYNO.Chat.Misc" { finish(["success":true,"data":["acls":[["acl_name":"channel_archive","allow":Self.allowed],["acl_name":"channel_set","allow":true]]]]);return }
-        if api == "SYNO.Chat.Channel",fields["method"] == "archive" { Self.writes += 1;Self.archiveWire = fields;if Self.holdWrite { Self.held = self;Self.onWrite?();return };finish(["success":true]);return }
+        if api == "SYNO.Chat.Channel",fields["method"] == "archive" { Self.writes += 1;Self.archiveWire = fields;if Self.holdWrite { Self.held = self;Self.onWrite?();return };if Self.loseAnswer { client?.urlProtocol(self,didFailWithError:URLError(.networkConnectionLost));return };finish(["success":true]);return }
         if api == "SYNO.Chat.Channel" { finish(["success":true,"data":["channels":[Self.channel]]]);return }
-        if api == "SYNO.Chat.Post" { finish(["success":true,"data":["posts":Self.empty ? [] : [["post_id":Self.latest,"channel_id":97,"creator_id":10,"message":"Synthetic","type":"text","create_at":1000]]]]);return }
+        if api == "SYNO.Chat.Post" { finish(["success":true,"data":["posts":Self.empty || Self.emptyAfterWrite && Self.writes > 0 ? [] : [["post_id":Self.latest,"channel_id":97,"creator_id":10,"message":"Synthetic","type":"text","create_at":1000]]]]);return }
         if api == "SYNO.Chat.Archive",fields["method"] == "list_name" { finish(["success":true,"data":["channel_names":["Synthetic-archive-test"]]]);return }
         if api == "SYNO.Chat.Archive" {
             var channel = Self.channel;channel["channel_id"] = Self.receiptChannel;channel.merge(Self.receiptPatch) { _,new in new }

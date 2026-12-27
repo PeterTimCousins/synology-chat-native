@@ -103,6 +103,8 @@ signed with a paid Apple developer account.
   never stored.
 - Encryption passwords and unlocked keys are never saved, and never sent to the NAS.
 - A server whose HTTPS certificate cannot be trusted is refused.
+- A small log on your Mac helps to find out what went wrong. It lists the kind of request, its result and how long it took.
+  It holds no messages, names, addresses or passwords, and the app never sends it anywhere.
 
 ## Status
 
@@ -113,7 +115,8 @@ version of Synology Chat.
 - Encrypted conversations have been tested with made-up servers, not yet with a real NAS.
 - The interface is in English only.
 
-[Open an issue](https://github.com/PeterTimCousins/synology-chat-native/issues) if something goes wrong or is missing.
+[Open an issue](https://github.com/PeterTimCousins/synology-chat-native/issues) if something goes wrong or is missing. **Help →
+Show Log in Finder** shows the log, which you can attach.
 Please leave out your NAS address, names and messages: issues are public.
 
 ## Licence

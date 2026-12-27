@@ -148,9 +148,13 @@ typealias ChatGuestActionJournal = ChatAccountActionJournal<ChatGuestActionRecor
                 // Only a successful write response confirms the email request. Never infer delivery.
                 try journal.remove(intent); pending.removeValue(forKey: intent.id); record = nil
             }
-            let after = try await read(); try current()
+            let sent = record
+            let after = try await ChatConfirmation.settled {
+                let after = try await read(); try current()
+                guard sent?.confirmed(in: after) != false else { throw ChatTransferError(interfaceKey: "The guest change could not be confirmed.") }
+                return after
+            }
             if let record {
-                guard record.confirmed(in: after) else { throw ChatTransferError(interfaceKey: "The guest change could not be confirmed.") }
                 try journal.remove(record); pending.removeValue(forKey: record.id)
             }
             return after
@@ -160,6 +164,7 @@ typealias ChatGuestActionJournal = ChatAccountActionJournal<ChatGuestActionRecor
                 catch { if revision == token { recoveryError = NativeLocalizedStrings.text("The undispatched guest-action record could not be cleared. Refresh or reopen the app before continuing.") } }
             }
             guard revision == token else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched, record == nil {
                 throw ChatTransferError(interfaceKey: "The invitation email was requested, but the guest list could not be refreshed. Refresh the list; another email request is not needed. Delivery is not verified.")
             }

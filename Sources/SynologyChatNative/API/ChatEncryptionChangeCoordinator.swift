@@ -237,6 +237,7 @@ typealias ChatEncryptionWriteJournal = ChatAccountActionJournal<ChatEncryptionWr
                 }
             }
             guard revision == token else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched {
                 throw ChatTransferError(interfaceKey: "The encryption change may have reached Synology Chat. Its pending result was saved. Refresh to check the keys; it will not be retried automatically.")
             }

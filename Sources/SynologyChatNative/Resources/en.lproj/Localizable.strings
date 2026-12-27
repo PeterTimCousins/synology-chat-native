@@ -2126,6 +2126,9 @@
 "Sunday" = "Sunday";
 "Syncing recent emoji…" = "Syncing recent emoji…";
 "Synology Chat Help" = "Synology Chat Help";
+"Show Log in Finder" = "Show Log in Finder";
+"The messages have left the channel. Their archive is not listed yet; look in Archive history in a moment." = "The messages have left the channel. Their archive is not listed yet; look in Archive history in a moment.";
+"There were no messages to archive, or their archive is not ready yet. Earlier archives stay in Archive history." = "There were no messages to archive, or their archive is not ready yet. Earlier archives stay in Archive history.";
 "Synology Chat does not accept this type of account. Contact your administrator." = "Synology Chat does not accept this type of account. Contact your administrator.";
 "Synology Chat does not accept this username. Ask your administrator to change it." = "Synology Chat does not accept this username. Ask your administrator to change it.";
 "Synology Chat has desktop apps for Windows, Mac and Linux." = "Synology Chat has desktop apps for Windows, Mac and Linux.";

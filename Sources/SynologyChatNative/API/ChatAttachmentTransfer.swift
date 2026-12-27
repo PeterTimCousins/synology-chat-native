@@ -9,6 +9,13 @@ struct ChatTransferError: LocalizedError {
     }
     private let presentation:Presentation
     var message:String { localizedMessage() }
+    /// The app's own words, without what was filled in. Nil for a text that may contain a name.
+    var fixedText:String? {
+        switch presentation {
+        case .verbatim: return nil
+        case .key(let key), .object(let key,_): return key
+        }
+    }
     /// A create request may have reached the server without a usable receipt.
     /// Callers must use this state rather than interpreting translated prose.
     let deliveryNeedsReview: Bool
@@ -223,8 +230,10 @@ extension ChatAPIClient {
         defer { transferNetwork.invalidateAndCancel() }
         // Upload progress still goes to the session's own delegate.
         let probe = ChatRequestTrace.Probe()
+        let started = Date()
         do { (data, response) = try await transferNetwork.upload(for: request, fromFile: body, delegate: probe) }
         catch {
+            ChatLog.note("File upload failed", error)
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             // Without a connection, nothing can have reached the server.
             if !probe.mayHaveSent(error) {
@@ -235,13 +244,22 @@ extension ChatAPIClient {
             throw lost
         }
         let unconfirmed = ChatTransferError(interfaceKey: "Upload delivery could not be confirmed. Check the conversation before uploading again.",deliveryNeedsReview:true)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw unconfirmed }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            ChatLog.note("File upload failed with HTTP status", code: (response as? HTTPURLResponse)?.statusCode ?? -1)
+            throw unconfirmed
+        }
         struct Upload: Decodable {
             struct Failure: Decodable { let code: Int }
             let success: Bool; let data: ChatPost?; let error: Failure?
         }
-        guard let envelope = try? JSONDecoder().decode(Upload.self, from: data) else { throw unconfirmed }
-        guard envelope.success else { throw ChatAPIError.server(envelope.error?.code ?? -1) }
+        let envelope: Upload
+        do { envelope = try JSONDecoder().decode(Upload.self, from: data) }
+        catch { ChatLog.note("File upload", error); throw unconfirmed }
+        guard envelope.success else {
+            ChatLog.note("File upload refused with code", code: envelope.error?.code ?? -1)
+            throw ChatAPIError.server(envelope.error?.code ?? -1)
+        }
+        ChatLog.note("File uploaded, ms", code: Int(Date().timeIntervalSince(started) * 1000))
         guard let post = envelope.data, post.id > 0, post.type == "file", post.channel_id == channelID,
               (post.thread_id ?? 0) == threadID else {
             throw ChatTransferError(interfaceKey: "The upload response has unexpected message or conversation details. Check the conversation before trying again.",deliveryNeedsReview:true)
@@ -348,6 +366,7 @@ extension ChatAPIClient {
         do { (downloaded, response) = try await transferNetwork.download(for: request, delegate: delegate) }
         catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            ChatLog.note("File download failed", error)
             throw ChatTransferError(interfaceKey: "Could not download the attachment. Check your connection and try again.")
         }
         defer { try? FileManager.default.removeItem(at: downloaded) }
@@ -355,6 +374,7 @@ extension ChatAPIClient {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.value(forHTTPHeaderField: "Content-Disposition") != nil else {
             // The normal API error envelope can otherwise look like a successfully downloaded file.
+            ChatLog.note("File download returned no file, HTTP status", code: (response as? HTTPURLResponse)?.statusCode ?? -1)
             throw ChatTransferError(interfaceKey: "The server did not return an attachment. Your sign-in may have expired.")
         }
         let wireSize = Int64((try? downloaded.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
@@ -449,7 +469,7 @@ extension ChatAPIClient {
                 let network = attachmentNetwork(totalLimit: Self.wholeFileLimit);defer { network.invalidateAndCancel() }
                 let trace = ChatRequestTrace.current,probe = ChatRequestTrace.Probe(),bytes:Data,response:URLResponse
                 do { (bytes,response) = try await network.upload(for:request,fromFile:body,delegate:probe);trace?.note(sent:true) }
-                catch { trace?.note(sent:probe.mayHaveSent(error));throw error }
+                catch { trace?.note(sent:probe.mayHaveSent(error));ChatLog.note("Poll upload failed",error);throw error }
                 guard let response = response as? HTTPURLResponse,response.statusCode == 200 else { throw ChatPollCreationFailure.uncertain }
                 struct Envelope:Decodable { struct Failure:Decodable { let code:Int };let success:Bool;let data:ChatPost?;let error:Failure? }
                 guard let result = try? JSONDecoder().decode(Envelope.self,from:bytes) else { throw ChatPollCreationFailure.uncertain }

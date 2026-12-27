@@ -148,9 +148,11 @@ struct ChatArchiveDeletionPreparation {
                 throw error
             }
             try current(token, scope: scope, ownerID: record.ownerID, check: checkCurrent)
-            let after = try await load(preparation.kind, preparation.name)
-            try current(token, scope: scope, ownerID: record.ownerID, check: checkCurrent)
-            guard try resolve(record, list: after) else { throw ChatTransferError(interfaceKey: "The archive deletion could not be confirmed.") }
+            try await ChatConfirmation.settled {
+                let after = try await load(preparation.kind, preparation.name)
+                try current(token, scope: scope, ownerID: record.ownerID, check: checkCurrent)
+                guard try resolve(record, list: after) else { throw ChatTransferError(interfaceKey: "The archive deletion could not be confirmed.") }
+            }
         } catch {
             if remembered && (!dispatched || rejected) {
                 do {
@@ -159,6 +161,7 @@ struct ChatArchiveDeletionPreparation {
                 } catch { if token == revision { recoveryError = NativeLocalizedStrings.text("The undispatched deletion record could not be cleared. Refresh saved-action recovery before continuing.") } }
             }
             guard token == revision else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched && !rejected { throw ChatTransferError(interfaceKey: "The archive deletion may have reached Synology Chat. Its pending result was saved. Check its status; it will not be retried automatically.") }
             throw error
         }

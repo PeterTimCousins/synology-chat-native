@@ -5,7 +5,7 @@ struct NativeChannelCloseView:View {
     let channel:ChatChannel
     @Environment(\.dismiss) private var dismiss
     @State private var preparation:ChatChannelClosePreparation?
-    @State private var receipt:ChatArchive?
+    @State private var closed:ChatChannelClosed?
     @State private var understood = false
     @State private var busy = false
     @State private var failure:String?
@@ -20,12 +20,15 @@ struct NativeChannelCloseView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
-                Text(receipt == nil ? closeTitle : NativeLocalizedStrings.text(isConversation ? "Conversation closed" : "Channel closed")).nativeDialogTitle()
+                Text(closed == nil ? closeTitle : NativeLocalizedStrings.text(isConversation ? "Conversation closed" : "Channel closed")).nativeDialogTitle()
                 Spacer()
                 NativeCloseButton { dismiss() }.disabled(busy).keyboardShortcut(.cancelAction)
             }
-            Text(receipt == nil ? model.title(preparation?.channel ?? channel) : title).font(.nativeHeading).textSelection(.enabled)
-            if let receipt {
+            Text(closed == nil ? model.title(preparation?.channel ?? channel) : title).font(.nativeHeading).textSelection(.enabled)
+            if let closed,closed.archive == nil {
+                Label(isConversation ? "Conversation closed" : "Channel closed",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
+                Text("There were no messages to archive, or their archive is not ready yet. Earlier archives stay in Archive history.")
+            } else if let receipt = closed?.archive {
                 Label("Closed and archived",systemImage:"checkmark.circle.fill").foregroundColor(NativeChatColors.success)
                 Text(NativeLocalizedStrings.text(isConversation ? "The server confirmed that this conversation is no longer listed and its closed history is archived." : "The server confirmed that this channel is no longer listed and its closed history is archived."))
                 if channel.encrypted { Text("This archive is encrypted. Unlock it in archive history with your Chat encryption password.").foregroundColor(NativeChatColors.warning) }
@@ -65,8 +68,8 @@ struct NativeChannelCloseView:View {
         task = Task { @MainActor in
             defer { busy = false;submitting = false }
             do {
-                if check { receipt = try await model.checkChannelClose(channelID:channel.id) }
-                else if close,let preparation { receipt = try await model.closeChannel(preparation) }
+                if check { closed = try await model.checkChannelClose(channelID:channel.id) }
+                else if close,let preparation { closed = try await model.closeChannel(preparation) }
                 else { understood = false;preparation = try await model.prepareChannelClose(channelID:channel.id);title = model.title(preparation?.channel ?? channel) }
             } catch is CancellationError { }
             catch { preparation = nil;understood = false;failure = error.localizedDescription }

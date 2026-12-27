@@ -6,6 +6,9 @@ extension ChatChannel {
     }
     var archiveKind:ChatArchiveKind? { ChatArchiveKind(rawValue:type) }
 }
+/// The server archives messages when a channel closes. A channel without any gets no archive.
+struct ChatHistoryArchived { let archive:ChatArchive? }
+struct ChatChannelClosed { let archive:ChatArchive? }
 struct ChatChannelClosePreparation {
     let channel:ChatChannel
     let priorArchiveIDs:Set<Int64>

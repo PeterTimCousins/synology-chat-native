@@ -99,7 +99,7 @@ import SwiftUI
             _ = try await model.saveScheduledMessage(channelID: 93, draft: draft("Another update"), editing: saved)
             XCTFail("Unapplied edit was confirmed")
         } catch let failure as ChatScheduleFailure { XCTAssertTrue(failure.uncertain) }
-        XCTAssertEqual(methods, ["list", "set", "list"])
+        XCTAssertEqual(methods, ["list", "set", "list", "list", "list"], "Looked again without repeating the write")
     }
 
     func testUnconfirmedEditSurvivesReopeningAndResolvesOnlyOnExactJobInItsConversation() async throws {

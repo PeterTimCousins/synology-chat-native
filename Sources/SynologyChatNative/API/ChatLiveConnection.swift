@@ -243,7 +243,11 @@ final class ChatLiveConnection {
                         case .connected, .ignored: break
                         }
                     }
-                } catch { /* Never publish raw networking errors: they may contain session-bearing URLs. */ }
+                    ChatLog.note("Live connection ended by the server")
+                } catch {
+                    // Never publish raw networking errors: they may contain session-bearing URLs.
+                    if self.epoch == expected, !Task.isCancelled { ChatLog.note("Live connection lost", error) }
+                }
                 guard self.epoch == expected else { return }
                 self.heartbeatTask?.cancel()
                 self.activityTask?.cancel(); self.activityTask = nil

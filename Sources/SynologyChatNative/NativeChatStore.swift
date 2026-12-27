@@ -395,7 +395,11 @@ final class NativeChatPreviewModel: ObservableObject {
     @Published var canLoadOlder = false { didSet { if canLoadOlder != oldValue { updateNewMessagesDivider() } } }
     @Published private(set) var canLoadNewer = false
     @Published var error: String? {
-        willSet { messageEditErrorSession = nil }
+        willSet {
+            messageEditErrorSession = nil
+            // The text can hold a name. The lines before this one say what went wrong.
+            if newValue != nil, newValue != error { ChatLog.note("An error was shown in the window") }
+        }
     }
     @Published var liveStatus: ChatLiveStatus = .offline { didSet { if liveStatus != .live { typing.update(nil); typingReporter.stop() } else if oldValue != .live { uploads.resume() } } }
     let typing = NativeTypingPresence()
@@ -2250,6 +2254,14 @@ final class NativeChatPreviewModel: ObservableObject {
         connection.setUserActive(windowIsActive)
         connection.onStatus = { [weak self] status in
             guard let self, self.connectionGeneration == expected else { return }
+            if status != self.liveStatus {
+                switch status {
+                case .live: ChatLog.note("Live updates connected")
+                case .reconnecting: ChatLog.note("Live updates reconnecting")
+                case .rejected: ChatLog.note("Live updates refused by the server")
+                case .connecting, .offline: break
+                }
+            }
             self.liveStatus = status
             if status == .live { self.explainedBusyCode = nil; self.dismissNotices(.connection) }
             // The clicked message waits for live updates. The window need not stay empty meanwhile.
@@ -3555,7 +3567,10 @@ final class NativeChatPreviewModel: ObservableObject {
                 if let open = self.selectedChannel, open.encrypted, self.canRead(open.id),
                    let old = previous.first(where: { $0.id == open.id }), old.channel_key_enc != open.channel_key_enc { self.loadSelection() }
                 self.notifications.reviewRead(self.channels, requestedAt: requestedAt)
-                if let selected = self.selection, !self.channels.contains(where: { $0.id == selected }) {
+                // The person who closes a channel knows why it is gone.
+                if let selected = self.selection, !self.channels.contains(where: { $0.id == selected }), self.pendingChannelClosures[selected] != nil || self.knownClosedChannelIDs.contains(selected) {
+                    self.leaveSelectedConversation(toPrevious: true)
+                } else if let selected = self.selection, !self.channels.contains(where: { $0.id == selected }) {
                     self.leaveSelectedConversation(byApp: true)
                     self.showNotice(.init(kind: .conversation, text: NativeLocalizedStrings.text("This conversation is no longer available.")))
                 }
@@ -4588,6 +4603,7 @@ final class NativeChatPreviewModel: ObservableObject {
             } catch let failure as ChatAPIError {
                 // A missing acknowledgement may follow an applied write.
                 // Confirm the exact wire text through the same read used on success.
+                if dispatched { ChatLog.unconfirmed(failure) }
                 guard dispatched,failure.mayHaveAppliedMutation else {
                     if failure.isDefiniteRefusal { refusal = failure }
                     throw failure
@@ -5013,11 +5029,14 @@ final class NativeChatPreviewModel: ObservableObject {
                 }
             }
             try checkConversationSession(expected)
-            let after = try await scheduledMessages(channelID: channelID)
-            try checkConversationSession(expected)
             let requested = ChatScheduledMessage(cronjob_id: id, message: draft.message, send_at: draft.milliseconds)
-            guard canManageSchedules(channelID:channelID),let confirmed = after.first(where: { $0 == requested }),
-                  editing != nil || !before.contains(where:{ $0.id == id }) else { throw ChatAPIError.invalidResponse }
+            let confirmed = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await scheduledMessages(channelID: channelID)
+                try checkConversationSession(expected)
+                guard canManageSchedules(channelID:channelID),let confirmed = after.first(where: { $0 == requested }),
+                      editing != nil || !before.contains(where:{ $0.id == id }) else { throw ChatAPIError.invalidResponse }
+                return confirmed
+            }
             if let editAttempt {
                 discardScheduledEdit(editAttempt, channelID: channelID)
             } else {
@@ -5040,6 +5059,7 @@ final class NativeChatPreviewModel: ObservableObject {
             }
             return confirmed
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched,let editAttempt { discardScheduledEdit(editAttempt,channelID:channelID) }
             if !dispatched,let receipt {
                 do {
@@ -5252,13 +5272,16 @@ final class NativeChatPreviewModel: ObservableObject {
                 dispatched = true;throw refusal
             }
             try checkConversationSession(expected)
+            let sent = receipt
             var confirmed:[ChatPost] = []
             for id in targets {
-                let page = try await api.posts(channelID:id)
-                try checkConversationSession(expected)
-                let matches = page.filter { receipt.newerThanBaseline($0) && ChatForwardPolicy.receipt($0,source:current,channelID:id,userID:me,previous:previous[id] ?? []) }
-                guard matches.count == 1 else { throw ChatAPIError.invalidResponse }
-                confirmed.append(matches[0])
+                confirmed.append(try await ChatConfirmation.settled(after:dispatched) {
+                    let page = try await api.posts(channelID:id)
+                    try checkConversationSession(expected)
+                    let matches = page.filter { sent.newerThanBaseline($0) && ChatForwardPolicy.receipt($0,source:current,channelID:id,userID:me,previous:previous[id] ?? []) }
+                    guard matches.count == 1 else { throw ChatAPIError.invalidResponse }
+                    return matches[0]
+                })
             }
             if selection == source.channel_id,!pageEndsEarly {
                 posts = ChatTimeline.merge(posts,confirmed.filter { $0.channel_id == selection })
@@ -5269,6 +5292,7 @@ final class NativeChatPreviewModel: ObservableObject {
             }
             return confirmed
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched,let saved {
                 do { try forwardJournal.removeUndispatched(saved,originalScope:receiptScope);if expected == connectionGeneration { pendingForwards.removeValue(forKey:saved.id) } }
                 catch { if expected == connectionGeneration { forwardRecoveryError = NativeLocalizedStrings.text("An unsent forward record could not be cleared. Repair storage and refresh saved state.") } }
@@ -5361,6 +5385,7 @@ final class NativeChatPreviewModel: ObservableObject {
             if opening { if selection == channel.id { loadSelection() } else { selection = channel.id } }
             return confirmed
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched,!unsettled,saved.channelID == nil {
                 dispatched = false
                 do { try encryptedCreationJournal.removeUndispatched(saved,originalScope:scope);if expected == accountGeneration { pendingEncryptedCreations.removeValue(forKey:saved.id) } }
@@ -5580,13 +5605,16 @@ final class NativeChatPreviewModel: ObservableObject {
             }
             try Task.checkCancellation(); try checkConversationSession(epoch)
             // The change itself causes a live update, which can replace the first read.
-            try await confirmMessageChange(post, using: api, generation: epoch) { updated in
-                canInteract && canReadPinState(updated) && updated.channel_id == post.channel_id && updated.id == post.id
-                    && updated.isPinned && (updated.is_sticky == true) == enabled
+            try await ChatConfirmation.settled(after:dispatched) {
+                try await confirmMessageChange(post, using: api, generation: epoch) { updated in
+                    canInteract && canReadPinState(updated) && updated.channel_id == post.channel_id && updated.id == post.id
+                        && updated.isPinned && (updated.is_sticky == true) == enabled
+                }
             }
             pinStateNeedsRefresh.remove(post.id); return true
         } catch {
             guard epoch == connectionGeneration else { return false }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { pinStateNeedsRefresh.insert(post.id) }
             self.error = dispatched ? "Could not confirm the keep-on-top change. Refresh this message’s pin state before trying again." : Self.unchangedMessage(error)
             return false
@@ -5600,12 +5628,15 @@ final class NativeChatPreviewModel: ObservableObject {
         var dispatched = false
         do {
             try await Self.dispatching(&dispatched) { try await api.setPinned(postID:post.id,enabled:enabled) }
-            try await confirmMessageChange(post, using: api, generation: expected) { updated in
-                self.canReadPinState(updated) && updated.isPinned == enabled
+            try await ChatConfirmation.settled(after:dispatched) {
+                try await confirmMessageChange(post, using: api, generation: expected) { updated in
+                    self.canReadPinState(updated) && updated.isPinned == enabled
+                }
             }
             return true
         } catch {
             guard connectionGeneration == expected else { return false }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched, canReadPinState(post) { pinStateNeedsRefresh.insert(post.id) }
             self.error = post.hasDeletedSource(in: deletedPostIDs) ? NativeLocalizedStrings.text("Message no longer available")
                 : dispatched ? "Could not confirm this pin change. Refresh before trying again." : Self.unchangedMessage(error)
@@ -5744,6 +5775,7 @@ final class NativeChatPreviewModel: ObservableObject {
             let key = UUID();canonicalReadKeys[post.id] = key;applyCanonical(final,readKey:key)
         } catch {
             guard expected == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { throw ChatSnippetEditFailure(uncertain:true,message:NativeLocalizedStrings.text("This edit could not be confirmed. Check the conversation before saving again; your draft stays in this editor.")) }
             if let error = error as? ChatTransferError { throw ChatSnippetEditFailure(uncertain:false,message:NativeLocalizedStrings.object("%@ Your draft stays in this editor.",error.message)) }
             throw error
@@ -6904,6 +6936,7 @@ final class NativeChatPreviewModel: ObservableObject {
                 catch { if epoch == accountGeneration { invitationRecoveryError = NativeLocalizedStrings.text("An unsent invitation record could not be cleared. Repair storage and refresh saved state.") } }
             }
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { throw ChatChannelInvitationFailure(uncertain:true,message:NativeLocalizedStrings.text("Membership could not be confirmed. The invitation is saved across restarts. Use Pending actions to check status; it will not be sent again automatically.")) }
             throw error
         }
@@ -7074,6 +7107,7 @@ final class NativeChatPreviewModel: ObservableObject {
             }
             return .init(post: canonical, accountGeneration: epoch)
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched, epoch == connectionGeneration { postHashtagsNeedRefresh.insert(post.id) }
             throw error
         }
@@ -8072,6 +8106,7 @@ final class NativeChatPreviewModel: ObservableObject {
                 try await Self.dispatching(&dispatched) { try await api.hideLinkPreview(postID: post.id, index: index) }
             } catch let failure as ChatAPIError {
                 // A lost acknowledgement can follow an applied hide. Read back without resending.
+                if dispatched { ChatLog.unconfirmed(failure) }
                 guard dispatched, failure.mayHaveAppliedMutation else { throw failure }
             }
             try await confirmMessageChange(post, using: api, generation: generation) { updated in
@@ -9556,6 +9591,7 @@ final class NativeChatPreviewModel: ObservableObject {
         } catch {
             guard expected == connectionGeneration else { return }
             let reason = (error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("The sticker was not sent. Try again.")
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched, selection == channel.id, (error as? ChatAPIError)?.isDefiniteRefusal != false { self.error = reason; return }
             // A sticker leaves no draft, so this stays until it is dismissed, also after a reconnect or in another conversation.
             showNotice(.init(kind: .delivery, text: dispatched
@@ -9975,6 +10011,7 @@ extension NativeChatPreviewModel {
             reminderRevision = UUID();return actual
         } catch {
             guard expected == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { throw ChatReminderFailure(uncertain:true,message:NativeLocalizedStrings.text("The reminder change could not be confirmed. Refresh Reminders before trying again.")) }
             throw error
         }
@@ -10025,9 +10062,12 @@ extension NativeChatPreviewModel {
             guard unchanged else { throw ChatConversationOrganizationFailure(uncertain:false,message:NativeLocalizedStrings.text("This conversation changed in another client. Refresh the conversation list before trying again.")) }
             if !change.matches(current) { try await Self.dispatching(&dispatched) { try await api.changeConversationOrganization(channelID:channel.id,change:change) } }
             try checkConversationSession(expected)
-            let after = try await api.channels()
-            try checkConversationSession(expected)
-            guard Set(after.map(\.id)).count == after.count,let confirmed = after.first(where:{ $0.id == channel.id }),confirmed.type == channel.type,confirmed.encrypted == channel.encrypted,change.matches(confirmed) else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.channels()
+                try checkConversationSession(expected)
+                guard Set(after.map(\.id)).count == after.count,let confirmed = after.first(where:{ $0.id == channel.id }),confirmed.type == channel.type,confirmed.encrypted == channel.encrypted,change.matches(confirmed) else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             channels = after.sorted { title($0).localizedCaseInsensitiveCompare(title($1)) == .orderedAscending }
             if change == .hide,selection == channel.id {
                 // Drafts are keyed by conversation and retained when leaving the hidden chat.
@@ -10035,6 +10075,7 @@ extension NativeChatPreviewModel {
             }
         } catch {
             guard expected == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { unresolvedOrganization.insert(channel.id);throw ChatConversationOrganizationFailure(uncertain:true,message:NativeLocalizedStrings.text("The conversation change could not be confirmed. Refresh the conversation list before trying again.")) }
             throw error
         }
@@ -10252,13 +10293,17 @@ extension NativeChatPreviewModel {
             guard let current = available.first(where:{ $0.id == channel.id }),current.canJoinUnencryptedPublic,canInteract,!sending,!isEditingMessage else { throw ChatTransferError(interfaceKey:"This channel changed or is no longer available. Refresh channels before joining.") }
             try await Self.dispatching(&dispatched) { try await api.joinPublicChannel(current) }
             try checkConversationSession(expected)
-            let after = try await api.channels()
-            try checkConversationSession(expected)
-            guard Set(after.map(\.id)).count == after.count,let joined = after.first(where:{ $0.id == channel.id }),joined.is_joined == true,joined.type == "public",!joined.encrypted else { throw ChatAPIError.invalidResponse }
+            let (after,joined) = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.channels()
+                try checkConversationSession(expected)
+                guard Set(after.map(\.id)).count == after.count,let joined = after.first(where:{ $0.id == channel.id }),joined.is_joined == true,joined.type == "public",!joined.encrypted else { throw ChatAPIError.invalidResponse }
+                return (after,joined)
+            }
             channels = after.sorted { title($0).localizedCaseInsensitiveCompare(title($1)) == .orderedAscending }
             selection = joined.id;loadSelection();return joined
         } catch {
             guard expected == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { unresolvedMembership.insert(channel.id);throw ChatChannelMembershipFailure(uncertain:true,message:NativeLocalizedStrings.text("Joining could not be confirmed. Refresh Browse channels before trying again.")) };throw error
         }
     }
@@ -10277,13 +10322,17 @@ extension NativeChatPreviewModel {
             guard Set(before.map(\.id)).count == before.count,let current = before.first(where:{ $0.id == channel.id }),current.type == channel.type,current.encrypted == channel.encrypted,(!channel.encrypted || current.channel_key_enc == channel.channel_key_enc),current.canLeaveNamed,canInteract,!sending,!isEditingMessage else { throw ChatTransferError(interfaceKey:"This channel changed or is no longer joined. Refresh channels before leaving.") }
             try await Self.dispatching(&dispatched) { try await api.disjoinNamedChannel(current) }
             try checkConversationSession(expected)
-            let after = try await api.channels()
-            try checkConversationSession(expected)
-            guard Set(after.map(\.id)).count == after.count,!after.contains(where:{ $0.id == channel.id }) else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.channels()
+                try checkConversationSession(expected)
+                guard Set(after.map(\.id)).count == after.count,!after.contains(where:{ $0.id == channel.id }) else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             channels = after.sorted { title($0).localizedCaseInsensitiveCompare(title($1)) == .orderedAscending }
             if selection == channel.id { leaveSelectedConversation() }
         } catch {
             guard expected == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { unresolvedMembership.insert(channel.id);throw ChatChannelMembershipFailure(uncertain:true,message:NativeLocalizedStrings.text("Leaving could not be confirmed. Refresh Browse channels before trying again.")) };throw error
         }
     }
@@ -10662,13 +10711,17 @@ extension NativeChatPreviewModel {
             }
             if !patch.isEmpty { try await Self.dispatching(&dispatched) { try await api.setNamedChannelDetails(channelID:original.id,patch:patch,administratorVerified:administratorVerified) } }
             try checkConversationSession(expected)
-            let after = try await api.channels()
-            try checkConversationSession(expected)
-            guard Set(after.map(\.id)).count == after.count,let confirmed = after.first(where:{ $0.id == original.id }),confirmed.hasSameDetailsScope(as: original),confirmed.supportsDetailsEditing,patch.confirmed(by:confirmed) else { throw ChatAPIError.invalidResponse }
+            let (after,confirmed) = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.channels()
+                try checkConversationSession(expected)
+                guard Set(after.map(\.id)).count == after.count,let confirmed = after.first(where:{ $0.id == original.id }),confirmed.hasSameDetailsScope(as: original),confirmed.supportsDetailsEditing,patch.confirmed(by:confirmed) else { throw ChatAPIError.invalidResponse }
+                return (after,confirmed)
+            }
             channels = after.sorted { title($0).localizedCaseInsensitiveCompare(title($1)) == .orderedAscending }
             return confirmed
         } catch {
             guard expected == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { unresolvedChannelDetails.insert(original.id);throw ChatChannelDetailsFailure(uncertain:true,message:NativeLocalizedStrings.text("The channel update could not be confirmed. Refresh its details before trying again; your edits have been kept.")) };throw error
         }
     }
@@ -10701,7 +10754,7 @@ extension NativeChatPreviewModel {
         channelPermissions = acl
         return .init(channel:channel,latestPostID:latest,priorArchiveIDs:Set(archives.map(\.id)),accountGeneration:accountGeneration)
     }
-    @discardableResult func archiveHistory(_ preparation:ChatHistoryArchivePreparation) async throws -> ChatArchive {
+    @discardableResult func archiveHistory(_ preparation:ChatHistoryArchivePreparation) async throws -> ChatHistoryArchived {
         guard preparation.accountGeneration == accountGeneration,canArchiveHistory(preparation.channel),let api = client else { throw ChatAPIError.connection }
         // Repeat the preflight after the confirmation dialog. A changed channel or
         // newly arrived history needs a new confirmation instead of a silent update.
@@ -10719,41 +10772,51 @@ extension NativeChatPreviewModel {
             historyArchiveOutcomes[fresh.channel.id] = nil;pendingHistoryArchives[fresh.channel.id] = fresh
             try await Self.dispatching(&dispatched) { try await api.archivePrivateChannelHistory(fresh.channel) }
             try checkConversationSession(epoch)
-            return try await confirmHistoryArchive(fresh,epoch:epoch)
+            return try await ChatConfirmation.settled { try await confirmHistoryArchive(fresh,accepted:true,epoch:epoch) }
         } catch {
             if saved,!dispatched,forgetUndispatchedChannelAction(record,scope:scope,epoch:epoch) { pendingHistoryArchives[fresh.channel.id] = nil }
             guard epoch == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched { throw error }
             throw ChatTransferError(interfaceKey:"The archive request could not be confirmed. Use Check archive status; do not repeat the request in another client until you have checked Archive history.")
         }
     }
-    func checkHistoryArchive(channelID:Int64) async throws -> ChatArchive {
+    func checkHistoryArchive(channelID:Int64) async throws -> ChatHistoryArchived {
         guard connected,!channelManagementBusy,let pending = pendingHistoryArchives[channelID] else { throw ChatAPIError.connection }
         let epoch = connectionGeneration
         channelManagementBusy = true
         defer { if epoch == connectionGeneration { channelManagementBusy = false } }
-        return try await confirmHistoryArchive(pending,epoch:epoch)
+        return try await confirmHistoryArchive(pending,accepted:false,epoch:epoch)
     }
     /// Clears only the saved warning. Nothing is sent.
     func acknowledgeHistoryArchive(channelID:Int64) throws {
         guard connected,!channelManagementBusy,let pending = pendingHistoryArchives[channelID] else { throw ChatAPIError.connection }
         try forgetChannelAction(.init(pending));historyArchiveOutcomes[channelID] = false;pendingHistoryArchives[channelID] = nil
     }
-    private func confirmHistoryArchive(_ preparation:ChatHistoryArchivePreparation,epoch:Int) async throws -> ChatArchive {
-        guard client != nil,preparation.accountGeneration == accountGeneration else { throw CancellationError() }
+    /// `accepted` means that the server itself said that it archived the history. Then messages that left the
+    /// conversation are proof enough. Otherwise only the new archive is, because they can also have been deleted.
+    private func confirmHistoryArchive(_ preparation:ChatHistoryArchivePreparation,accepted:Bool,epoch:Int) async throws -> ChatHistoryArchived {
+        guard let api = client,preparation.accountGeneration == accountGeneration else { throw CancellationError() }
         let archives = try await archivePeriodsForChannel(channel:preparation.channel,epoch:epoch)
         let matches = archives.filter { !preparation.priorArchiveIDs.contains($0.id) && $0.props.channel.id == preparation.channel.id && $0.props.channel.encrypted == preparation.channel.encrypted && $0.props.reason == "user_trigger" && $0.isReadable && $0.post_id_start <= preparation.latestPostID && $0.post_id_end >= preparation.latestPostID }
-        guard matches.count == 1,let receipt = matches.first else { throw ChatTransferError(interfaceKey:"No unique archive receipt is available yet. The request remains unconfirmed; check Archive history before taking further action.") }
+        let receipt = matches.count == 1 ? matches.first : nil
+        var moved = receipt != nil
+        if accepted,!moved {
+            let left = try await api.posts(channelID:preparation.channel.id);try checkConversationSession(epoch)
+            moved = !left.contains { $0.id <= preparation.latestPostID }
+        }
+        guard moved else { throw ChatTransferError(interfaceKey:"No unique archive receipt is available yet. The request remains unconfirmed; check Archive history before taking further action.") }
         try forgetChannelAction(.init(kind:.archive,channelID:preparation.channel.id,channelType:preparation.channel.type,encrypted:preparation.channel.encrypted,latestPostID:preparation.latestPostID,priorArchiveIDs:preparation.priorArchiveIDs.sorted()))
+        let lastID = receipt?.post_id_end ?? preparation.latestPostID
         historyArchiveOutcomes[preparation.channel.id] = true;pendingHistoryArchives[preparation.channel.id] = nil
         let cached = posts + replies + imageViewerPosts + [threadRoot,documentPreviewPost].compactMap { $0 }
-        deletedPostIDs.formUnion(cached.filter { $0.channel_id == preparation.channel.id && $0.id <= receipt.post_id_end }.map(\.id))
-        deletedPostIDs.formUnion(threadDraftChannelIDs.filter { $0.value == preparation.channel.id && $0.key <= receipt.post_id_end }.keys)
-        retireOtherRecordings { $0.channel_id == preparation.channel.id && $0.id <= receipt.post_id_end }
-        retireCurrentDownloads { $0.channel_id == preparation.channel.id && $0.id <= receipt.post_id_end }
+        deletedPostIDs.formUnion(cached.filter { $0.channel_id == preparation.channel.id && $0.id <= lastID }.map(\.id))
+        deletedPostIDs.formUnion(threadDraftChannelIDs.filter { $0.value == preparation.channel.id && $0.key <= lastID }.keys)
+        retireOtherRecordings { $0.channel_id == preparation.channel.id && $0.id <= lastID }
+        retireCurrentDownloads { $0.channel_id == preparation.channel.id && $0.id <= lastID }
         if selection == preparation.channel.id { closeDocumentPreview();pendingLocation = nil;threadEndedByItself = threadRoot != nil;loadSelection() }
         refreshChannels()
-        return receipt
+        return .init(archive:receipt)
     }
 }
 
@@ -10791,7 +10854,7 @@ extension NativeChatPreviewModel {
         channelPermissions = acl
         return .init(channel:channel,priorArchiveIDs:Set(periods.map(\.id)),accountGeneration:accountGeneration)
     }
-    @discardableResult func closeChannel(_ preparation:ChatChannelClosePreparation) async throws -> ChatArchive {
+    @discardableResult func closeChannel(_ preparation:ChatChannelClosePreparation) async throws -> ChatChannelClosed {
         guard preparation.accountGeneration == accountGeneration,canCloseChannel(preparation.channel),let api = client else { throw ChatAPIError.connection }
         let fresh = try await prepareChannelClose(channelID:preparation.channel.id)
         guard fresh.channel.name == preparation.channel.name,fresh.channel.type == preparation.channel.type,fresh.channel.encrypted == preparation.channel.encrypted,
@@ -10808,36 +10871,48 @@ extension NativeChatPreviewModel {
             pendingChannelClosures[fresh.channel.id] = fresh
             try await Self.dispatching(&dispatched) { try await api.closeChatChannel(fresh.channel) }
             try checkConversationSession(epoch)
-            return try await confirmChannelClose(fresh,epoch:epoch)
+            return try await confirmChannelClose(fresh,accepted:true,epoch:epoch)
         } catch {
             if saved,!dispatched,forgetUndispatchedChannelAction(record,scope:scope,epoch:epoch) { pendingChannelClosures[fresh.channel.id] = nil }
             guard epoch == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched { throw error }
             throw ChatTransferError(interfaceKey:"Closing could not be confirmed. Use Check close status; do not repeat this request. Check the conversation list and Archive history before taking further action.")
         }
     }
-    func checkChannelClose(channelID:Int64) async throws -> ChatArchive {
+    func checkChannelClose(channelID:Int64) async throws -> ChatChannelClosed {
         guard connected,!channelManagementBusy,let pending = pendingChannelClosures[channelID] else { throw ChatAPIError.connection }
         let epoch = connectionGeneration;channelManagementBusy = true
         defer { if epoch == connectionGeneration { channelManagementBusy = false } }
-        return try await confirmChannelClose(pending,epoch:epoch)
+        // The server announces every closing, so its event is as good as the answer that was lost.
+        return try await confirmChannelClose(pending,accepted:knownClosedChannelIDs.contains(channelID),epoch:epoch)
     }
     /// Clears only the saved warning. Nothing is sent.
     func acknowledgeChannelClose(channelID:Int64) throws {
         guard connected,!channelManagementBusy,let pending = pendingChannelClosures[channelID] else { throw ChatAPIError.connection }
         try forgetChannelAction(.init(pending));pendingChannelClosures[channelID] = nil
     }
-    private func confirmChannelClose(_ preparation:ChatChannelClosePreparation,epoch:Int) async throws -> ChatArchive {
+    /// `accepted` means that the server itself said that it closed the channel. Without that, leaving the list proves
+    /// nothing, because a removed member no longer sees the channel either. Then only the new archive does.
+    private func confirmChannelClose(_ preparation:ChatChannelClosePreparation,accepted:Bool,epoch:Int) async throws -> ChatChannelClosed {
         guard let api = client,preparation.accountGeneration == accountGeneration else { throw CancellationError() }
-        let joined = try await api.channels();try checkConversationSession(epoch)
-        guard Set(joined.map(\.id)).count == joined.count,!joined.contains(where:{ $0.id == preparation.channel.id }) else { throw ChatTransferError(interfaceKey:"The channel is still listed. Closing remains unconfirmed; check its status again.") }
-        let periods = try await archivePeriodsForChannel(channel:preparation.channel,epoch:epoch)
+        var listed = true
+        for delay in accepted ? ChatConfirmation.delays : [0] where listed {
+            if delay > 0 { try await Task.sleep(nanoseconds:UInt64(delay * 1_000_000_000));try checkConversationSession(epoch) }
+            let joined = try await api.channels();try checkConversationSession(epoch)
+            listed = Set(joined.map(\.id)).count != joined.count || joined.contains { $0.id == preparation.channel.id }
+        }
+        guard !listed else { throw ChatTransferError(interfaceKey:"The channel is still listed. Closing remains unconfirmed; check its status again.") }
+        var periods:[ChatArchive] = []
+        do { periods = try await archivePeriodsForChannel(channel:preparation.channel,epoch:epoch) }
+        catch { try checkConversationSession(epoch);try Task.checkCancellation();guard accepted else { throw error } }
         let matches = periods.filter { !preparation.priorArchiveIDs.contains($0.id) && $0.props.reason == "channel_closed" && $0.props.channel.type == preparation.channel.type && $0.props.channel.encrypted == preparation.channel.encrypted }
-        guard matches.count == 1,let receipt = matches.first else { throw ChatTransferError(interfaceKey:"The channel is no longer listed, but no unique closed-channel archive is available. Closing remains unconfirmed; check Archive history.") }
+        let receipt = matches.count == 1 ? matches.first : nil
+        guard accepted || receipt != nil else { throw ChatTransferError(interfaceKey:"The channel is no longer listed, but no unique closed-channel archive is available. Closing remains unconfirmed; check Archive history.") }
         try forgetChannelAction(.init(kind:.close,channelID:preparation.channel.id,channelType:preparation.channel.type,encrypted:preparation.channel.encrypted,latestPostID:nil,priorArchiveIDs:preparation.priorArchiveIDs.sorted()))
         pendingChannelClosures[preparation.channel.id] = nil
         invalidateClosedChannel(preparation.channel.id)
-        return receipt
+        return .init(archive:receipt)
     }
     private func invalidateClosedChannel(_ id:Int64,byApp:Bool = false) {
         rememberTitlesOfUnsentText()
@@ -11143,12 +11218,16 @@ extension NativeChatPreviewModel {
             let clock = try await api.serverClock();try checkConversationSession(epoch)
             let values = patch(clock)
             try await Self.dispatching(&dispatched) { try await api.setNotificationSettings(values) };try checkConversationSession(epoch)
-            let after = try await api.notificationSettings();try checkConversationSession(epoch)
-            guard values.allSatisfy({ key,value in (try? JSONEncoder().encode(after.fields[key])) == (try? JSONEncoder().encode(Optional(value))) }) else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.notificationSettings();try checkConversationSession(epoch)
+                guard values.allSatisfy({ key,value in (try? JSONEncoder().encode(after.fields[key])) == (try? JSONEncoder().encode(Optional(value))) }) else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             let snapshot = ChatNotificationSettingsSnapshot(settings:after,clock:clock,timeZone:original.timeZone,accountGeneration:accountGeneration)
             snooze.update(snapshot);return snapshot
         } catch {
             guard epoch == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { notificationPreferencesNeedRefresh = true;throw ChatPreferenceUpdateFailure(uncertain:true,message:NativeLocalizedStrings.text("The preference change could not be confirmed. Refresh to check the server before trying again.")) }
             throw error
         }
@@ -11178,12 +11257,15 @@ extension NativeChatPreviewModel {
             guard current == original.away else { throw ChatManualPresenceFailure(uncertain:false,message:NativeLocalizedStrings.text("Your availability changed in another client. Refresh before changing it.")) }
             if current != away {
                 try await Self.dispatching(&dispatched) { try await api.setManualAway(away) };try checkConversationSession(epoch)
-                try await confirmUserProfiles();try checkConversationSession(epoch)
+                try await ChatConfirmation.settled(after:dispatched) {
+                    try await confirmUserProfiles();try checkConversationSession(epoch)
+                    guard manualAway == away else { throw ChatAPIError.invalidResponse }
+                }
             }
-            guard manualAway == away else { throw ChatAPIError.invalidResponse }
             return .init(userID:original.userID,away:away,accountGeneration:accountGeneration)
         } catch {
             guard epoch == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { manualPresenceNeedsRefresh = true;throw ChatManualPresenceFailure(uncertain:true,message:NativeLocalizedStrings.text("Your availability change could not be confirmed. Refresh to check the server before trying again.")) }
             throw error
         }
@@ -11219,15 +11301,18 @@ extension NativeChatPreviewModel {
             }
             if !patch.isEmpty {
                 try await Self.dispatching(&dispatched) { try await api.setProfileText(patch) };try checkConversationSession(epoch)
-                try await confirmUserProfiles();try checkConversationSession(epoch)
             }
-            let result = try profileEditSnapshot(policy:policy)
-            for (field,value) in patch {
-                guard case .string(let desired) = value,result.text(field) == desired else { throw ChatAPIError.invalidResponse }
+            return try await ChatConfirmation.settled(after:dispatched) {
+                if dispatched { try await confirmUserProfiles();try checkConversationSession(epoch) }
+                let result = try profileEditSnapshot(policy:policy)
+                for (field,value) in patch {
+                    guard case .string(let desired) = value,result.text(field) == desired else { throw ChatAPIError.invalidResponse }
+                }
+                return result
             }
-            return result
         } catch {
             guard epoch == connectionGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { profileEditingNeedsRefresh = true;throw ChatProfileEditFailure(uncertain:true,message:NativeLocalizedStrings.text("Your profile change could not be confirmed. Refresh to check the server before trying again.")) }
             throw error
         }
@@ -11265,16 +11350,20 @@ extension NativeChatPreviewModel {
             guard fresh.avatarVersion == original.avatarVersion else { throw ChatProfileEditFailure(uncertain:false,message:NativeLocalizedStrings.text("Your profile photo changed in another client. Refresh before changing it.")) }
             if png != nil || fresh.avatarVersion != 0 {
                 try await Self.dispatching(&dispatched) { if let png { try await api.uploadProfilePhoto(png) } else { try await api.removeProfilePhoto() } }
-                try checkConversationSession(epoch);try await confirmUserProfiles();try checkConversationSession(epoch)
+                try checkConversationSession(epoch)
             }
-            let result = try profileEditSnapshot(policy:policy)
-            guard let version = result.avatarVersion,png == nil ? version == 0 : version > 0 && version != original.avatarVersion else { throw ChatAPIError.invalidResponse }
-            let canonical = version > 0 ? try await api.avatarData(userID:result.userID,size:.large,version:version) : nil
-            try checkConversationSession(epoch)
-            if let canonical,NativeAvatarStore.decode(canonical,maximumPixelSize:512) == nil { throw ChatAPIError.invalidResponse }
-            return .init(profile:result,image:canonical)
+            return try await ChatConfirmation.settled(after:dispatched) {
+                if dispatched { try await confirmUserProfiles();try checkConversationSession(epoch) }
+                let result = try profileEditSnapshot(policy:policy)
+                guard let version = result.avatarVersion,png == nil ? version == 0 : version > 0 && version != original.avatarVersion else { throw ChatAPIError.invalidResponse }
+                let canonical = version > 0 ? try await api.avatarData(userID:result.userID,size:.large,version:version) : nil
+                try checkConversationSession(epoch)
+                if let canonical,NativeAvatarStore.decode(canonical,maximumPixelSize:512) == nil { throw ChatAPIError.invalidResponse }
+                return ChatProfilePhotoSnapshot(profile:result,image:canonical)
+            }
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { profileEditingNeedsRefresh = true;throw ChatProfileEditFailure(uncertain:true,message:NativeLocalizedStrings.text("Your profile photo change could not be confirmed. Refresh to see the server photo before trying again.")) }
             throw error
         }
@@ -11300,13 +11389,17 @@ extension NativeChatPreviewModel {
             if let fresh = current.first(where:{ $0.id == device.id }) {
                 guard fresh == device else { throw ChatDeviceUpdateFailure(uncertain:false,message:NativeLocalizedStrings.text("This device changed since you opened the list. Refresh before unpairing it.")) }
                 try await Self.dispatching(&dispatched) { try await api.unpairNotificationDevice(fresh) };try checkConversationSession(epoch)
-                let result = try await api.pairedNotificationDevices();try checkConversationSession(epoch)
-                guard !result.contains(where:{ $0.id == device.id }) else { throw ChatAPIError.invalidResponse }
+                let result = try await ChatConfirmation.settled(after:dispatched) {
+                    let result = try await api.pairedNotificationDevices();try checkConversationSession(epoch)
+                    guard !result.contains(where:{ $0.id == device.id }) else { throw ChatAPIError.invalidResponse }
+                    return result
+                }
                 return .init(devices:result,accountGeneration:epoch)
             }
             return .init(devices:current,accountGeneration:epoch)
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { pairedDevicesNeedRefresh = true;throw ChatDeviceUpdateFailure(uncertain:true,message:NativeLocalizedStrings.text("Unpairing could not be confirmed. Refresh the device list before trying again.")) }
             throw error
         }
@@ -11368,11 +11461,15 @@ extension NativeChatPreviewModel {
                 merged[key] = .string(value)
             }
             if !patch.isEmpty { try await Self.dispatching(&dispatched) { try await api.applyDesktopPersonalSettings(merged) };try checkConversationSession(epoch) }
-            let result = try await readRegionalSettings(api,epoch:epoch)
-            for (key,value) in patch { guard result.personal.Personal[key] == .string(value) else { throw ChatAPIError.invalidResponse } }
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await readRegionalSettings(api,epoch:epoch)
+                for (key,value) in patch { guard result.personal.Personal[key] == .string(value) else { throw ChatAPIError.invalidResponse } }
+                return result
+            }
             regionalDisplay = result.display;return result
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { regionalSettingsNeedRefresh = true;throw ChatTransferError(interfaceKey:"The regional preference change could not be confirmed. Refresh before trying again.") };throw error
         }
     }
@@ -11385,10 +11482,15 @@ extension NativeChatPreviewModel {
             let fresh = try await readRegionalSettings(api,epoch:epoch)
             guard fresh.timezone == original.timezone,fresh.policy.allows("timezone"),value == "def" || fresh.zones.contains(where:{$0.value == value}) else { throw ChatTransferError(interfaceKey:"The timezone or its available choices changed. Refresh before saving.") }
             if value != fresh.selectedTimeZone { try await Self.dispatching(&dispatched) { try await api.setProfileTimeZone(value) };try checkConversationSession(epoch) }
-            let result = try await readRegionalSettings(api,epoch:epoch)
-            guard result.selectedTimeZone == value else { throw ChatAPIError.invalidResponse };regionalDisplay = result.display;return result
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await readRegionalSettings(api,epoch:epoch)
+                guard result.selectedTimeZone == value else { throw ChatAPIError.invalidResponse }
+                return result
+            }
+            regionalDisplay = result.display;return result
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { regionalSettingsNeedRefresh = true;throw ChatTransferError(interfaceKey:"The timezone change could not be confirmed. Refresh before trying again.") };throw error
         }
     }
@@ -11421,11 +11523,15 @@ extension NativeChatPreviewModel {
             let fresh = try await api.launcherApplications();try checkConversationSession(epoch)
             guard fresh.map(\.appname) == original.applications.map(\.appname) else {throw ChatTransferError(interfaceKey:"The application list or order changed elsewhere. Refresh before saving your order.")}
             if names != fresh.map(\.appname) {try await Self.dispatching(&dispatched) { try await api.setLauncherOrder(names) };try checkConversationSession(epoch)}
-            let result = try await api.launcherApplications();try checkConversationSession(epoch)
-            guard result.map(\.appname) == names else {throw ChatAPIError.invalidResponse}
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await api.launcherApplications();try checkConversationSession(epoch)
+                guard result.map(\.appname) == names else {throw ChatAPIError.invalidResponse}
+                return result
+            }
             return .init(applications:result,accountGeneration:epoch)
         } catch {
             guard epoch == accountGeneration else {throw CancellationError()}
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched {launcherNeedsRefresh = true;throw ChatTransferError(interfaceKey:"The application order could not be confirmed. Refresh before changing it again.")};throw error
         }
     }
@@ -11494,6 +11600,7 @@ extension NativeChatPreviewModel {
             let post = try await api.sendNASFile(fresh,channelID:batch.channelID,caption:caption,connectionID:connectionID,threadID:batch.rootID ?? 0)
             return post
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched {throw ChatNASPreflightFailure(message:(error as? LocalizedError)?.errorDescription ?? NativeLocalizedStrings.text("This NAS file was not sent. Select it again after checking the server."),concernsFile:!ChatAttachmentPreflightFailure.isOutsideFile(error,readingFile:readingFile))}
             throw error
         }
@@ -11576,7 +11683,7 @@ extension NativeChatPreviewModel {
         do { try await Self.dispatching(&dispatched) { try await api.updateDriveAccess(id:file.id,edits:edits) } }
         // Several permissions can be partly saved before a refusal.
         catch { throw ChatDriveAccessFailure(uncertain:dispatched || edits.count > 1 && (error as? ChatAPIError)?.isDefiniteRefusal == true,message:error.localizedDescription) }
-        do {return try await confirmDriveAccess(review,draft:draft,file:file,recipients:recipients,members:members,policy:policy,api:api)}
+        do {return try await ChatConfirmation.settled { try await confirmDriveAccess(review,draft:draft,file:file,recipients:recipients,members:members,policy:policy,api:api) }}
         catch {throw ChatDriveAccessFailure(uncertain:true,message:error.localizedDescription)}
     }
     private func confirmDriveAccess(_ review:ChatDriveReview,draft:ChatDriveAccessDraft,file:ChatDriveFile,recipients:[ChatDriveRecipient],members:[Int64],policy:ChatDrivePolicy,api:ChatAPIClient) async throws -> ChatDriveReview {
@@ -11653,12 +11760,16 @@ extension NativeChatPreviewModel {
             let before = try await api.calendarDetectionEnabled();try checkConversationSession(epoch)
             guard before == original.enabled else { throw ChatPreferenceUpdateFailure(uncertain:false,message:NativeLocalizedStrings.text("Date detection changed in another client. Refresh before saving.")) }
             try await Self.dispatching(&dispatched) { try await api.setCalendarDetectionEnabled(enabled) };try checkConversationSession(epoch)
-            let after = try await api.calendarDetectionEnabled();try checkConversationSession(epoch)
-            guard after == enabled else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.calendarDetectionEnabled();try checkConversationSession(epoch)
+                guard after == enabled else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             calendarDetection = after
             return .init(enabled:after,accountGeneration:epoch)
         } catch {
             guard accountGeneration == epoch else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { calendarSettingsNeedRefresh = true;throw ChatPreferenceUpdateFailure(uncertain:true,message:NativeLocalizedStrings.text("The calendar preference change could not be confirmed. Refresh before saving again.")) }
             throw error
         }
@@ -11802,9 +11913,11 @@ extension NativeChatPreviewModel {
                 : "The event or its invitations could not be confirmed. Check the event and invitation status in Synology Calendar before creating another event. This request will not be repeated."
         }) { dispatched in
             let receipt = try await Self.dispatching(&dispatched) { try await api.createCalendarEvent(draft, calendar:fresh) };try checkConversationSession(epoch)
-            let canonical = try await api.calendarEvent(receipt);try checkConversationSession(epoch)
-            guard canonical.evt_id == receipt.evt_id, try canonical.matches(draft,calendar:fresh,organizer:organizerName) else { throw ChatAPIError.invalidResponse }
-            return canonical
+            return try await ChatConfirmation.settled {
+                let canonical = try await api.calendarEvent(receipt);try checkConversationSession(epoch)
+                guard canonical.evt_id == receipt.evt_id, try canonical.matches(draft,calendar:fresh,organizer:organizerName) else { throw ChatAPIError.invalidResponse }
+                return canonical
+            }
         }
     }
 
@@ -11828,7 +11941,7 @@ extension NativeChatPreviewModel {
             NativeLocalizedStrings.text("The task request could not be confirmed. Check Synology Calendar before creating another item from this message. The request will not be repeated.")
         }) { dispatched in
             let id = try await Self.dispatching(&dispatched) { try await api.sendCalendarTask(draft,list:fresh) }
-            return try await api.confirmCalendarTask(id,draft,list:fresh,owner:owner,checkSession:{ try self.checkConversationSession(epoch) })
+            return try await ChatConfirmation.settled { try await api.confirmCalendarTask(id,draft,list:fresh,owner:owner,checkSession:{ try self.checkConversationSession(epoch) }) }
         }
     }
 
@@ -11859,6 +11972,7 @@ extension NativeChatPreviewModel {
             uncertainCalendarPosts.remove(post.id); calendarCreationReceipts.removeValue(forKey: post.id)
             return canonical
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched, let savedReceipt {
                 try? calendarCreationJournal.removeUndispatched(savedReceipt, originalScope: receiptScope)
                 if epoch == accountGeneration { refreshCalendarCreationRecovery() }
@@ -11982,8 +12096,9 @@ extension NativeChatPreviewModel {
                 if !invite.isEmpty { try await api.inviteChannelMembers(invite, channel: created) }
             }
             try checkConversationSession(epoch)
-            return try await confirmPromotion(channelID: channel.id, epoch: epoch, api: api)
+            return try await ChatConfirmation.settled { try await confirmPromotion(channelID: channel.id, epoch: epoch, api: api) }
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched {
                 do {
                     try promotionJournal.removeUndispatched(receipt,originalScope:receiptScope)
@@ -12093,6 +12208,7 @@ extension NativeChatPreviewModel {
             guard epoch == accountGeneration else { throw CancellationError() }
             if acknowledged { throw error }
             // The status stays with the message, also when its row is no longer on screen.
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched {
                 let message: String
                 if case ChatAPIError.server(701) = error { message = NativeLocalizedStrings.text("The integration’s server did not respond, so the result of this action is unknown. Check the message and integration before trying again. This action will not be repeated automatically.") }
@@ -12398,6 +12514,7 @@ extension NativeChatPreviewModel {
             pendingSlashInvocations.removeValue(forKey:key);uncertainSlashInvocations.remove(key)
             return response
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched,let saved {
                 do {
                     try slashActionJournal.removeUndispatched(saved,originalScope:receiptScope)
@@ -12498,6 +12615,13 @@ extension NativeChatPreviewModel {
         guard detail.user_id == id, detail.creator_id == nil || detail.creator_id == catalogue.ownerID, detail.bot_type == nil || detail.bot_type == kind.rawValue else { throw ChatAPIError.invalidResponse }
         return .init(detail: detail, kind: kind, catalogue: catalogue)
     }
+    private func savedWebhook(_ id: Int64, kind: ChatWebhookKind, as draft: ChatWebhookDraft, token: ChatWebhookSecret?) async throws -> ChatWebhookSnapshot {
+        try await ChatConfirmation.settled {
+            let result = try await ownedWebhook(id, kind: kind)
+            guard draft.matches(result.detail, kind: kind), result.detail.token == token else { throw ChatAPIError.invalidResponse }
+            return result
+        }
+    }
     /// Read-only extras for the integrations window. An empty list hides the section.
     func loadIntegratedApps() async -> [ChatIntegratedApp] {
         guard connected, let api = client else { return [] }
@@ -12575,34 +12699,31 @@ extension NativeChatPreviewModel {
             if !fresh.detail.is_disabled && (changesConfig || !draft.enabled) {
                 try await Self.dispatching(&dispatched) { try await api.setWebhookEnabled(id: id, enabled: false) }; try checkConversationSession(epoch)
                 changed = true; turnedOff = true
-                fresh = try await ownedWebhook(id, kind: original.kind)
                 expected.enabled = false
-                guard expected.matches(fresh.detail, kind: original.kind), fresh.detail.token == originalToken else { throw ChatAPIError.invalidResponse }
+                fresh = try await savedWebhook(id, kind: original.kind, as: expected, token: originalToken)
             }
             if !draft.detailsMatch(fresh.detail, kind: original.kind) {
                 try await Self.dispatching(&dispatched) { try await api.setWebhookDetails(id: id, kind: original.kind, draft: draft) }; try checkConversationSession(epoch)
                 changed = true
-                fresh = try await ownedWebhook(id, kind: original.kind)
                 expected.takeDetails(from: draft)
-                guard expected.matches(fresh.detail, kind: original.kind), fresh.detail.token == originalToken else { throw ChatAPIError.invalidResponse }
+                fresh = try await savedWebhook(id, kind: original.kind, as: expected, token: originalToken)
             }
             if draft.nickname != fresh.detail.nickname {
                 try await Self.dispatching(&dispatched) { try await api.setWebhookName(id: id, name: draft.nickname) }; try checkConversationSession(epoch)
                 changed = true
-                fresh = try await ownedWebhook(id, kind: original.kind)
                 expected.nickname = draft.nickname
-                guard expected.matches(fresh.detail, kind: original.kind), fresh.detail.token == originalToken else { throw ChatAPIError.invalidResponse }
+                fresh = try await savedWebhook(id, kind: original.kind, as: expected, token: originalToken)
             }
             if draft.enabled && fresh.detail.is_disabled {
                 try draft.validate(kind: original.kind, channels: fresh.catalogue.channels, commands: fresh.otherCommands)
                 turnedOff = false
                 try await Self.dispatching(&dispatched) { try await api.setWebhookEnabled(id: id, enabled: true) }; try checkConversationSession(epoch)
             }
-            let result = try await ownedWebhook(id, kind: original.kind)
-            guard draft.matches(result.detail, kind: original.kind), result.detail.token == originalToken else { throw ChatAPIError.invalidResponse }
+            let result = try await savedWebhook(id, kind: original.kind, as: draft, token: originalToken)
             _ = finishWebhookAction(record)
             return result
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched,changed,let saved {
                 // An earlier step of this save was carried out. Undo the switching off, and show what the server has now.
                 dispatched = true
@@ -12653,12 +12774,16 @@ extension NativeChatPreviewModel {
             if epoch == accountGeneration { pendingWebhookActions[receipt.id] = receipt;publishWebhookRecovery(Array(pendingWebhookActions.values)) }
             try checkConversationSession(epoch)
             targetLease = try webhookActionJournal.acquireActionLease(keys:["webhook:\(created)"])
-            let result = try await ownedWebhook(created,kind:kind)
+            let result = try await ChatConfirmation.settled { try await ownedWebhook(created,kind:kind) }
             if !result.detail.is_disabled { try await api.setWebhookEnabled(id:created,enabled:false);try checkConversationSession(epoch) }
-            let disabled = try await ownedWebhook(created,kind:kind)
-            guard disabled.detail.is_disabled else { throw ChatAPIError.invalidResponse }
+            let disabled = try await ChatConfirmation.settled(after:dispatched) {
+                let disabled = try await ownedWebhook(created,kind:kind)
+                guard disabled.detail.is_disabled else { throw ChatAPIError.invalidResponse }
+                return disabled
+            }
             _ = finishWebhookAction(receipt);return disabled
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched { cancelUndispatchedWebhookAction(receipt,scope:scope,epoch:epoch) }
             guard epoch == accountGeneration else { throw CancellationError() }
             if !dispatched { throw ChatWebhookFailure.refusal(error).map { ChatWebhookFailure(uncertain: false, message: $0) } ?? error }
@@ -12693,10 +12818,14 @@ extension NativeChatPreviewModel {
         do {
             try checkConversationSession(epoch)
             try await Self.dispatching(&dispatched) { try await send(api, id) }; try checkConversationSession(epoch)
-            let result = try await ownedWebhook(id, kind: original.kind)
-            guard result.photoVersion > 0, result.photoVersion != fresh.photoVersion, result.detail.sameConfiguration(as: fresh.detail) else { throw ChatAPIError.invalidResponse }
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await ownedWebhook(id, kind: original.kind)
+                guard result.photoVersion > 0, result.photoVersion != fresh.photoVersion, result.detail.sameConfiguration(as: fresh.detail) else { throw ChatAPIError.invalidResponse }
+                return result
+            }
             _ = finishWebhookAction(record); return result
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched { cancelUndispatchedWebhookAction(record, scope: scope, epoch: epoch) }
             guard epoch == accountGeneration else { throw CancellationError() }
             if !dispatched { throw error }
@@ -12717,10 +12846,13 @@ extension NativeChatPreviewModel {
         do {
             try checkConversationSession(epoch)
             let token = try await Self.dispatching(&dispatched) { try await api.rotateWebhookToken(id: id) }; try checkConversationSession(epoch)
-            let result = try await ownedWebhook(id, kind: original.kind)
-            guard result.detail.token == token, token != old, result.detail.sameConfiguration(as: fresh.detail, includeToken: false) else { throw ChatAPIError.invalidResponse }
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await ownedWebhook(id, kind: original.kind)
+                guard result.detail.token == token, token != old, result.detail.sameConfiguration(as: fresh.detail, includeToken: false) else { throw ChatAPIError.invalidResponse }
+                return result
+            }
             _ = finishWebhookAction(record);return result
-        } catch { if !dispatched { cancelUndispatchedWebhookAction(record,scope:scope,epoch:epoch) };guard epoch == accountGeneration else { throw CancellationError() };if !dispatched { throw error };throw ChatWebhookFailure(uncertain: true, message: NativeLocalizedStrings.text("Token replacement could not be confirmed. Refresh to check for a new token. Do not repeat the replacement.")) }
+        } catch { if dispatched { ChatLog.unconfirmed(error) };if !dispatched { cancelUndispatchedWebhookAction(record,scope:scope,epoch:epoch) };guard epoch == accountGeneration else { throw CancellationError() };if !dispatched { throw error };throw ChatWebhookFailure(uncertain: true, message: NativeLocalizedStrings.text("Token replacement could not be confirmed. Refresh to check for a new token. Do not repeat the replacement.")) }
     }
     func removeWebhook(_ original: ChatWebhookSnapshot) async throws -> ChatWebhookCatalogue {
         let id = original.detail.user_id, epoch = accountGeneration
@@ -12736,10 +12868,13 @@ extension NativeChatPreviewModel {
         do {
             try checkConversationSession(epoch)
             try await Self.dispatching(&dispatched) { try await api.removeWebhook(id: id) }; try checkConversationSession(epoch)
-            let result = try await webhookCatalogue()
-            guard !result.entries.contains(where: { $0.id == id }) else { throw ChatAPIError.invalidResponse }
+            let result = try await ChatConfirmation.settled(after:dispatched) {
+                let result = try await webhookCatalogue()
+                guard !result.entries.contains(where: { $0.id == id }) else { throw ChatAPIError.invalidResponse }
+                return result
+            }
             _ = finishWebhookAction(record);return result
-        } catch { if !dispatched { cancelUndispatchedWebhookAction(record,scope:scope,epoch:epoch) };guard epoch == accountGeneration else { throw CancellationError() };if !dispatched { throw error };throw ChatWebhookFailure(uncertain: true, message: NativeLocalizedStrings.text("Removal could not be confirmed. Refresh the list to check whether the integration remains.")) }
+        } catch { if dispatched { ChatLog.unconfirmed(error) };if !dispatched { cancelUndispatchedWebhookAction(record,scope:scope,epoch:epoch) };guard epoch == accountGeneration else { throw CancellationError() };if !dispatched { throw error };throw ChatWebhookFailure(uncertain: true, message: NativeLocalizedStrings.text("Removal could not be confirmed. Refresh the list to check whether the integration remains.")) }
     }
 }
 
@@ -12847,13 +12982,17 @@ extension NativeChatPreviewModel {
                 if !intent.isConfirmed(in: result) {
                     guard let observed = result.entries.first(where: { $0.id == entry.id }), observed.bot == entry.bot, observed.blocked == entry.blocked, observed.channel?.id == entry.channel?.id, observed.subscribed == entry.subscribed else { throw ChatTransferError(interfaceKey: "The bot changed before subscribing. Refresh the browser.") }
                     let channel = try await Self.dispatching(&dispatched) { try await api.initiateChatbot(userID: entry.id) }; try checkConversationSession(epoch)
-                    result = try await botCatalogue()
-                    guard result.entries.first(where: { $0.id == entry.id })?.channel?.id == channel.id else { throw ChatAPIError.invalidResponse }
+                    result = try await ChatConfirmation.settled {
+                        let result = try await botCatalogue()
+                        guard result.entries.first(where: { $0.id == entry.id })?.channel?.id == channel.id, intent.isConfirmed(in: result) else { throw ChatAPIError.invalidResponse }
+                        return result
+                    }
                 }
                 guard intent.isConfirmed(in: result), let canonical = result.entries.first(where: { $0.id == entry.id })?.channel else { throw ChatAPIError.invalidResponse }
                 try await validateBotMembership(canonical, owner: fresh.ownerID, epoch: epoch)
                 try botSubscriptionJournal.remove(intent); pendingBotSubscriptions.removeValue(forKey: entry.id)
             } catch {
+                if dispatched { ChatLog.unconfirmed(error) }
                 if !dispatched {
                     do { try botSubscriptionJournal.removeUndispatched(intent, originalScope: receiptScope); if epoch == accountGeneration { pendingBotSubscriptions.removeValue(forKey: entry.id) } }
                     catch { guard epoch == accountGeneration else { throw CancellationError() }; throw ChatTransferError(interfaceKey: "No subscription was sent, but its saved receipt could not be cleared. Refresh to check the pending operation.") }
@@ -12887,12 +13026,17 @@ extension NativeChatPreviewModel {
                 guard let observed = result.entries.first(where: { $0.id == entry.id }), observed.bot == entry.bot, observed.channel?.id == channel.id, observed.subscribed else { throw ChatTransferError(interfaceKey: "The bot changed before unsubscribing. Refresh the browser.") }
                 try await validateBotMembership(channel, owner: fresh.ownerID, epoch: epoch)
                 try await Self.dispatching(&dispatched) { try await api.blockChatbot(userID: entry.id) }; try checkConversationSession(epoch)
-                result = try await botCatalogue()
+                result = try await ChatConfirmation.settled {
+                    let result = try await botCatalogue()
+                    guard intent.isConfirmed(in: result) else { throw ChatAPIError.invalidResponse }
+                    return result
+                }
             }
             guard intent.isConfirmed(in: result) else { throw ChatAPIError.invalidResponse }
             try botSubscriptionJournal.remove(intent); pendingBotSubscriptions.removeValue(forKey: entry.id)
             publishBotCatalogue(result); return result
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched {
                 do { try botSubscriptionJournal.removeUndispatched(intent, originalScope: receiptScope); if epoch == accountGeneration { pendingBotSubscriptions.removeValue(forKey: entry.id) } }
                 catch { guard epoch == accountGeneration else { throw CancellationError() }; throw ChatTransferError(interfaceKey: "No unsubscribe request was sent, but its saved receipt could not be cleared. Refresh to check the pending operation.") }
@@ -12990,13 +13134,17 @@ extension NativeChatPreviewModel {
             if try existingConversation(members: members, snapshot: fresh) == nil {
                 guard fresh.canStartConversations, origin == selection, root == threadRoot?.id, liveStatus == .live, !isEditingMessage else { throw ChatTransferError(interfaceKey: "The destination or permission changed before starting. Refresh the selection.") }
                 let created = try await Self.dispatching(&dispatched) { try await api.initiateConversation(userIDs: intent.members) }; try checkConversationSession(epoch)
-                fresh = try await quickSwitchSnapshot(checking: .init(people: [members]))
-                guard try existingConversation(members: members, snapshot: fresh)?.channel?.id == created.id else { throw ChatAPIError.invalidResponse }
+                fresh = try await ChatConfirmation.settled {
+                    let fresh = try await quickSwitchSnapshot(checking: .init(people: [members]))
+                    guard try existingConversation(members: members, snapshot: fresh)?.channel?.id == created.id else { throw ChatAPIError.invalidResponse }
+                    return fresh
+                }
             }
             guard let confirmed = try existingConversation(members: members, snapshot: fresh) else { throw ChatAPIError.invalidResponse }
             try conversationStartJournal.remove(intent); pendingConversationStarts.removeValue(forKey: intent.id)
             return (confirmed, fresh)
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched {
                 do { try conversationStartJournal.removeUndispatched(intent, originalScope: scope); if epoch == accountGeneration { pendingConversationStarts.removeValue(forKey: intent.id) } }
                 catch { guard epoch == accountGeneration else { throw CancellationError() }; throw ChatTransferError(interfaceKey: "No conversation request was sent, but the saved receipt could not be cleared. Refresh to inspect it.") }
@@ -13118,15 +13266,19 @@ extension NativeChatPreviewModel {
             let before = try await api.channelAlerts(channelID: current.id); try checkChannelAlertsSession(epoch)
             guard patch.keys.allSatisfy({ before.fields[$0] == original.settings.fields[$0] }) else { throw ChatPreferenceUpdateFailure(uncertain: false, message: NativeLocalizedStrings.text("These notification modes changed in another client. Refresh before saving.")) }
             try await Self.dispatching(&dispatched) { try await api.setChannelAlerts(channel: current, patch: patch) }; try checkChannelAlertsSession(epoch)
-            let after = try await api.channelAlerts(channelID: current.id); try checkChannelAlertsSession(epoch)
-            let (confirmed, confirmedMembers) = try await channelAlertsSource(current.id, expected: epoch)
-            guard matchingAlertSource(original, channel: confirmed, members: confirmedMembers), patch.allSatisfy({ after.fields[$0.key] == $0.value }) else { throw ChatAPIError.invalidResponse }
+            let (after, confirmed, confirmedMembers) = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.channelAlerts(channelID: current.id); try checkChannelAlertsSession(epoch)
+                let (confirmed, confirmedMembers) = try await channelAlertsSource(current.id, expected: epoch)
+                guard matchingAlertSource(original, channel: confirmed, members: confirmedMembers), patch.allSatisfy({ after.fields[$0.key] == $0.value }) else { throw ChatAPIError.invalidResponse }
+                return (after, confirmed, confirmedMembers)
+            }
             // Reload the sidebar's personal preference projection; alert delivery
             // continues to consume the server's notification events.
             channels = (channels.filter { $0.id != confirmed.id } + [confirmed]).sorted { title($0).localizedCaseInsensitiveCompare(title($1)) == .orderedAscending }
             return .init(channel: confirmed, memberIDs: confirmedMembers, settings: after, accountGeneration: epoch)
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { channelAlertsNeedRefresh.insert(original.channel.id); throw ChatPreferenceUpdateFailure(uncertain: true, message: NativeLocalizedStrings.text("The notification change could not be confirmed. Refresh to check the server before saving again.")) }
             throw error
         }
@@ -13179,12 +13331,16 @@ extension NativeChatPreviewModel {
             guard before == original.settings else { throw ChatPreferenceUpdateFailure(uncertain:false,message:NativeLocalizedStrings.text("The sidebar preference changed in another client. Refresh before saving.")) }
             let requested = ChatSidebarSettings(sidebar_pinning_unread:pinUnread)
             try await Self.dispatching(&dispatched) { try await api.setSidebarSettings(requested) }; try checkConversationSession(epoch)
-            let after = try await api.sidebarSettings(); try checkConversationSession(epoch)
-            guard after == requested else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.sidebarSettings(); try checkConversationSession(epoch)
+                guard after == requested else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             sidebarSettings = after
             return .init(settings:after,accountGeneration:epoch)
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { sidebarSettingsNeedRefresh = true; throw ChatPreferenceUpdateFailure(uncertain:true,message:NativeLocalizedStrings.text("The sidebar change could not be confirmed. Refresh to check the server before saving again.")) }
             throw error
         }
@@ -13239,12 +13395,16 @@ extension NativeChatPreviewModel {
             }
             let requested = ChatNameSettings(prefer_user_name_format:format)
             try await Self.dispatching(&dispatched) { try await api.setNameSettings(requested) }; try checkConversationSession(epoch)
-            let after = try await api.nameSettings(); try checkConversationSession(epoch)
-            guard after == requested else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.nameSettings(); try checkConversationSession(epoch)
+                guard after == requested else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             nameSettings = after
             return .init(settings:after,accountGeneration:epoch)
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched { nameSettingsNeedRefresh = true; throw ChatPreferenceUpdateFailure(uncertain:true,message:NativeLocalizedStrings.text("The name preference change could not be confirmed. Refresh to check the server before saving again.")) }
             throw error
         }
@@ -13289,13 +13449,17 @@ extension NativeChatPreviewModel {
             }
             _ = try api.requestForCall(api: "SYNO.Chat.User.Preference", method: "set", version: 4, parameters: patch.parameters)
             try await Self.dispatching(&dispatched) { try await api.setAppearanceSettings(patch) }; try checkConversationSession(epoch)
-            let after = try await api.appearanceSettings(); try checkConversationSession(epoch)
-            try Task.checkCancellation()
-            guard patch.matches(current: after, original: desired) else { throw ChatAPIError.invalidResponse }
+            let after = try await ChatConfirmation.settled(after:dispatched) {
+                let after = try await api.appearanceSettings(); try checkConversationSession(epoch)
+                try Task.checkCancellation()
+                guard patch.matches(current: after, original: desired) else { throw ChatAPIError.invalidResponse }
+                return after
+            }
             appearanceSettings = after
             return .init(settings: after, accountGeneration: epoch)
         } catch {
             guard epoch == accountGeneration else { throw CancellationError() }
+            if dispatched { ChatLog.unconfirmed(error) }
             if dispatched {
                 appearanceSettingsNeedRefresh = true
                 throw ChatPreferenceUpdateFailure(uncertain: true, message: NativeLocalizedStrings.text("The appearance change could not be confirmed. Refresh to check the account before saving again."))
@@ -13482,6 +13646,7 @@ extension NativeChatPreviewModel {
             catch { encryptedConversationRecoveryError = NativeLocalizedStrings.text("Creation is confirmed, but its saved warning could not be cleared. Repair storage and refresh recovery.") }
             applyConversationRoute(route,snapshot:confirmed)
         } catch {
+            if dispatched { ChatLog.unconfirmed(error) }
             if !dispatched {
                 do { try encryptedConversationJournal.removeUndispatched(intent,originalScope:scope);if epoch == accountGeneration { pendingEncryptedConversationStarts.removeValue(forKey:intent.id) } }
                 catch { if epoch == accountGeneration { encryptedConversationRecoveryError = NativeLocalizedStrings.text("No creation request was sent, but its saved receipt could not be cleared.") } }
