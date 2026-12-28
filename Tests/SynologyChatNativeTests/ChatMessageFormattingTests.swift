@@ -3,6 +3,47 @@ import SwiftUI
 @testable import SynologyChatNative
 
 final class ChatMessageFormattingTests: XCTestCase {
+    @MainActor func testCursorFollowsWrappedLinkWithoutCoveringSurroundingText() async throws {
+        guard #available(macOS 14, *) else { throw XCTSkip("Text layout requires macOS 14") }
+        _ = NSApplication.shared
+        let block = try XCTUnwrap(ChatMessageFormatting.blocks("See https://example.invalid/one/two/three/four/five/six/seven end").first)
+        var opened: URL?
+        let host = NSHostingView(rootView: NativeFormattedMessageBlock(block: block)
+            .environment(\.accessibilityEnabled, true)
+            .environment(\.openURL, OpenURLAction { opened = $0; return .handled })
+            .frame(width: 180))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 180, height: 150), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderBack(nil)
+        defer { window.contentView = nil; window.close() }
+        func surface(_ view: NSView) -> NativeLinkCursor.Surface? {
+            if let cursor = view as? NativeLinkCursor.Surface { return cursor }
+            return view.subviews.lazy.compactMap(surface).first
+        }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        let cursor = try XCTUnwrap(surface(host))
+        let rects = try XCTUnwrap(cursor.rects)
+        XCTAssertGreaterThan(rects.count, 1)
+        XCTAssertFalse(rects.contains { $0.contains(CGPoint(x: 3, y: 6)) })
+        XCTAssertTrue(rects.contains { $0.contains(CGPoint(x: 45, y: 6)) })
+        XCTAssertTrue(rects.allSatisfy { cursor.bounds.intersects($0) })
+        XCTAssertNil(cursor.hitTest(.zero))
+        var pending: [AnyObject] = [host]
+        var seen = Set<ObjectIdentifier>()
+        while let item = pending.popLast() {
+            guard seen.insert(ObjectIdentifier(item)).inserted else { continue }
+            if item.accessibilityRole?() == .link {
+                XCTAssertEqual(item.accessibilityPerformPress?(), true)
+                break
+            }
+            pending += (item.accessibilityChildren?() ?? []).map { $0 as AnyObject }
+        }
+        XCTAssertEqual(opened?.absoluteString, "https://example.invalid/one/two/three/four/five/six/seven")
+    }
+
     func testOnlyMessagesOfAFewEmojiAreShownLarger() {
         func large(_ text: String) -> Bool { ChatMessageFormatting.isOnlyEmoji(ChatMessageFormatting.blocks(text)) }
         for text in ["👍", "🎉 🎉", "❤️", "👩‍👩‍👧", "🇬🇧", "1️⃣", ":smile:"] { XCTAssertTrue(large(text), text) }

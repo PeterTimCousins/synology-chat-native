@@ -222,7 +222,7 @@ import XCTest
         XCTAssertEqual(opened, 1); XCTAssertEqual(asked, 1)
         try send(.leftMouseDown, 50); try send(.leftMouseUp, 400); XCTAssertEqual(opened, 1)
         let window = try await conversation(model)
-        XCTAssertGreaterThanOrEqual(views(NativeFileDragSource.Source.self, in: window.contentView).count, 2, "The picture and its file card")
+        XCTAssertEqual(views(NativeFileDragSource.Source.self, in: window.contentView).count, 1, "The picture itself is the only drag source")
     }
 
     // MARK: Sending

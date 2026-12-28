@@ -84,6 +84,20 @@ import XCTest
         await model.historyTask?.value
         return model
     }
+    func testPhotoHasOnlyOneOpenAndSaveActionWithoutASecondFileCard() async throws {
+        let model = try await model()
+        let image = try post(["type": "file", "message": "", "file_props": ["name": "Photo.png", "size": 42000, "is_image": true, "image": ["width": 320, "height": 190]]])
+        model.posts = [image]
+        let row = try await mount(NativeMessageRow(post: image, model: model))
+        let summary = try await mount(NativeMessageSummary(post: image, model: model))
+        for view in [row, summary] {
+            XCTAssertNotNil(view.button("Open image: Photo.png"), view.text())
+            XCTAssertNotNil(view.button("Save Photo.png"), view.text())
+            XCTAssertFalse(view.strings().contains("Photo.png"), view.text())
+            XCTAssertNil(view.button("Save"), view.text())
+        }
+    }
+
     private func post(_ fields: [String: Any]) throws -> ChatPost {
         let base = SessionTestServer.post(100, in: 23)
         return try JSONDecoder().decode(ChatPost.self, from: JSONSerialization.data(withJSONObject: base.merging(fields) { _, new in new }))

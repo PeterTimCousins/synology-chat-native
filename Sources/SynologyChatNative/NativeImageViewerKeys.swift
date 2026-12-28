@@ -35,6 +35,8 @@ struct NativeImageViewerKeysView: NSViewRepresentable {
     let enabled: Bool
     let action: (NativeViewerZoomKeys.Action) -> Void
 
+    var dismissGallery: (() -> Void)? = nil
+
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView(); view.parent = self; view.install(); return view
     }
@@ -49,9 +51,20 @@ struct NativeImageViewerKeysView: NSViewRepresentable {
 
         func install() {
             guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let parent = self.parent, let window = self.window,
-                      let action = NativeViewerZoomKeys.action(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags) else { return event }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+                guard let self, let parent = self.parent, let window = self.window else { return event }
+                if event.type == .leftMouseDown {
+                    // Swallow only a click on this sheet's own blocked chat window.
+                    guard let dismiss = parent.dismissGallery, let chat = window.sheetParent,
+                          chat.attachedSheet === window, window.attachedSheet == nil,
+                          NSApp.modalWindow == nil || NSApp.modalWindow === window,
+                          let source = event.window, source === chat || source === window else { return event }
+                    let point = source.convertPoint(toScreen: event.locationInWindow)
+                    guard chat.frame.contains(point), !window.frame.contains(point) else { return event }
+                    dismiss()
+                    return nil
+                }
+                guard let action = NativeViewerZoomKeys.action(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags) else { return event }
                 let editing = NativeViewerZoomKeys.editingState(window.firstResponder)
                 guard NativeViewerZoomKeys.canHandle(enabled: parent.enabled, applicationActive: NSApp.isActive,
                     matchingWindow: event.window === window, windowKey: NSApp.keyWindow === window,

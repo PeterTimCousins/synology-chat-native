@@ -1400,6 +1400,13 @@ final class NativeChatPreviewModel: ObservableObject {
     @Published private var thumbnailReadGeneration = 0
     var linkPictureGeneration: Int { thumbnailReadGeneration }
     private var thumbnailLoads: [ThumbnailRequest: Task<NSImage?, Never>] = [:]
+    // Decoded XL stills only. Originals, encrypted files and animation frames stay out.
+    private let galleryPreviews: NSCache<NSObject, NSImage> = {
+        let cache = NSCache<NSObject, NSImage>()
+        cache.countLimit = 8
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
     private let thumbnailCache: NSCache<NSObject, NSImage> = {
         let cache = NSCache<NSObject, NSImage>()
         cache.countLimit = 96
@@ -1701,6 +1708,7 @@ final class NativeChatPreviewModel: ObservableObject {
             showNotice(.init(kind: .upload, text: NativeLocalizedStrings.text("Uploads in encrypted conversations stopped because encryption was locked. Check those conversations before attaching the files again.") + stoppedUploads.removedFilesNote))
         }
         thumbnailCache.removeAllObjects()
+        galleryPreviews.removeAllObjects()
         if keepingText { holdLockedDrafts() } else { lockedDrafts = [:] }
         pendingMessages.removeAll(where: \.encrypted)
         for id in encryptedDraftChannels { drafts[id] = nil }
@@ -2009,6 +2017,7 @@ final class NativeChatPreviewModel: ObservableObject {
         channels = []; posts = []; names = [:]; channelNames = [:]; readThroughByChannel = [:]; visits = .init()
         client = nil
         thumbnailCache.removeAllObjects()
+        galleryPreviews.removeAllObjects()
         defer { if expected == connectionGeneration { connecting = false } }
         do {
             let saved = try ChatConnectionAccount.select(supplied: supplied, current: account)
@@ -9046,10 +9055,13 @@ final class NativeChatPreviewModel: ObservableObject {
         let loadOriginal = originalRequested && !exceedsTransferLimit
         let keepPreview = originalRequested && imageViewerImage != nil && !imageViewerOriginal
             && imageViewerPost?.id == post.id && imageViewerPost?.channel_id == post.channel_id
+        let key = thumbnailIdentity(for: post)?.cacheKey
+        let useXL = !originalRequested && !channel.encrypted && !exceedsTransferLimit
+        let hit = useXL ? key.flatMap { galleryPreviews.object(forKey: $0) } : nil
         if !keepPreview {
-            imageViewerImage = nil
+            imageViewerImage = hit ?? cachedThumbnail(for: post)
             imageViewerFrameCount = 1
-            imageViewerQuality = loadOriginal ? .original : .preview
+            imageViewerQuality = .preview
         }
         imageViewerRequestedOriginal = originalRequested
         imageViewerPost = post
@@ -9057,9 +9069,13 @@ final class NativeChatPreviewModel: ObservableObject {
             updateGallerySource(post)
         }
         imageViewerError = nil
-        imageViewerLoading = true
+        imageViewerLoading = hit == nil
         updateReadingVisibility(active: false, atBottom: false)
         updateThreadReadingVisibility(active: false, atBottom: false)
+        if hit != nil {
+            imageViewerTask = nil
+            return
+        }
         let expected = connectionGeneration
         let expectedEncryption = encryptionGeneration
         imageViewerTask = Task { [weak self] in
@@ -9118,6 +9134,13 @@ final class NativeChatPreviewModel: ObservableObject {
                     displayingOriginal = false
                 }
                 guard stillShowsCurrentPhoto() else { return }
+                if useXL, let key, decoded.frameCount == 1, !decoded.isFallbackPreview {
+                    let size = decoded.image.size
+                    let cost = Int(size.width * size.height) * 4
+                    if cost <= self.galleryPreviews.totalCostLimit {
+                        self.galleryPreviews.setObject(decoded.image, forKey: key, cost: cost)
+                    }
+                }
                 self.imageViewerImage = decoded.image
                 self.imageViewerFrameCount = decoded.frameCount
                 if exceedsTransferLimit || (displayingOriginal && decoded.isFallbackPreview) {
@@ -9130,6 +9153,12 @@ final class NativeChatPreviewModel: ObservableObject {
                 }
             } catch {
                 guard stillShowsCurrentPhoto() else { return }
+                if let key {
+                    self.galleryPreviews.removeObject(forKey: key)
+                    if case ChatAPIError.http(let status) = error, status == 401 || status == 403 {
+                        self.thumbnailCache.removeObject(forKey: key)
+                    }
+                }
                 self.imageViewerImage = nil
                 self.imageViewerFrameCount = 1
                 self.imageViewerQuality = loadOriginal ? .original : .preview

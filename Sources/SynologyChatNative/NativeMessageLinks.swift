@@ -261,7 +261,8 @@ struct NativeLinkPreviewCard: View {
                             Text(description).font(.system(size: 12)).foregroundColor(NativeChatColors.muted).lineLimit(3)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 12)
-                }.buttonStyle(.plain).help(destination.absoluteString)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).overlay(NativeLinkCursor()).help(destination.absoluteString)
                     .accessibilityLabel("Open website: " + (item.preview.title ?? destination.host ?? "Website"))
                     .background {
 #if DEBUG
@@ -284,7 +285,8 @@ struct NativeLinkPreviewCard: View {
                                         .foregroundStyle(.white,Color.black.opacity(0.7)).accessibilityHidden(true)
                                 }
                             }
-                    }.buttonStyle(.plain).padding(.horizontal, 14).padding(.bottom, 12)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).overlay(NativeLinkCursor()).padding(.horizontal, 14).padding(.bottom, 12)
                         .accessibilityLabel(ChatYouTubeVideo(url:destination) != nil ? "Play YouTube video" : "Open preview image website: " + (destination.host ?? "Website"))
                         .background {
 #if DEBUG

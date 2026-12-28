@@ -1623,6 +1623,11 @@ struct NativeMessagePhoto: View {
                         .keyboardShortcut(focus == .save ? KeyboardShortcut(.space, modifiers: []) : nil)
                         .accessibilityLabel((saving ? "Cancel download of " : "Save ") + model.attachmentName(post))
                         .help(saving ? "Cancel download" : "Save attachment")
+                        .background {
+#if DEBUG
+                            NativeMessageActionMarker(postID: post.id, kind: "file-save")
+#endif
+                        }
                         .disabled(!saving && !model.canStartSavingAttachment(post))
                         .padding(2)
                     }
@@ -1817,8 +1822,7 @@ struct NativeMessageFileContent: View {
                     NativeMessageActionMarker(postID:post.id,kind:"image-open")
 #endif
                 }
-        }
-        if model.canReadSnippet(post) {
+        } else if model.canReadSnippet(post) {
             NativeSnippetCard(post: post, model: model)
         } else {
             NativeFileAttachmentCard(post: post, model: model)

@@ -4,6 +4,18 @@ import SwiftUI
 import XCTest
 @testable import SynologyChatNative
 
+@MainActor extension NSWindow {
+    func clickGallery(at point: NSPoint, count: Int = 1) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let click = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil,
+                eventNumber: 1, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0))
+            sendEvent(click)
+            try await Task.sleep(for: .milliseconds(25))
+        }
+    }
+}
+
 @MainActor final class ChatImageHistoryTests: XCTestCase {
     private func row(_ id:Int,channel:Int = 93,thread:Int = 0,image:Bool = true,deleted:Bool = false) -> [String:Any] {
         ["post_id":id,"channel_id":channel,"creator_id":10,"message":"Synthetic gallery image","type":"file","create_at":id,"thread_id":thread,"delete_at":deleted ? 1 : 0,"file_props":["name":"synthetic.png","is_image":image,"size":10]]
@@ -1396,7 +1408,7 @@ import XCTest
         XCTAssertFalse(window.isVisible)
     }
 
-    func testFilesGalleryCanvasCanLeaveAnImageThatFailedToDecode() async throws {
+    func testFilesGalleryArrowCanLeaveAnImageThatFailedToDecode() async throws {
         _ = NSApplication.shared
         let model = try await model()
         let previous = try post(100), broken = try post(101)
@@ -1415,24 +1427,29 @@ import XCTest
         XCTAssertNil(model.imageViewerImage)
         XCTAssertEqual(model.imageViewerError, NativeLocalizedStrings.text("Could not display this image within the preview limits. Try again, or save the original file to open it."))
 
-        let host = NSHostingView(rootView: NativeImageViewer(model: model))
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 640, height: 650),
+        let host = NSHostingView(rootView: NativeImageViewer(model: model).environment(\.accessibilityEnabled, true))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 650),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.alphaValue = 0
         window.contentView = host
+        window.alphaValue = 0
         window.orderBack(nil)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(nanoseconds: 150_000_000)
-        let point = host.convert(NSPoint(x: host.bounds.width * 0.12, y: host.bounds.midY), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let click = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-            window.sendEvent(click)
-            try await Task.sleep(nanoseconds: 25_000_000)
+        func previousButtonFrame() -> CGRect? {
+            var pending: [AnyObject] = [host]
+            var seen = Set<ObjectIdentifier>()
+            while let item = pending.popLast() {
+                guard seen.insert(ObjectIdentifier(item)).inserted else { continue }
+                if item.accessibilityLabel?() == "Previous image" { return item.accessibilityFrame?() }
+                pending += (item.accessibilityChildren?() ?? []).map { $0 as AnyObject }
+            }
+            return nil
         }
+        let frame = try XCTUnwrap(previousButtonFrame())
+        let point = window.convertPoint(fromScreen: CGPoint(x: frame.midX, y: frame.midY))
+        try await window.clickGallery(at: point)
         for _ in 0..<100 where model.imageViewerPost?.id != previous.id {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -1588,6 +1605,14 @@ import XCTest
         XCTAssertLessThan(widths[1],widths[0])
         XCTAssertTrue(parent.attachedSheet === window)
         XCTAssertEqual(model.imageViewerPost?.id, current.id)
+
+        let outside = NSPoint(x: 10, y: 10)
+        XCTAssertFalse(window.frame.contains(parent.convertPoint(toScreen: outside)))
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: outside, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: parent.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1))
+        NSApp.sendEvent(click)
+        XCTAssertNil(model.imageViewerPost)
     }
 
     func testImageOnlyPageRejectsOtherChannelsThreadsNonimagesDeletedAndAmbiguousAnchors() throws {

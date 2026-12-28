@@ -39,6 +39,36 @@ import XCTest
         super.tearDown()
     }
 
+    func testViewerOpensWithInlineImageThenReusesOnlyMatchingLargePreview() async throws {
+        let model = try await model()
+        let target = try post(1)
+        model.posts = [target]
+        ImageViewerStub.payload = try png(width: 64, height: 32)
+        let thumbnail = await model.thumbnail(for: target)
+        XCTAssertNotNil(thumbnail)
+        ImageViewerStub.payload = try png()
+        model.openLibraryImage(target, context: [target])
+        XCTAssertTrue(model.imageViewerImage === thumbnail)
+        XCTAssertTrue(model.imageViewerLoading)
+        await model.imageViewerTask?.value
+        let large = try XCTUnwrap(model.imageViewerImage)
+        XCTAssertEqual(large.size.width, 1200)
+        model.closeImageViewer()
+
+        model.openLibraryImage(target, context: [target])
+        XCTAssertTrue(model.imageViewerImage === large)
+        XCTAssertFalse(model.imageViewerLoading)
+        XCTAssertNil(model.imageViewerTask)
+        model.closeImageViewer()
+
+        let replacement = try post(1, name: "different.png")
+        model.posts = [replacement]
+        model.openLibraryImage(replacement, context: [replacement])
+        XCTAssertNil(model.imageViewerImage)
+        XCTAssertTrue(model.imageViewerLoading)
+        await model.imageViewerTask?.value
+    }
+
     func testLoadingOriginalKeepsChosenZoomAndNextImageOpensAtFit() async throws {
         _ = NSApplication.shared
         let model = try await model()
@@ -51,8 +81,8 @@ import XCTest
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 650),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.alphaValue = 0
         window.contentView = host
+        window.alphaValue = 0
         window.orderBack(nil)
         defer { window.contentView = nil; window.close() }
 
@@ -127,6 +157,20 @@ import XCTest
         try await settle()
         XCTAssertEqual(model.imageViewerPost?.id, second.id)
         XCTAssertEqual(try XCTUnwrap(control("Fit")).isAccessibilityEnabled?(), false)
+
+        let middle = host.convert(CGPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
+        try await window.clickGallery(at: middle)
+        try await window.clickGallery(at: middle, count: 2)
+        try await settle()
+        XCTAssertEqual(try XCTUnwrap(control("Actual image size")).isAccessibilityEnabled?(), false)
+        try press("Fit")
+        try await settle()
+
+        // The surrounding canvas closes the gallery, even with another image available.
+        let point = host.convert(CGPoint(x: 8, y: host.bounds.midY - 80), to: nil)
+        try await window.clickGallery(at: point)
+        for _ in 0..<60 where model.imageViewerPost != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(model.imageViewerPost)
     }
 
     func testLargePreviewRouteAndDecoderPreserveUsefulDetail() async throws {
@@ -435,6 +479,9 @@ import XCTest
         ImageViewerStub.payload = try png(width: 64, height: 32)
         let model = try await model()
         let target = try post(1)
+        model.posts = [target]
+        let thumbnail = await model.thumbnail(for: target)
+        XCTAssertNotNil(thumbnail)
         model.openLibraryImage(target, context: [target])
         await model.imageViewerTask?.value
         XCTAssertNotNil(model.imageViewerImage)
@@ -444,6 +491,15 @@ import XCTest
         await model.imageViewerTask?.value
         XCTAssertNil(model.imageViewerImage)
         XCTAssertNotNil(model.imageViewerError)
+        XCTAssertNil(model.cachedThumbnail(for: target))
+        model.closeImageViewer()
+        model.openLibraryImage(target, context: [target])
+        XCTAssertNil(model.imageViewerImage)
+        XCTAssertTrue(model.imageViewerLoading)
+        await model.imageViewerTask?.value
+        model.viewOriginalImage()
+        await model.imageViewerTask?.value
+        XCTAssertNil(model.imageViewerImage)
         ImageViewerStub.statusCode = 200
         ImageViewerStub.payload = try png(width: 6000, height: 2)
         model.retryViewerImage()

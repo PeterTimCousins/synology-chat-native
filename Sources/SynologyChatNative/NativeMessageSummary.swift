@@ -100,8 +100,8 @@ struct NativeMessageSummary: View {
                 NativeImageThumbnail(post: post, model: model)
                     .frame(maxWidth: maximumImageWidth, alignment: .leading).allowsHitTesting(false)
             }
-        }
-        if post.type == "file" || (post.file_props?.name?.isEmpty == false && model.canSaveAttachment(post)) {
+            if offersFileActions { NativeSaveResult(post: post, model: model) }
+        } else if post.type == "file" || (post.file_props?.name?.isEmpty == false && model.canSaveAttachment(post)) {
             HStack(spacing: 10) {
                 Image(systemName: post.file_props?.is_image == true ? "photo" : "doc").foregroundColor(NativeChatColors.accent)
                     .accessibilityHidden(true)

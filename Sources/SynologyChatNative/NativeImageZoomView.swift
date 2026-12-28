@@ -13,6 +13,8 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
     var zoomInLabel: LocalizedStringKey = "Zoom image in"
     var previousImage: (() -> Void)? = nil
     var nextImage: (() -> Void)? = nil
+    var dismissGallery: (() -> Void)? = nil
+    var galleryDetail: Text? = nil
     @ViewBuilder let placeholder: () -> Placeholder
     @ViewBuilder let status: () -> Status
 
@@ -30,13 +32,27 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
     var body: some View {
         let image = currentImage()
         VStack(spacing: 0) {
+            if dismissGallery != nil {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: label).font(.nativeHeading).truncationMode(.middle)
+                        galleryDetail?.font(.nativeDetail).foregroundColor(NativeChatColors.muted)
+                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    zoomControls(imageSize: image?.size ?? .zero).disabled(image == nil)
+                    Divider().frame(height: 18)
+                    status()
+                }
+                .buttonStyle(NativeToolbarButtonStyle()).padding(.horizontal, 16).padding(.vertical, 10)
+            }
             GeometryReader { geometry in
                 ZStack {
                     canvas
                     if let image {
                         imageCanvas(image, viewportSize: geometry.size)
                     } else {
-                        if previousImage != nil || nextImage != nil {
+                        if let dismissGallery {
+                            NativeGalleryClicks(immediate: true, previous: previousImage, next: nextImage) { _, _ in dismissGallery() }
+                        } else if previousImage != nil || nextImage != nil {
                             NativeGalleryClicks { point, double in
                                 guard visible, currentImage() == nil, !double else { return }
                                 navigate(at: point.x, width: geometry.size.width)
@@ -52,7 +68,17 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
                     }
                 }
                 .overlay {
-                    if zoom.isFit, let edge = hoverEdge, edge == .leading ? previousImage != nil : nextImage != nil {
+                    if dismissGallery != nil {
+                        HStack {
+                            if let previousImage {
+                                navigationButton(.leading, action: previousImage)
+                            }
+                            Spacer()
+                            if let nextImage {
+                                navigationButton(.trailing, action: nextImage)
+                            }
+                        }.padding(.horizontal, NativeGalleryClicks.edgeInset)
+                    } else if zoom.isFit, let edge = hoverEdge, edge == .leading ? previousImage != nil : nextImage != nil {
                         Image(systemName: edge == .leading ? "chevron.left" : "chevron.right")
                             .foregroundColor(.white).padding(10).background(.black.opacity(0.65), in: Circle())
                             .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: edge == .leading ? .leading : .trailing)
@@ -62,17 +88,36 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
                 .onAppear { viewport = geometry.size }
                 .onChange(of:geometry.size) { viewport = $0 }
             }
-            Divider().overlay(NativeChatColors.separator)
-            toolbar(imageSize: image?.size ?? .zero)
-                .disabled(image == nil)
+            if dismissGallery == nil {
+                Divider().overlay(NativeChatColors.separator)
+                HStack(spacing: 10) {
+                    zoomControls(imageSize: image?.size ?? .zero)
+                    Spacer(minLength: 8)
+                    status()
+                }.buttonStyle(NativeToolbarButtonStyle()).padding(.horizontal, 16).padding(.vertical, 8)
+                    .disabled(image == nil)
+            }
         }
-        .background(NativeImageViewerKeysView(enabled: visible && image != nil, action: handleKey))
+        .background(NativeImageViewerKeysView(enabled: visible && image != nil, action: handleKey, dismissGallery: visible ? dismissGallery : nil))
         .onAppear { visible = true }
         .onDisappear { visible = false }
     }
 
+    private func navigationButton(_ edge: HorizontalEdge, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: edge == .leading ? "chevron.left" : "chevron.right")
+                .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                .frame(width: NativeGalleryClicks.diameter, height: NativeGalleryClicks.diameter).background(.black.opacity(0.65), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(edge == .leading ? "Previous image" : "Next image")
+        .keyboardShortcut(edge == .leading ? .leftArrow : .rightArrow, modifiers: [])
+        .opacity(hoverEdge != nil ? 1 : 0.35)
+    }
+
     private var canvasHelp: LocalizedStringKey {
-        if zoom.isFit && (previousImage != nil || nextImage != nil) {
+        if dismissGallery == nil && zoom.isFit && (previousImage != nil || nextImage != nil) {
             return "Click the left quarter for the previous image or the rest for the next image. Double-click the image for actual size. Pinch to zoom."
         }
         return "Pinch to zoom. Double-click the image to switch between Fit and 100%."
@@ -93,10 +138,14 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
                 .frame(width:size.width,height:size.height)
                 .frame(minWidth:viewportSize.width,minHeight:viewportSize.height)
                 .overlay {
-                    NativeGalleryClicks { point, double in
+                    NativeGalleryClicks(immediate: dismissGallery != nil,
+                                        previous: dismissGallery == nil ? nil : previousImage,
+                                        next: dismissGallery == nil ? nil : nextImage) { point, double in
                         guard visible, currentImage() === image else { return }
                         if double {
                             if imageFrame.contains(point) { zoom.toggleActualSize() }
+                        } else if let dismissGallery {
+                            if !imageFrame.contains(point) { dismissGallery() }
                         } else if zoom.isFit {
                             navigate(at: point.x, width: viewportSize.width)
                         }
@@ -123,11 +172,11 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
         }
     }
 
-    private func toolbar(imageSize: CGSize) -> some View {
+    private func zoomControls(imageSize: CGSize) -> some View {
         let effective = zoom.magnified(magnification,imageSize:imageSize,viewport:viewport,displayScale:displayScale)
         let fraction = effective.fraction(imageSize:imageSize,viewport:viewport,displayScale:displayScale)
         let percent = Int((fraction * 100).rounded())
-        return HStack(spacing:10) {
+        return HStack(spacing: dismissGallery == nil ? 10 : 5) {
             Button { handleKey(.zoomOut) } label: { Image(systemName:"minus.magnifyingglass") }
                 .accessibilityLabel(zoomOutLabel).help("Zoom image out (Control–Command–Minus)")
                 .disabled(zoom.next(-1,imageSize:imageSize,viewport:viewport,displayScale:displayScale) == nil)
@@ -144,30 +193,35 @@ struct NativeImageZoomView<Placeholder: View, Status: View>: View {
                 .help("Fit image to the window (Control–Command–0)")
             Button("100%") { handleKey(.actualSize) }.disabled(zoom.mode == .percentage(1))
                 .accessibilityLabel("Actual image size").help("One image pixel per display pixel (Control–Command–1)")
-            Spacer(minLength:8)
-            status()
-        }.buttonStyle(NativeToolbarButtonStyle()).padding(.horizontal,16).padding(.vertical,8)
+        }.fixedSize()
     }
 }
 
 private struct NativeGalleryClicks: NSViewRepresentable {
+    // Gallery singles act only on the backdrop or a navigation button, so
+    // they needn't wait for a possible double-click on the image.
+    static let diameter: CGFloat = 36
+    static let edgeInset: CGFloat = 12
+    var immediate = false
+    var previous: (() -> Void)?
+    var next: (() -> Void)?
     let clicked: (CGPoint, Bool) -> Void
 
-    func makeNSView(context: Context) -> Surface { Surface() }
-    func updateNSView(_ view: Surface, context: Context) { view.clicked = clicked }
+    func makeNSView(context: Context) -> Surface { Surface(immediate: immediate) }
+    func updateNSView(_ view: Surface, context: Context) { view.parent = self }
 
     final class Surface: NSView, NSGestureRecognizerDelegate {
-        var clicked: ((CGPoint, Bool) -> Void)?
+        var parent: NativeGalleryClicks?
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-        override init(frame: NSRect) {
-            super.init(frame: frame)
+        init(immediate: Bool) {
+            super.init(frame: .zero)
             setAccessibilityElement(false)
             let single = NSClickGestureRecognizer(target: self, action: #selector(didClick(_:)))
             let double = NSClickGestureRecognizer(target: self, action: #selector(didClick(_:)))
             double.numberOfClicksRequired = 2
-            single.delegate = self
+            if !immediate { single.delegate = self }
             addGestureRecognizer(single)
             addGestureRecognizer(double)
         }
@@ -178,7 +232,22 @@ private struct NativeGalleryClicks: NSViewRepresentable {
         }
 
         @objc private func didClick(_ gesture: NSClickGestureRecognizer) {
-            clicked?(gesture.location(in: self), gesture.numberOfClicksRequired == 2)
+            guard let parent else { return }
+            let point = gesture.location(in: self)
+            // AppKit can receive the click underneath a SwiftUI overlay button.
+            // The arrows stay fixed to the viewport even when zoomed and scrolled.
+            let viewport = bounds.intersection(visibleRect)
+            let radius = diameter / 2
+            func hitsArrow(at x: CGFloat) -> Bool {
+                hypot(point.x - x, point.y - viewport.midY) <= radius
+            }
+            if let previous = parent.previous, hitsArrow(at: viewport.minX + edgeInset + radius) {
+                previous()
+            } else if let next = parent.next, hitsArrow(at: viewport.maxX - edgeInset - radius) {
+                next()
+            } else {
+                parent.clicked(point, gesture.numberOfClicksRequired == 2)
+            }
         }
     }
 }

@@ -9,13 +9,15 @@ struct NativeImageViewer: View {
     @State private var applicationActive = NSApp.isActive
     @Environment(\.nativeChatStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var positionLabel: LocalizedStringKey {
+
+    private var detail: Text? {
         let position = model.imageViewerPosition ?? 0
-        if model.imageViewerImage == nil { return "Image \(position) of \(model.imageViewerCount)" }
-        let quality = model.imageViewerOriginal ? "Full size" : "Preview"
-        return model.imageViewerCount == 1
-            ? "1 image loaded · \(quality)"
-            : "\(position) of \(model.imageViewerCount) loaded images · \(quality)"
+        let count = model.imageViewerCount > 1 ? "\(position) / \(model.imageViewerCount)" : nil
+        if model.searchImageOwner != nil, let post = model.imageViewerPost,
+           let channel = model.channels.first(where: { $0.id == post.channel_id }) {
+            return Text(verbatim: [count, sourceContextLabel, model.title(channel)].compactMap { $0 }.joined(separator: " · "))
+        }
+        return count.map { Text(verbatim: $0) }
     }
 
     var body: some View {
@@ -24,53 +26,16 @@ struct NativeImageViewer: View {
 
     private var viewer: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "photo").foregroundColor(NativeChatColors.muted)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.imageViewerPost.map(model.attachmentName) ?? "Image")
-                        .font(.nativeHeading).lineLimit(1).truncationMode(.middle)
-                    Text(positionLabel).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
-                    if model.searchImageOwner != nil,let post = model.imageViewerPost,let channel = model.channels.first(where:{ $0.id == post.channel_id }) {
-                        Text(sourceContextLabel + " · " + model.title(channel)).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
-                    }
-                }
-                Spacer(minLength: 8)
-                if model.imageViewerQuality == .preview {
-                    Button(model.imageViewerImage != nil && model.imageViewerError != nil ? "Retry original" : "Load original") {
-                        model.viewOriginalImage()
-                    }
-                    .disabled(model.imageViewerLoading)
-                    .help("Load the original image for full-resolution viewing")
-                }
-                if model.imageViewerFrameCount > 1 {
-                    Button(paused ? "Play" : "Pause") { paused.toggle() }
-                        .accessibilityLabel(paused ? "Play animated image" : "Pause animated image")
-                        .keyboardShortcut(.space,modifiers:[])
-                }
-
-                if let post = model.imageViewerPost {
-                    Button {
-                        model.originalWindow(for: .current(post), style: style)?.showWindow(nil)
-                    } label: { Image(systemName: "macwindow.badge.plus") }
-                    .accessibilityLabel("Open original in new window").help("Open original in new window")
-                    .keyboardShortcut("o", modifiers: .command)
-                }
-                Button("Show message") { if model.jumpFromImageViewer() { didJumpToSource?() } }
-                    .keyboardShortcut("j",modifiers:[.command,.shift])
-                    .disabled(model.imageViewerPost == nil || model.isEditingMessage)
-                Button { model.closeImageViewer() } label: { Image(systemName: "xmark") }
-                    .accessibilityLabel("Close image").keyboardShortcut(.cancelAction)
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(16)
-            Divider().overlay(NativeChatColors.separator)
             NativeImageZoomView(currentImage:{ model.imageViewerImage },
                 label:model.imageViewerPost.map(model.attachmentName) ?? "Image attachment",
-                playing:model.imageViewerFrameCount > 1 && !paused && applicationActive,canvas:.black.opacity(0.2),
+                playing:model.imageViewerFrameCount > 1 && !paused && applicationActive,canvas:Color(white: 0.055),
                 sourceDimensions: model.imageViewerPost?.file_props?.image,
                 didFinishPlayback:{ paused = true },
                 previousImage: model.canViewPreviousImage ? { model.moveViewerImage(by: -1) } : nil,
-                nextImage: model.canViewNextImage ? { model.moveViewerImage(by: 1) } : nil) {
+                nextImage: model.canViewNextImage ? { model.moveViewerImage(by: 1) } : nil,
+                dismissGallery: model.closeImageViewer, galleryDetail: detail) {
                 if model.imageViewerLoading {
-                    ProgressView("Loading image…").allowsHitTesting(false)
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading image…").allowsHitTesting(false)
                 } else if let error = model.imageViewerError {
                     VStack(spacing: 14) {
                         Image(systemName: "photo.badge.exclamationmark").font(.system(size: 30)).allowsHitTesting(false)
@@ -79,22 +44,14 @@ struct NativeImageViewer: View {
                     }.padding(30)
                 }
             } status: {
-                if model.imageViewerImage != nil && model.imageViewerLoading {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Loading original…").font(.nativeDetail)
-                    }.accessibilityElement(children: .combine)
-                } else if model.imageViewerImage != nil, let error = model.imageViewerError {
-                    Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.muted)
-                } else if model.imageViewerQuality == .limitedPreview {
-                    Text("Showing a limited preview. Save the original to open it in another app.")
-                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
-                } else if model.imageViewerImage != nil {
-                    Text(model.imageViewerOriginal ? "Original image" : "Preview image")
-                        .font(.nativeDetail).foregroundColor(NativeChatColors.muted)
-                }
+                actions
             }.id(model.attachmentViewerSelectionID)
-            if model.imageHistoryLoading { ProgressView("Finding more images…").controlSize(.small).padding(8) }
+            if model.imageViewerImage != nil, let error = model.imageViewerError {
+                Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning).padding(8)
+            } else if model.imageViewerQuality == .limitedPreview {
+                Text("Showing a limited preview. Save the original to open it in another app.")
+                    .font(.nativeDetail).foregroundColor(NativeChatColors.muted).padding(8)
+            }
             if let error = model.imageHistoryError {
                 HStack { Text(error).font(.nativeDetail).foregroundColor(NativeChatColors.warning);Button("Try loading images again") { model.retryImageHistory() } }.padding(8)
             }
@@ -102,40 +59,76 @@ struct NativeImageViewer: View {
                 if !model.messageText(post).isEmpty {
                     NativeGalleryCaption {
                         NativeMessageText(post: post, model: model)
-                    }.id(post.id)
+                    }.id(post.id).padding(.bottom, 8)
                 }
                 NativeMessageSafetyNotice(post: post)
                 NativeSaveResult(post: post, model: model).padding(.horizontal, 16).padding(.top, 8)
             }
-            HStack(spacing: 10) {
-                Button { model.moveViewerImage(by: -1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous image").disabled(!model.canViewPreviousImage).keyboardShortcut(.leftArrow, modifiers: [])
-                Button { model.moveViewerImage(by: 1) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel("Next image").disabled(!model.canViewNextImage).keyboardShortcut(.rightArrow, modifiers: [])
-                if let post = model.imageViewerPost {
-                    Spacer(minLength: 8)
-                    if model.downloading.contains(post.id) {
-                        ProgressView().controlSize(.small)
-                        Button("Cancel save") { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } }
-                    } else {
-                        Group {
-                            if model.imageCopy?.postID == post.id { ProgressView().controlSize(.small).accessibilityLabel("Copying image…") }
-                            Button("Copy image") { Task { await model.copyImage(post) } }.disabled(!model.canCopyImage(post) || model.imageCopy?.postID == post.id)
-                            Button("Save original") { Task { await model.saveAttachment(post) } }
-                            Button("Save & open") {
-                                Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) }
-                            }.help("Save the original file, then open it in its default app")
-                        }.disabled(!model.canStartSavingAttachment(post))
-                    }
-                }
-            }.buttonStyle(NativeToolbarButtonStyle()).padding(16)
         }
             .foregroundColor(NativeChatColors.text).background(NativeChatColors.canvas).nativeChatAppearance()
+            .environment(\.nativeChatStyle, .dark)
             .onChange(of:model.attachmentViewerSelectionID) { _ in paused = reduceMotion }
             .onAppear { paused = reduceMotion;applicationActive = NSApp.isActive }
             .onChange(of:reduceMotion) {paused = $0}
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) {_ in applicationActive = true}
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) {_ in applicationActive = false}
+    }
+
+    private var actions: some View {
+        HStack(spacing: 4) {
+            if model.imageHistoryLoading {
+                ProgressView().controlSize(.small).accessibilityLabel("Finding more images…")
+            }
+            if model.imageViewerImage != nil && model.imageViewerLoading {
+                ProgressView().controlSize(.small).accessibilityLabel("Loading image…")
+            } else if model.imageViewerQuality == .preview && model.imageViewerImage != nil {
+                let label: LocalizedStringKey = model.imageViewerError == nil ? "Load original" : "Retry original"
+                Button { model.viewOriginalImage() } label: {
+                    if model.imageViewerError == nil {
+                        Text(verbatim: "HD").font(.system(size: 10, weight: .bold)).padding(.horizontal, 3).padding(.vertical, 1)
+                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(lineWidth: 1))
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }.accessibilityLabel(label).help(label)
+            }
+            if model.imageViewerFrameCount > 1 {
+                Button { paused.toggle() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
+                    .accessibilityLabel(paused ? "Play animated image" : "Pause animated image")
+                    .keyboardShortcut(.space, modifiers: [])
+            }
+            if let post = model.imageViewerPost {
+                if model.downloading.contains(post.id) {
+                    ProgressView().controlSize(.small)
+                    Button { NativeCancelSaveClick.perform { model.cancelDownload(postID: post.id) } } label: {
+                        Image(systemName: "stop.circle")
+                    }.accessibilityLabel("Cancel save").help("Cancel save")
+                } else {
+                    Button { Task { await model.saveAttachment(post) } } label: { Image(systemName: "square.and.arrow.down") }
+                        .accessibilityLabel("Save original").help("Save original").disabled(!model.canStartSavingAttachment(post))
+                }
+                if model.imageCopy?.postID == post.id {
+                    ProgressView().controlSize(.small).accessibilityLabel("Copying image…")
+                }
+                Menu {
+                    Button("Copy image") { Task { await model.copyImage(post) } }
+                        .disabled(!model.canStartSavingAttachment(post) || !model.canCopyImage(post) || model.imageCopy?.postID == post.id)
+                    Button("Save & open") {
+                        Task { await model.saveAttachment(post, openAfterSaving: { NSWorkspace.shared.open($0) }) }
+                    }.disabled(!model.canStartSavingAttachment(post))
+                    Divider()
+                    Button("Open original in new window") {
+                        model.originalWindow(for: .current(post), style: style)?.showWindow(nil)
+                    }.keyboardShortcut("o", modifiers: .command)
+                    Button("Show message") { if model.jumpFromImageViewer() { didJumpToSource?() } }
+                        .keyboardShortcut("j", modifiers: [.command, .shift]).disabled(model.isEditingMessage)
+                } label: { Image(systemName: "ellipsis").frame(width: 30, height: 30) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("More").help("More")
+            }
+            Button { model.closeImageViewer() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Close image").help("Close image").keyboardShortcut(.cancelAction)
+        }.fixedSize()
     }
 }
 

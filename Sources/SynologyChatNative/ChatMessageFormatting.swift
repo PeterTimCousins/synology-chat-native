@@ -330,10 +330,10 @@ struct NativeFormattedMessageBlock: View {
     @ViewBuilder private var inlineText: some View {
         // Formatting never runs on into the next line, so each line is read by itself.
         let value = following.reduce(line(block.text)) { $0 + AttributedString("\n") + line($1) }
-        let text = Text(Self.markingCode(in: value)).textSelection(.enabled)
+        let marked = Self.markingCode(in: value)
         let links = NativeInlineLink.links(in: value)
         if !links.isEmpty {
-            text.accessibilityRepresentation {
+            NativeSelectableLinkText(value: marked).accessibilityRepresentation {
                 VStack(alignment: .leading) {
                     Text(verbatim: String(value.characters))
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
@@ -344,7 +344,7 @@ struct NativeFormattedMessageBlock: View {
                     }
                 }
             }.preference(key: NativeInlineLinksPreference.self, value: links)
-        } else { text }
+        } else { Text(marked).textSelection(.enabled) }
     }
     /// Inline code gets its own background; the fixed-width font alone is easy to miss.
     static func markingCode(in value: AttributedString) -> AttributedString {
